@@ -1,0 +1,66 @@
+# 05 · Roles, Permisos (RBAC) y Seguridad (Ley N° 21.719)
+
+## 1. Modelo de identidad única y acceso
+
+- **Ingreso principal:** Google Identity Services restringido al dominio institucional **`@andaliensur.cl`** y contrastado contra `DB_CORE.users` (`status === 'active'`).
+- **Bootstrap seguro:** `auth.bootstrap` nunca entrega la lista de funcionarios ni correos antes de autenticar.
+- **Sesiones y equipos compartidos:**
+  - Token JWT firmado con HMAC-SHA256 (`exp` = 6 horas) guardado solo en memoria / `sessionStorage`.
+  - Cierre automático tras **20 minutos de inactividad** (con aviso previo de 60 segundos).
+  - En `logout` se limpia por completo el token, `sessionStorage` y la caché local `IndexedDB` del navegador.
+
+---
+
+## 2. Perfiles base y permisos granulares (RBAC unificado)
+
+Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + ajustes granulares opcionales + `assigned_courses[]` (vacío = todo el establecimiento si el perfil lo permite; con lista = alcance acotado a esos cursos):
+
+| Perfil base | Acceso a Gestión (`API_CORE`) | Acceso a Libro (`API_LIBRO`) | Acceso a Material (`API_MATERIAL`) |
+| --- | --- | --- | --- |
+| **`admin`** | Total (incluye lazy-load de Administración, cargas masivas, cierre de año, RBAC, auditoría, respaldos) | Total (incluye confidenciales si tiene permiso `libro.protocolos`) | Total (incluye reubicación Drive y cuarentena PII) |
+| **`directivo_utp`** | Lectura y edición de calendario, coberturas, horarios, espacios, PME | Fichas, eventos de estudiante/curso, notas, planes, reportes | Total + auditoría de cobertura y reubicaciones |
+| **`convivencia`** | Vista docente + lectura calendario/horarios | Total convivencia, entrevistas, acuerdos, planes y **`libro.protocolos`** (confidenciales) | Solo lectura |
+| **`pie`** | Vista docente + lectura calendario/horarios | Fichas de sus cursos/estudiantes PIE, eventos área PIE, planes PIE, respaldos | Lectura + planificación |
+| **`docente`** | **Vista docente** (Mi día, Mi semana, Pedir espacio, Permisos con material) | Sus cursos asignados (`assigned_courses`): registro de eventos, acuerdos, paneo de curso, asistencia/notas lectura | Banco de material + Planificación de unidades y clases |
+| **`asistente_enfermeria`** | Vista docente | Registro rápido (`anotacion`, `enfermeria` + Seguro ISL, asistencia/atrasos) **sin acceso a historial confidencial ni fichas sensibles** | Sin acceso o solo lectura básica |
+
+### Permisos atómicos verificados SIEMPRE en el servidor
+- `core.admin` · `core.users` · `core.imports` · `core.year_close` · `core.audit` · `core.gestion_edit` · `core.pme_view` · `core.pme_edit`
+- `libro.view_fichas` · `libro.edit_fichas` · `libro.create_events` · `libro.quick_only` · `libro.protocolos` · `libro.course_events` · `libro.attendance_edit` · `libro.reports`
+- `material.view` · `material.plan_edit` · `material.relocate` · `material.quarantine_admin`
+
+---
+
+## 3. Reglas de confidencialidad y reemplazos temporales
+
+### Niveles de confidencialidad en `student_events` y `evidences`
+1. **`normal`:** visible para todo funcionario autorizado a ver ese estudiante/curso (excepto perfiles `libro.quick_only`).
+2. **`area`:** visible solo para el autor, administradores con permiso explícito y funcionarios de la misma área (ej. notas internas de orientación o salud).
+3. **`restricted` (Protocolos y casos reservados):**
+   - Forzado automáticamente en servidor cuando `kind === 'protocolo'`.
+   - Solo el autor, los usuarios explícitamente listados en `shared_with[]` y quienes tengan `libro.protocolos` reciben el contenido.
+   - Para el resto de usuarios con acceso al estudiante, el servidor redacta el contenido antes de enviarlo (solo entrega `{ id, date, area, kind, restricted: true }` o lo omite según política).
+
+### Reemplazos docentes (`replaces_user_id`)
+- Cuando un funcionario reemplaza a un titular con licencia médica:
+  - En `API_CORE`: hereda el horario (`schedule_blocks`) del titular para cálculos de disponibilidad y coberturas.
+  - En `API_LIBRO`: hereda los `assigned_courses` y permisos operativos del titular **excepto** el acceso a registros confidenciales (`restricted` o privados) creados por el titular.
+
+---
+
+## 4. Cumplimiento Ley N° 21.719 (Protección de Datos Personales)
+
+1. **Planillas headless fuera del alcance humano:** elimina el acceso directo no auditado a datos sensibles de niños, niñas y adolescentes.
+2. **Privacidad en el uso de IA externa (Groq):**
+   - Nunca se envían nombres completos, RUN, correos, teléfonos ni diagnósticos clínicos a proveedores externos de IA.
+   - Se aplica anonimización previa (`[ESTUDIANTE]`, `[RUN]`) y consentimiento explícito del profesional; toda llamada queda registrada en `DB_AUDIT_<AAAA>`.
+3. **Auditoría inmutable y separada (`DB_AUDIT_<AAAA>`):**
+   - Registra ingresos, intentos fallidos, mutaciones, apertura de archivos confidenciales, exportaciones y consultas de IA.
+4. **Cero PII en GitHub (repositorio público):**
+   - `.gitignore` bloquea `.xlsx`, `.xls`, `.csv`, `.pdf`, `.docx`, `real/`, `datos/`, `backups/`, `.env` y `.clasp.json`.
+   - Las claves de API, IDs de libros reales y `JWT_SECRET` jamás se escriben en el código fuente: residen únicamente en `PropertiesService`.
+   - En `API_MATERIAL`, la tabla `pii_quarantine` permanece estrictamente privada en Drive/Sheets y nunca se expone ni exporta al repositorio.
+5. **Hardening Web:**
+   - Content-Security-Policy (CSP) estricta en el frontend.
+   - Escape obligatorio de todo contenido renderizado (prevención XSS).
+   - Escritura `RAW` en Google Sheets v4 (prevención de inyección de fórmulas `=`, `+`, `-`, `@`).

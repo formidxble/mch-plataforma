@@ -1,0 +1,50 @@
+# 07 · Hoja de Ruta de Construcción (`mch-plataforma`)
+
+Plan incremental para construir la plataforma desde cero en un entorno limpio, entregando valor verificable en cada fase.
+
+---
+
+## Fase 0 · Cimientos y Motor Headless Compartido (`backends/shared`)
+**Objetivo:** construir y probar localmente el motor reutilizable por los 3 backends Apps Script.
+- Configurar estructura de monorepo (`apps/web`, `backends/shared`, `backends/api-core`, `backends/api-libro`, `backends/api-material`) con `clasp` y `appsscript.json` habilitando **Sheets API v4** y **Drive API v3**.
+- Implementar `backends/shared/`:
+  - `sheets_engine.gs`: `batchGet`, `batchUpdate` (`RAW`), `append`, chunking >45k chars, manejo de `rev`, `expectedRev` (`409 CONFLICT`), soft-delete (`deleted_at`) e índices en `CacheService`.
+  - `jwt_auth.gs`: firma y verificación HMAC-SHA256 stateless + chequeo de RBAC y alcance de cursos.
+  - `drive_v3.gs`: subida, lectura autorizada, reubicación y cuota de almacenamiento.
+  - `audit.gs`: escritura append-only en `DB_AUDIT_<AAAA>`.
+  - `router.gs`: enrutador unificado `doPost`/`doGet` y formato de errores estándar.
+- Implementar **simulador local del motor headless + suite Vitest** para probar concurrencia, conflictos `409`, delta sync y permisos sin depender de Google.
+- Script `bootstrapSpreadsheets()` para aprovisionar automáticamente `DB_CORE`, `DB_GESTION_<AAAA>`, `DB_LIBRO_<AAAA>`, `DB_MATERIAL` y `DB_AUDIT_<AAAA>` a partir de `schemas/headless-tables.json`.
+
+## Fase 1 · `API_CORE` (Gestión, Identidad y Mantenimiento)
+- Endpoints de autenticación (`auth.bootstrap`, `auth.loginGoogle`, `auth.refresh`, `auth.logout`).
+- CRUD y `sync`/`mutate` para `DB_CORE` (`users`, `courses`, `students`, `spaces`, `variables`) y `DB_GESTION_<AAAA>` (`school_weeks`, `calendar_events`, `weekly_matrix`, `schedule_blocks`, `absences`, `leave_requests`, `space_bookings`, `class_suspensions`, `pme_projects`, `pme_tasks`).
+- Lógica atómica `leave.resolve` y motor de cálculo de candidatos de cobertura.
+- Endpoint público cacheado `public.webFeed` para `colegiomarinadechile.cl`.
+- Endpoints `admin.*` (importación SIGE/notas/horarios, cierre de año con sharding, backup/restore, cuota Drive, auditoría y `user_access_summary`).
+- Triggers automáticos (respaldo diario, alerta de cuota y compactación semanal).
+
+## Fase 2 · `API_LIBRO` (Cursos y Estudiantes)
+- `sync`/`mutate` sobre `DB_LIBRO_<AAAA>`: `student_events`, `course_events`, `agreements`, `attendance`, `grades`, `plans`, `evidences`.
+- Enforcement estricto server-side de confidencialidad (`normal` / `area` / `restricted`) y reemplazos (`replaces_user_id`).
+- `course.checkInPin`, `archive.read` (consulta bajo demanda de años cerrados), `ai.complete` (pool multi-clave Groq con anonimización) y `mail.send`.
+
+## Fase 3 · `API_MATERIAL` (Banco de Material y Planificación)
+- `sync`/`mutate` sobre `DB_MATERIAL`: `materials`, `unit_plannings`, `pii_quarantine` (solo admin).
+- `files.relocate` autenticado con JWT + RBAC vía Drive API v3.
+- Integración del catálogo curricular MINEDUC + Estándares y Trayectorias SIMCE (JSON estático versionado en el repo) con `school_weeks` de `API_CORE`.
+
+## Fase 4 · Frontend Unificado (`apps/web`)
+- Shell principal (Vite + TypeScript + React): login Google `@andaliensur.cl`, navegación adaptativa por rol, paleta de búsqueda rápida (`Ctrl+K`), cierre por inactividad (20 min) e `IndexedDB` + cliente `sync(sinceRev)`.
+- **Módulo Gestión:** Hoy, Semana (+ PDF carta), Calendario mensual, Horarios, Espacios, Licencias/Permisos, Vista Docente y Carta Gantt PME.
+- **Módulo Libro:**
+  - Directorio y Ficha de Estudiante con **Formulario Único declarativo (`student_events`)** guiado por `schemas/event-catalog.json`, asistencia mensual, notas, planes y respaldos.
+  - **Ficha de Curso (Paneo continuo + `course_events`):** muro de comentarios continuos, reuniones lineales, apoderados, consejo de evaluación, visor DIA (PDF/Google Sites) y cierre/traspaso anual.
+  - Bandeja simple de **Acuerdos con fecha (`agreements`)** y reportes PDF esenciales.
+- **Módulo Material:** Buscador visual del Banco, vista previa Drive, cesta de clase, cobertura OA, Trayectorias SIMCE y **Planificador de Unidades y Clases**.
+- **Módulo Administración / Planificación (`React.lazy` solo admin):** usuarios/RBAC/reemplazos, cargas masivas (SIGE, notas, horarios), cierre de año, bitácora, cuota Drive y respaldos.
+
+## Fase 5 · Migración de Datos, Pruebas E2E y Corte Productivo
+- Ejecutar scripts de migración idempotente con los datos reales del colegio (en entorno local seguro, fuera de Git).
+- Pruebas E2E con Playwright (escritorio + móvil 390 px) cubriendo todos los perfiles (`admin`, `directivo_utp`, `convivencia`, `pie`, `docente`, `asistente_enfermeria`).
+- Despliegue en GitHub Pages (`plataforma.colegiomarinadechile.cl`) + publicación de las 3 Web Apps con `clasp` + marcha blanca + cierre de accesos humanos a las planillas antiguas.

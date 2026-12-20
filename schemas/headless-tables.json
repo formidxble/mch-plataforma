@@ -1,0 +1,201 @@
+{
+  "$schema_version": 1,
+  "project": "mch-plataforma",
+  "engine": {
+    "api": "google-sheets-v4",
+    "valueInputOption": "RAW",
+    "maxCellChars": 45000,
+    "softDeleteColumn": "deleted_at",
+    "revisionColumn": "rev",
+    "payloadPrefix": "payload_"
+  },
+  "books": {
+    "DB_CORE": {
+      "ownerService": "API_CORE",
+      "sharding": "singleton",
+      "propertyKey": "DB_CORE_ID",
+      "tables": {
+        "_meta": {
+          "type": "kv",
+          "columns": ["key", "value", "updated_at"]
+        },
+        "users": {
+          "idPrefix": "usr_",
+          "indexColumns": ["id", "rev", "email", "role", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "courses": {
+          "idPrefix": "crs_",
+          "indexColumns": ["id", "rev", "anio", "ciclo", "orden", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "students": {
+          "idPrefix": "stu_",
+          "indexColumns": ["id", "rev", "rut_norm", "course_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "spaces": {
+          "idPrefix": "spc_",
+          "indexColumns": ["id", "rev", "edificio", "reservable", "orden", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "variables": {
+          "idPrefix": "var_",
+          "indexColumns": ["id", "rev", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        }
+      }
+    },
+    "DB_GESTION": {
+      "ownerService": "API_CORE",
+      "sharding": "yearly",
+      "propertyKeyTemplate": "DB_GESTION_{YEAR}_ID",
+      "tables": {
+        "_meta": {
+          "type": "kv",
+          "columns": ["key", "value", "updated_at"]
+        },
+        "school_weeks": {
+          "idPrefix": "wk_",
+          "indexColumns": ["id", "rev", "semestre", "inicio", "fin", "tipo", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "calendar_events": {
+          "idPrefix": "cal_",
+          "indexColumns": ["id", "rev", "date", "section", "web", "monthly", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "weekly_matrix": {
+          "idPrefix": "mtx_",
+          "indexColumns": ["id", "rev", "category", "day", "valid_from", "valid_to", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "schedule_blocks": {
+          "idPrefix": "blk_",
+          "indexColumns": ["id", "rev", "user_id", "day", "course_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "absences": {
+          "idPrefix": "abs_",
+          "indexColumns": ["id", "rev", "user_id", "date_from", "date_to", "kind", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "leave_requests": {
+          "idPrefix": "req_",
+          "indexColumns": ["id", "rev", "user_id", "status", "date_from", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "space_bookings": {
+          "idPrefix": "res_",
+          "indexColumns": ["id", "rev", "date", "space_id", "user_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "class_suspensions": {
+          "idPrefix": "sus_",
+          "indexColumns": ["id", "rev", "date_from", "date_to", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "pme_projects": {
+          "idPrefix": "prj_",
+          "indexColumns": ["id", "rev", "area", "status", "orden", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "pme_tasks": {
+          "idPrefix": "tsk_",
+          "indexColumns": ["id", "rev", "project_id", "responsible_id", "status", "date_start", "date_end", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        }
+      }
+    },
+    "DB_LIBRO": {
+      "ownerService": "API_LIBRO",
+      "sharding": "yearly",
+      "propertyKeyTemplate": "DB_LIBRO_{YEAR}_ID",
+      "tables": {
+        "_meta": {
+          "type": "kv",
+          "columns": ["key", "value", "updated_at"]
+        },
+        "student_events": {
+          "idPrefix": "sev_",
+          "indexColumns": ["id", "rev", "student_id", "course_id", "date", "area", "kind", "confidentiality", "status", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "course_events": {
+          "idPrefix": "cev_",
+          "indexColumns": ["id", "rev", "course_id", "date", "area", "kind", "status", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "agreements": {
+          "idPrefix": "agr_",
+          "indexColumns": ["id", "rev", "scope_type", "scope_id", "event_id", "due_date", "responsible_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "attendance": {
+          "idPrefix": "att_",
+          "idPattern": "att_{studentId}_{YYYYMM}",
+          "indexColumns": ["id", "rev", "course_id", "student_id", "month", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "grades": {
+          "idPrefix": "grd_",
+          "idPattern": "grd_{studentId}_{period}",
+          "indexColumns": ["id", "rev", "course_id", "student_id", "period", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plans": {
+          "idPrefix": "pln_",
+          "indexColumns": ["id", "rev", "scope_type", "scope_id", "area", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "evidences": {
+          "idPrefix": "ev_",
+          "indexColumns": ["id", "rev", "scope_type", "scope_id", "event_id", "kind", "drive_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        }
+      }
+    },
+    "DB_MATERIAL": {
+      "ownerService": "API_MATERIAL",
+      "sharding": "singleton",
+      "propertyKey": "DB_MATERIAL_ID",
+      "tables": {
+        "_meta": {
+          "type": "kv",
+          "columns": ["key", "value", "updated_at"]
+        },
+        "materials": {
+          "idPrefix": "mat_",
+          "indexColumns": ["id", "rev", "drive_id", "ciclo", "curso", "asignatura", "unidad", "kind", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "unit_plannings": {
+          "idPrefix": "upl_",
+          "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "unidad", "author_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "pii_quarantine": {
+          "idPrefix": "qrn_",
+          "adminOnly": true,
+          "indexColumns": ["id", "rev", "drive_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        }
+      }
+    },
+    "DB_AUDIT": {
+      "ownerService": "API_CORE",
+      "sharding": "yearly",
+      "propertyKeyTemplate": "DB_AUDIT_{YEAR}_ID",
+      "tables": {
+        "audit_log": {
+          "type": "append_only",
+          "columns": ["timestamp", "service", "user_id", "email", "role", "action", "table", "record_id", "summary"]
+        },
+        "user_access_summary": {
+          "type": "materialized",
+          "columns": ["user_id", "email", "last_login_at", "login_count", "last_failed_at", "last_failed_reason", "updated_at"]
+        }
+      }
+    }
+  }
+}

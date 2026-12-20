@@ -1,0 +1,41 @@
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Dependencias y compilación
+node_modules/
+dist/
+build/
+.vite/
+.turbo/
+*.tsbuildinfo
+
+# Secretos, credenciales y configuración local (NUNCA subir)
+.env
+.env.*
+!.env.example
+.clasp.json
+.clasprc.json
+*.pem
+*.key
+credentials*.json
+service-account*.json
+
+# Política estricta 0 PII en repositorio público (Ley N° 21.719)
+# Bloquea datos reales del colegio, planillas y exportaciones locales
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.docx
+*.doc
+real/
+datos/
+backups/
+respaldos/
+exportaciones/
+tmp/

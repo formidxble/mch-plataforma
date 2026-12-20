@@ -1,0 +1,147 @@
+{
+  "$schema_version": 1,
+  "areas": [
+    { "id": "docente", "label": "Docente", "color": "#3b6ea5" },
+    { "id": "inspectoria", "label": "Inspectoría", "color": "#b45309" },
+    { "id": "convivencia", "label": "Convivencia Escolar", "color": "#1f7a4d" },
+    { "id": "pie", "label": "Equipo PIE", "color": "#6d28d9" },
+    { "id": "enfermeria", "label": "Enfermería", "color": "#0e7490" },
+    { "id": "utp", "label": "UTP", "color": "#204070" },
+    { "id": "orientacion", "label": "Orientación", "color": "#9d174d" },
+    { "id": "direccion", "label": "Dirección", "color": "#1e293b" }
+  ],
+  "studentEvents": {
+    "kinds": {
+      "anotacion": {
+        "label": "Anotación",
+        "areas": ["docente", "inspectoria", "utp", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["polaridad", "summary"],
+        "optionalFlags": ["requiere_seguimiento", "adjuntar_archivo"]
+      },
+      "entrevista": {
+        "label": "Entrevista",
+        "areas": ["docente", "inspectoria", "convivencia", "pie", "utp", "orientacion", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["participantes", "motivo", "desarrollo"],
+        "optionalFlags": ["tiene_acuerdos", "requiere_seguimiento", "confidencial", "adjuntar_archivo", "notificar_correo"]
+      },
+      "atencion": {
+        "label": "Atención / Intervención",
+        "areas": ["inspectoria", "convivencia", "pie", "enfermeria", "utp", "orientacion", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["motivo", "intervencion"],
+        "optionalFlags": ["seguro_escolar", "tiene_acuerdos", "requiere_seguimiento", "confidencial", "adjuntar_archivo"]
+      },
+      "observacion": {
+        "label": "Observación pedagógica o de aula",
+        "areas": ["docente", "pie", "utp", "orientacion", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["summary"],
+        "optionalFlags": ["requiere_seguimiento", "adjuntar_archivo"]
+      },
+      "protocolo": {
+        "label": "Activación de Protocolo",
+        "areas": ["convivencia", "direccion", "orientacion"],
+        "defaultConfidentiality": "restricted",
+        "lockConfidentiality": true,
+        "requiredFields": ["tipo_protocolo", "hechos", "acciones_inmediatas"],
+        "optionalFlags": ["tiene_acuerdos", "derivacion_red", "adjuntar_archivo"]
+      },
+      "suspension": {
+        "label": "Suspensión / Medida formativa",
+        "areas": ["inspectoria", "convivencia", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["tipo_medida", "fecha_inicio", "fecha_termino", "motivo"],
+        "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
+      },
+      "derivacion": {
+        "label": "Derivación a red externa o especialista",
+        "areas": ["convivencia", "pie", "orientacion", "direccion"],
+        "defaultConfidentiality": "area",
+        "requiredFields": ["institucion", "motivo"],
+        "optionalFlags": ["tiene_acuerdos", "confidencial", "adjuntar_archivo"]
+      },
+      "carta": {
+        "label": "Carta de compromiso / Citación formal",
+        "areas": ["inspectoria", "convivencia", "utp", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["tipo_carta", "summary"],
+        "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
+      }
+    },
+    "flags": {
+      "tiene_acuerdos": {
+        "label": "Genera acuerdos con fecha",
+        "createsChildTable": "agreements"
+      },
+      "seguro_escolar": {
+        "label": "Activó Seguro Escolar (ISL)",
+        "onlyAreas": ["enfermeria", "inspectoria", "direccion"],
+        "fields": ["hora_accidente", "lugar_accidente", "tipo_accidente", "circunstancias", "printable_isl"]
+      },
+      "requiere_seguimiento": {
+        "label": "Marcar para seguimiento"
+      },
+      "confidencial": {
+        "label": "Registro confidencial (restringido)",
+        "setsConfidentiality": "restricted"
+      },
+      "adjuntar_archivo": {
+        "label": "Adjuntar respaldo en Drive",
+        "createsChildTable": "evidences"
+      },
+      "notificar_correo": {
+        "label": "Enviar resumen o aviso por correo"
+      }
+    }
+  },
+  "courseEvents": {
+    "kinds": {
+      "paneo_comentario": {
+        "label": "Comentario de paneo del curso",
+        "areas": ["docente", "inspectoria", "convivencia", "pie", "utp", "orientacion", "direccion"],
+        "requiredFields": ["dimension", "summary"],
+        "dimensions": ["pedagogica", "convivencia", "asistencia", "pie", "socioemocional", "ritmo", "general"],
+        "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
+      },
+      "reunion_lineal": {
+        "label": "Reunión lineal de curso",
+        "areas": ["utp", "convivencia", "pie", "inspectoria", "orientacion", "direccion", "docente"],
+        "requiredFields": ["title", "summary"],
+        "optionalFlags": ["asistencia_pin", "tiene_acuerdos", "adjuntar_archivo", "sintesis_ia"]
+      },
+      "reunion_apoderados": {
+        "label": "Reunión de apoderados",
+        "areas": ["docente", "utp", "convivencia", "direccion"],
+        "requiredFields": ["title", "temas"],
+        "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
+      },
+      "consejo_evaluacion": {
+        "label": "Consejo de evaluación / promoción (D.67)",
+        "areas": ["utp", "direccion", "convivencia", "pie"],
+        "requiredFields": ["title", "resoluciones"],
+        "optionalFlags": ["asistencia_pin", "tiene_acuerdos", "adjuntar_archivo", "sintesis_ia"]
+      },
+      "acta_curso": {
+        "label": "Acta de curso",
+        "areas": ["docente", "utp", "convivencia", "inspectoria", "direccion"],
+        "requiredFields": ["title", "summary"],
+        "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
+      },
+      "cierre_traspaso": {
+        "label": "Cierre y traspaso anual del curso",
+        "areas": ["utp", "docente", "convivencia", "pie", "direccion"],
+        "requiredFields": ["fortalezas", "desafios", "recomendaciones"],
+        "optionalFlags": ["es_cierre_ciclo", "sintesis_ia", "adjuntar_archivo"]
+      }
+    }
+  },
+  "externalViewers": {
+    "dia": {
+      "table": "evidences",
+      "supportedKinds": ["dia_pdf", "google_site"],
+      "scopes": ["school", "course"]
+    }
+  }
+}

@@ -1,0 +1,98 @@
+# 02 · Esquema de Datos Headless
+
+Este documento define todos los libros de Google Sheets headless y sus pestañas. La definición *machine-readable* equivalente vive en [`schemas/headless-tables.json`](../schemas/headless-tables.json).
+
+---
+
+## 1. Convención universal de columnas headless
+
+Toda tabla de negocio en los libros headless comparte la misma estructura física:
+
+1. **Columnas índice planas al inicio:** permiten filtrar por `rev`, curso, estudiante, fecha, área o confidencialidad **sin deserializar `payload_json`** y sin depender de encabezados visuales.
+2. **Control de concurrencia y sincronización:**
+   - `id`: identificador estable inmutable (UUID v4 o clave compuesta determinista según tabla).
+   - `rev`: entero monotónico por libro (incrementado en cada mutación). Es la base de `sync(sinceRev)` y del control optimista `expectedRev`.
+   - `updated_at`: timestamp UTC en milisegundos (`Date.now()`).
+   - `updated_by`: `user_id` del último autor (o `'system'` para jobs).
+   - `deleted_at`: vacío (`""`) si el registro está activo; timestamp UTC en ms si fue eliminado (*soft-delete / tombstone*). **Nunca se usa `deleteRow()` en operación normal.**
+   - `schema_v`: versión entera del esquema del registro (parte en `1`) para migraciones progresivas sin downtime.
+3. **Payload JSON (`payload_0`, `payload_1`, ...):**
+   - Objeto JSON minificado con los campos detallados del registro.
+   - Si excede 45.000 caracteres, el motor lo divide automáticamente en `payload_1`, `payload_2`, etc.
+   - **Prohibido:** guardar imágenes/archivos en base64 dentro del payload. Todo archivo se almacena en Google Drive y se referencia por `drive_id`.
+
+---
+
+## 2. Libro `DB_CORE` (gestionado por `API_CORE`)
+
+Maestros institucionales únicos compartidos por toda la plataforma. Se lee con altísima frecuencia y se cachea agresivamente en `CacheService`.
+
+| Pestaña | Clave `id` | Columnas índice | Contenido principal en `payload_json` |
+| --- | --- | --- | --- |
+| `_meta` | clave fija | `key`, `value`, `updated_at` | `global_rev`, `active_year`, mapa de `spreadsheet_ids` por año (`gestion_2026`, `libro_2026`, `audit_2026`), estado (`active` / `archived`). |
+| `users` | `usr_<uuid>` | `id`, `rev`, `email`, `role`, `status`, `updated_at`, `deleted_at`, `schema_v` | `nombres`, `apellidos`, `estamento` (`Docente`/`Asistente`/`Gestión`), `departamento`, `cargo`, `ciclos[]`, `perms[]`, `assigned_courses[]`, `replaces_user_id`, `horas` (contrato/lectivas/no lectivas — solo visible a admin), `cumpleanos` (`MM-DD`, sin año), `password_hash`/`salt` (solo rescate/fallback si aplica), `last_invite_at`. |
+| `courses` | `crs_<slug>` | `id`, `rev`, `anio`, `ciclo`, `orden`, `status`, `updated_at`, `deleted_at`, `schema_v` | `name`, `jornada`, `sala_id`, `profesor_jefe_id`, `profesor_pie_id`, `equipo_pie_ids[]`, `es_cierre_ciclo` (ej. 4° medio). |
+| `students` | `stu_<uuid>` | `id`, `rev`, `rut_norm`, `course_id`, `status`, `updated_at`, `deleted_at`, `schema_v` | Identidad única y matrícula integrada: `rut`, `rutes_anteriores[]`, `nombres`, `apellido_paterno`, `apellido_materno`, `fecha_nacimiento`, `sexo`, `direccion`, `comuna`, `contacto` (apoderado titular + suplente), `matricula` (estado, fecha ingreso/retiro, vive_con), `foto_drive_id`, `flags` (`pie`, `riesgo_repitencia`), `historial_cursos[]` (`anio`, `curso`, `situacion`). |
+| `spaces` | `spc_<slug>` | `id`, `rev`, `edificio`, `reservable`, `orden`, `updated_at`, `deleted_at`, `schema_v` | `name`, `tipo`, `capacidad`, `encargado_id`, `ubicacion`. |
+| `variables` | `var_<key>` | `id`, `rev`, `updated_at`, `deleted_at`, `schema_v` | Branding (`app_name`, `tagline`, `logo_drive_ids`), `dias_totales_clases`, `dias_sin_clases` (feriados/paros), `solo_google`, `event_catalog_overrides`, `mail_templates`, `storage_thresholds` (80%/95%). |
+
+---
+
+## 3. Libro `DB_GESTION_<AAAA>` (gestionado por `API_CORE`, sharding anual)
+
+Operación técnico-pedagógica y de gestión diaria del año escolar (absorbe y optimiza lo de `mch-gestion` en formato headless).
+
+| Pestaña | Clave `id` | Columnas índice | Contenido principal en `payload_json` |
+| --- | --- | --- | --- |
+| `school_weeks` | `wk_<YYYY>_<NN>` | `id`, `rev`, `semestre`, `inicio`, `fin`, `tipo`, `updated_at`, `deleted_at`, `schema_v` | `etiqueta` (semanas lectivas oficiales y recesos). Consumida también por `API_MATERIAL` para planificación por semanas. |
+| `calendar_events` | `cal_<uuid>` | `id`, `rev`, `date`, `section`, `web`, `monthly`, `updated_at`, `deleted_at`, `schema_v` | `title`, `time`, `courses[]`, `space_id`, `detail_lines[]` (hora/curso/actividad/lugar/subsecciones), `origin`, `fixed_override_id`, `public_detail`. Secciones: `INFO`, `ESTUDIANTES`, `UTP`, `PIE`, `COLEGIO`, `EXTERNA`. |
+| `weekly_matrix` | `mtx_<uuid>` | `id`, `rev`, `category`, `day`, `valid_from`, `valid_to`, `updated_at`, `deleted_at`, `schema_v` | Actividades permanentes (reuniones fijas, consejos, talleres ACLE, reforzamientos): `start`, `end`, `title`, `group`, `space_id`, `participant_ids[]`, `excluded_dates[]`. |
+| `schedule_blocks` | `blk_<uuid>` | `id`, `rev`, `user_id`, `day`, `course_id`, `updated_at`, `deleted_at`, `schema_v` | Horario por bloques docentes/PIE: `start`, `end`, `type` (clase/colaborativo/recurso/no_lectivo), `subject`, `space_id`. |
+| `absences` | `abs_<uuid>` | `id`, `rev`, `user_id`, `date_from`, `date_to`, `kind`, `updated_at`, `deleted_at`, `schema_v` | Licencias médicas, administrativos y coberturas: `jornada`, `note`, `replacement_mode` (`blocks` / `full_period` / `none`), `replacement_user_id`, `block_coverages[]`. |
+| `leave_requests` | `req_<uuid>` | `id`, `rev`, `user_id`, `status`, `date_from`, `updated_at`, `deleted_at`, `schema_v` | Solicitudes docentes de permiso con material obligatorio por bloque afectado: `date_to`, `jornada`, `kind`, `reason`, `block_materials[]` (`block_id`, `instructions`, `drive_id`, `link`), `resolution`, `absence_id`. |
+| `space_bookings` | `res_<uuid>` | `id`, `rev`, `date`, `space_id`, `user_id`, `updated_at`, `deleted_at`, `schema_v` | Reservas puntuales de salas/espacios: `start`, `end`, `course_id`, `subject`, `activity`, `resources`. |
+| `class_suspensions` | `sus_<uuid>` | `id`, `rev`, `date_from`, `date_to`, `updated_at`, `deleted_at`, `schema_v` | Cursos sin clases (salidas, jornadas): `courses[]`, `jornada`, `reason`. |
+| `pme_projects` | `prj_<uuid>` | `id`, `rev`, `area`, `status`, `orden`, `updated_at`, `deleted_at`, `schema_v` | Proyectos PME (Gestión Pedagógica, Liderazgo, Convivencia, Gestión de Recursos): `name`, `responsible_id`, `doc_url`. |
+| `pme_tasks` | `tsk_<uuid>` | `id`, `rev`, `project_id`, `responsible_id`, `status`, `date_start`, `date_end`, `updated_at`, `deleted_at`, `schema_v` | Tareas de carta Gantt PME: `title`, `milestone` (bool), `duration_min`, `scheduled`, `calendar_event_id`, `note`. |
+
+---
+
+## 4. Libro `DB_LIBRO_<AAAA>` (gestionado por `API_LIBRO`, sharding anual)
+
+Todo lo relacionado con cursos y estudiantes del año escolar. Al ejecutar el cierre de año (`admin.closeYear`), este libro pasa a modo **solo lectura inmutable** y se crea `DB_LIBRO_<AAAA+1>` limpio.
+
+| Pestaña | Clave `id` | Columnas índice | Contenido principal en `payload_json` |
+| --- | --- | --- | --- |
+| `_meta` | clave fija | `key`, `value`, `updated_at` | `global_rev`, `year`, `readonly` (`true`/`false`), `closed_at`, `closed_by`. |
+| `student_events` | `sev_<uuid>` | `id`, `rev`, `student_id`, `course_id`, `date`, `area`, `kind`, `confidentiality`, `status`, `author_id`, `updated_at`, `deleted_at`, `schema_v` | Registro único polimórfico por estudiante (ver [`04-registro-unico-eventos.md`](./04-registro-unico-eventos.md)): `flags{}`, `summary`, `details{}` (entrevista, anotación, enfermería + Seguro Escolar ISL, protocolo + `shared_with[]`, suspensión, derivación), `evidence_ids[]`. |
+| `course_events` | `cev_<uuid>` | `id`, `rev`, `course_id`, `date`, `area`, `kind`, `status`, `author_id`, `updated_at`, `deleted_at`, `schema_v` | Registro lineal colectivo por curso (ver [`04-registro-unico-eventos.md`](./04-registro-unico-eventos.md)): `title`, `flags{}`, `summary`, `details{}` (reunión lineal, reunión de apoderados, acta, consejo de evaluación/promoción D.67, comentario de paneo continuo, cierre/traspaso anual), `participants[]`, `pin_hash` (si tiene asistencia con PIN), `evidence_ids[]`. |
+| `agreements` | `agr_<uuid>` | `id`, `rev`, `scope_type`, `scope_id`, `event_id`, `due_date`, `responsible_id`, `status`, `updated_at`, `deleted_at`, `schema_v` | Acuerdos con fecha de estudiantes (`scope_type='student'`) o de cursos (`scope_type='course'`): `text`, `responsible_name`, `external_party` (apoderado/red), `status` (`pendiente`/`en_proceso`/`cumplido`/`no_cumplido`/`reprogramado`), `history[]`, `notify_email`. |
+| `attendance` | `att_<stuId>_<YYYYMM>` | `id`, `rev`, `course_id`, `student_id`, `month`, `updated_at`, `deleted_at`, `schema_v` | 1 fila por estudiante por mes (~8.000 filas/año total): `days` (`{ "03": { "st": "A", "just_ev": "ev_..." }, "12": { "st": "T" } }`), `totals` (`ausentes`, `atrasos`, `justificados`). |
+| `grades` | `grd_<stuId>_<period>` | `id`, `rev`, `course_id`, `student_id`, `period`, `updated_at`, `deleted_at`, `schema_v` | Notas cargadas desde plataforma (`period`: `S1`, `S2`, `FINAL`): `promedio_general`, `asignaturas[]` (`nombre`, `notas[]`, `final`), `updated_source`. |
+| `plans` | `pln_<uuid>` | `id`, `rev`, `scope_type`, `scope_id`, `area`, `status`, `updated_at`, `deleted_at`, `schema_v` | Planes de apoyo unificados (individuales, PIE y de curso): `type`, `objective`, `strategies[]`, `evaluation[]`, `evidence_ids[]`. |
+| `evidences` | `ev_<uuid>` | `id`, `rev`, `scope_type`, `scope_id`, `event_id`, `kind`, `drive_id`, `updated_at`, `deleted_at`, `schema_v` | Archivos en Drive y visores externos: `title`, `file_name`, `mime_type`, `external_url` (para Google Sites / informes DIA), `cert_dates` (`inicio`, `termino`, `dias_habiles` si es certificado médico), `confidentiality`, `uploaded_by`. |
+
+---
+
+## 5. Libro `DB_MATERIAL` (gestionado por `API_MATERIAL`)
+
+Banco de material docente, catálogos curriculares y planificación de unidades/clases.
+
+| Pestaña | Clave `id` | Columnas índice | Contenido principal en `payload_json` |
+| --- | --- | --- | --- |
+| `_meta` | clave fija | `key`, `value`, `updated_at` | `global_rev`, `catalog_version`. |
+| `materials` | `mat_<uuid>` | `id`, `rev`, `drive_id`, `ciclo`, `curso`, `asignatura`, `unidad`, `kind`, `status`, `updated_at`, `deleted_at`, `schema_v` | `name`, `folder_id`, `ruta`, `anio`, `es_electivo`, `tipo`, `oas[]`, `extracto`, `version_group`, `version_tag`, `author_id`. |
+| `unit_plannings` | `upl_<uuid>` | `id`, `rev`, `anio`, `curso`, `asignatura`, `unidad`, `author_id`, `status`, `updated_at`, `deleted_at`, `schema_v` | Planificación de unidades y clases: `title`, `school_week_ids[]`, `oas[]`, `standards_simce[]`, `lessons[]` (`numero`, `fecha_estimada`, `objetivo`, `actividades`, `material_ids[]`, `evaluacion`), `observations`. |
+| `pii_quarantine` | `qrn_<uuid>` | `id`, `rev`, `drive_id`, `status`, `updated_at`, `deleted_at`, `schema_v` | Registro privado aislado (solo admin UTP, nunca expuesto a docentes ni exportado a GitHub): `reason`, `detected_at`, `reviewed_by`. |
+| `oa_catalog` *(o JSON estático versionado)* | `oa_<code_slug>` | `id`, `curso`, `asignatura`, `unidad`, `eje` | Catálogo curricular MINEDUC + vínculos Estándares SIMCE. Por ser de solo lectura y peso estable, se sirve principalmente como JSON estático versionado en el frontend y espejo en `DB_MATERIAL`. |
+
+---
+
+## 6. Libro `DB_AUDIT_<AAAA>` (append-only, sharding anual)
+
+Separado físicamente de los libros operativos para no consumir celdas ni bloquear escrituras de negocio.
+
+| Pestaña | Estructura | Propósito |
+| --- | --- | --- |
+| `audit_log` | `timestamp \| service \| user_id \| email \| role \| action \| table \| record_id \| summary` | Append-only vía `Sheets.Values.append` (`RAW`). Registra ingresos, mutaciones, aperturas de archivos confidenciales, uso de IA y cambios de permisos. |
+| `user_access_summary` | `user_id \| email \| last_login_at \| login_count \| last_failed_at \| last_failed_reason \| updated_at` | Tabla materializada (1 fila por funcionario) actualizada al autenticar: resuelve el estado de accesos en O(1) sin escanear `audit_log`. |

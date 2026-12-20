@@ -1,0 +1,150 @@
+# 03 · Contrato Unificado de API (`API_CORE`, `API_LIBRO`, `API_MATERIAL`)
+
+Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**, lo que permite compartir un único cliente HTTP en el frontend y un único motor `router + sheets_engine` en el backend.
+
+---
+
+## 1. Transporte y formato de mensajes
+
+- **Endpoint:** `POST <API_URL>` con `Content-Type: text/plain;charset=utf-8` (evita preflight CORS innecesario en Google Apps Script Web Apps).
+- **Excepción `GET`:**
+  - `GET ?action=health` → `{ ok: true, service, version, time }`
+  - `GET ?action=public.webFeed` *(solo `API_CORE`)* → feed público cacheado para `colegiomarinadechile.cl` (sin PII).
+
+### Solicitud estándar (`POST`)
+```json
+{
+  "action": "sync",
+  "token": "<jwt_hs256>",
+  "reqId": "c7f2...",
+  "payload": {}
+}
+```
+
+### Respuesta exitosa
+```json
+{
+  "ok": true,
+  "rev": 1482,
+  "data": {}
+}
+```
+
+### Respuesta de error estandarizada
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "CONFLICT",
+    "message": "El registro fue modificado por otro usuario. Actualice antes de guardar.",
+    "details": { "id": "cev_123", "serverRev": 1482 }
+  }
+}
+```
+
+### Códigos de error estándar
+- `AUTH_REQUIRED` / `AUTH_EXPIRED` / `AUTH_INVALID` → fuerza re-login limpio en el frontend.
+- `FORBIDDEN` → rol o alcance de curso/área insuficiente.
+- `VALIDATION_ERROR` → payload incumple el esquema esperado.
+- `CONFLICT` (equivalente HTTP 409) → `expectedRev` no coincide con el `rev` actual en la hoja.
+- `READONLY_ARCHIVE` → intento de mutar un año escolar cerrado.
+- `QUOTA_BLOCKED` → subidas binarias pausadas por umbral de Drive (registros de texto siguen operando).
+- `RATE_LIMIT` / `UPSTREAM_ERROR` → cuota temporal de Groq, Mail o Google APIs.
+
+---
+
+## 2. Operaciones estándar (núcleo compartido)
+
+### 2.1 Autenticación (solo `API_CORE`)
+| Acción | Acceso | Entrada | Salida |
+| --- | --- | --- | --- |
+| `auth.bootstrap` | Público | `{}` | `{ appName, tagline, googleClientId, allowedDomain, soloGoogle, activeYear, archivedYears[] }`. **Nunca devuelve lista de usuarios ni correos.** |
+| `auth.loginGoogle` | Público | `{ idToken }` | Verifica firma/aud/dominio `@andaliensur.cl` y vigencia en `DB_CORE.users`. Devuelve `{ token, expiresAt, user }`. |
+| `auth.refresh` | Privado | `{}` | Revalida estado activo y permisos en `DB_CORE.users` y emite un JWT renovado. |
+| `auth.logout` | Privado | `{}` | Registra cierre de sesión en `DB_AUDIT`. El cliente borra JWT + `IndexedDB`. |
+
+### 2.2 Sincronización incremental (`sync` — en los 3 backends)
+Reemplaza al antiguo `getAll` monolítico.
+
+- **Entrada:**
+  ```json
+  {
+    "year": 2026,
+    "sinceRev": 1450,
+    "tables": ["student_events", "course_events", "agreements", "attendance"]
+  }
+  ```
+- **Comportamiento del servidor:**
+  1. Lee `globalRev` desde `CacheService` (o `_meta`).
+  2. Si `sinceRev > 0 && sinceRev === globalRev` → responde inmediatamente `{ unchanged: true, rev: globalRev }` **sin abrir Google Sheets**.
+  3. Si hubo cambios → ejecuta un único `Sheets.Spreadsheets.Values.batchGet` sobre las tablas solicitadas, filtra las filas con `rev > sinceRev`, aplica filtrado RBAC / cursos asignados / confidencialidad en el servidor y devuelve:
+     ```json
+     {
+       "unchanged": false,
+       "full": false,
+       "rev": 1482,
+       "changes": {
+         "student_events": {
+           "upserts": [ /* registros con rev > sinceRev y deleted_at === "" */ ],
+           "deletes": [ "sev_991" ]
+         }
+       }
+     }
+     ```
+  4. Si `sinceRev === 0` (primera carga o caché invalidada por compactación), devuelve `full: true` con todos los registros activos filtrados por permisos del usuario.
+
+### 2.3 Mutación atómica por lote (`mutate` — en los 3 backends)
+Reemplaza `save`, `batch`, `remove` y decenas de endpoints ad-hoc.
+
+- **Entrada:**
+  ```json
+  {
+    "year": 2026,
+    "ops": [
+      {
+        "table": "student_events",
+        "op": "upsert",
+        "id": "sev_01J...",
+        "expectedRev": 1480,
+        "data": { "student_id": "stu_...", "area": "enfermeria", "kind": "atencion", "..." : "..." }
+      },
+      {
+        "table": "agreements",
+        "op": "delete",
+        "id": "agr_01J...",
+        "expectedRev": 1475
+      }
+    ]
+  }
+  ```
+- **Comportamiento del servidor:**
+  1. Verifica que `year` no esté archivado (`READONLY_ARCHIVE`).
+  2. Valida permisos RBAC por tabla, curso y confidencialidad **antes de tomar el lock**.
+  3. Toma `LockService.getScriptLock().waitLock(15000)`.
+  4. Revisa `expectedRev` contra la fila actual (si difiere → aborta el lote y retorna `CONFLICT`).
+  5. Asigna `newRev = globalRev + 1`, construye las filas `RAW` (o marca `deleted_at` si `op === 'delete'`), ejecuta **1 solo `Sheets.Values.batchUpdate`** (updates) + **1 `Sheets.Values.append`** (altas nuevas), actualiza `_meta.global_rev` y `CacheService`.
+  6. Libera el lock y escribe en `DB_AUDIT_<AAAA>` (append-only).
+
+### 2.4 Consulta histórica bajo demanda (`archive.read` — `API_CORE` y `API_LIBRO`)
+- **Entrada:** `{ year: 2025, tables: ["student_events", "grades"], scope: { studentId: "stu_..." } }`
+- Lee el libro congelado del año solicitado sin contaminar la caché ni la memoria del año activo.
+
+### 2.5 Archivos y Drive API v3 (`files.*`)
+- `files.upload`: verifica cuota (`QUOTA_BLOCKED`), sube archivo binario vía Drive API v3 a la carpeta estructurada correspondiente y registra metadatos en `evidences` (o `materials` en `API_MATERIAL`).
+- `files.get`: valida permisos de acceso al registro padre (incluyendo confidencialidad) y retorna stream base64 o enlace autorizado.
+- `files.relocate` *(solo `API_MATERIAL`)*: mueve/archiva/envía a cuarentena PII un recurso en Drive + actualiza `DB_MATERIAL.materials` de forma atómica con validación JWT + rol UTP/Admin.
+- `files.quota` *(solo `API_CORE` admin)*: consulta `Drive.About.get({ fields: 'storageQuota' })`.
+
+### 2.6 Acciones de dominio especializadas (mínimas y acotadas)
+Solo para flujos que requieren lógica atómica de servidor más allá de `mutate`:
+- `course.checkInPin` (`API_LIBRO`): valida PIN temporal de una reunión de curso abierta y marca asistencia del usuario autenticado sin exponer la edición completa de la reunión.
+- `leave.resolve` (`API_CORE`): aprueba/rechaza una solicitud docente y crea atómicamente la ausencia + notas de material en los bloques afectados.
+- `ai.complete` (`API_LIBRO` / `API_MATERIAL`): invoca pool multi-clave de Groq desde `PropertiesService`, exige bandera `anonymized: true` (sin nombres/RUTs) y registra uso en `DB_AUDIT`.
+- `mail.send` (`API_CORE` / `API_LIBRO`): envía correos institucionales con control de cuota diaria (`MailApp.getRemainingDailyQuota()`).
+
+### 2.7 Administración y Mantenimiento (solo `API_CORE`, lazy-loaded en frontend)
+- `admin.importBatch`: importación validada e idempotente (nómina SIGE, notas desde plataforma, horarios/espacios, catálogo de funcionarios).
+- `admin.closeYear`: respaldo completo + congelación de `DB_GESTION_<AAAA>` y `DB_LIBRO_<AAAA>` + creación de libros del año siguiente + promoción de estudiantes en `DB_CORE.students`.
+- `admin.backup` / `admin.restore`: snapshot completo y restauración segura (no toca años cerrados).
+- `admin.audit` / `admin.accessSummary`: lectura paginada de `DB_AUDIT_<AAAA>` y tabla O(1) `user_access_summary`.
+- `admin.aiKeys`: gestión del pool de API Keys Groq en `PropertiesService` (nunca expone las claves completas).
