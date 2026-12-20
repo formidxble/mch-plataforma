@@ -1,0 +1,201 @@
+/**
+ * Enrutador unificado del contrato HTTP/JSON (docs/03). Lógica pura: recibe el cuerpo/parámetros y
+ * devuelve el objeto de respuesta; `gas_app.ts` lo envuelve en `doGet`/`doPost` de Apps Script.
+ *
+ * Fase 0: expone `health`, `sync` y `mutate`. Hasta que cada servicio implemente sus políticas RBAC por
+ * tabla, curso y confidencialidad (Fases 1-3), la política por defecto solo permite `sync`/`mutate`
+ * a administradores (seguro por defecto).
+ */
+import { appendAudit, mutationAuditEntries } from './audit';
+import { ApiError, isApiError, validation, type ErrorCode } from './errors';
+import { isAdmin, verifyJwt, type SessionClaims } from './jwt_auth';
+import { bookPropertyKey, findTableBook, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
+import { HeadlessBook, type EngineDeps, type MutateOp, type RecordFilter } from './sheets_engine';
+import type { HmacSha256, PropertyStore } from './types';
+
+export interface ApiSuccess {
+  ok: true;
+  rev?: number;
+  data: unknown;
+}
+
+export interface ApiFailure {
+  ok: false;
+  error: { code: ErrorCode; message: string; details?: Record<string, unknown> };
+}
+
+export type ApiResponse = ApiSuccess | ApiFailure;
+
+export interface AccessContext {
+  action: 'sync' | 'mutate';
+  book: BookDef;
+  tables: string[];
+  ops?: MutateOp[];
+}
+
+export interface RouterConfig {
+  service: ServiceName;
+  version: string;
+  schema: HeadlessSchema;
+  /** Libros que este backend atiende vía sync/mutate. */
+  servedBooks: string[];
+  deps: EngineDeps & { props: PropertyStore; hmac: HmacSha256 };
+  /** Política de acceso por acción/libro/tablas. Por defecto: solo administradores. */
+  authorize?: (user: SessionClaims, ctx: AccessContext) => boolean;
+  /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
+  recordFilter?: (user: SessionClaims) => RecordFilter | undefined;
+  minSessionVer?: (sub: string) => number | null;
+  logger?: { error(...args: unknown[]): void; warn(...args: unknown[]): void };
+}
+
+const MAX_BODY_CHARS = 5_000_000;
+
+export function createRouter(cfg: RouterConfig) {
+  const logger = cfg.logger ?? console;
+  const authorize = cfg.authorize ?? ((user: SessionClaims) => isAdmin(user));
+
+  function handleGet(params: Record<string, string | undefined>): ApiResponse {
+    return respond(() => {
+      const action = params.action ?? 'health';
+      if (action === 'health') return health();
+      throw validation(`Acción GET desconocida: ${action}`);
+    });
+  }
+
+  function handlePost(body: string | undefined): ApiResponse {
+    return respond(() => {
+      if (typeof body !== 'string' || body === '' || body.length > MAX_BODY_CHARS) throw validation('Cuerpo de solicitud vacío o demasiado grande');
+      let req: { action?: unknown; token?: unknown; payload?: unknown };
+      try {
+        req = JSON.parse(body) as typeof req;
+      } catch {
+        throw validation('El cuerpo no es JSON válido');
+      }
+      if (!req || typeof req !== 'object') throw validation('Solicitud inválida');
+      if (req.action === 'health') return health();
+
+      const user = verifyJwt(req.token, {
+        secret: cfg.deps.props.get('JWT_SECRET') ?? '',
+        hmac: cfg.deps.hmac,
+        nowMs: cfg.deps.clock.now(),
+        ...(cfg.minSessionVer ? { minSessionVer: cfg.minSessionVer } : {}),
+      });
+      const payload = (req.payload && typeof req.payload === 'object' ? req.payload : {}) as Record<string, unknown>;
+
+      switch (req.action) {
+        case 'sync':
+          return doSync(user, payload);
+        case 'mutate':
+          return doMutate(user, payload);
+        default:
+          throw validation(`Acción desconocida: ${String(req.action)}`);
+      }
+    });
+  }
+
+  function health(): ApiSuccess {
+    return { ok: true, data: { service: cfg.service, version: cfg.version, time: cfg.deps.clock.now() } };
+  }
+
+  function doSync(user: SessionClaims, payload: Record<string, unknown>): ApiSuccess {
+    const tables = payload.tables;
+    if (!Array.isArray(tables) || tables.length === 0 || !tables.every((t) => typeof t === 'string')) {
+      throw validation('tables debe ser una lista no vacía de nombres de tabla');
+    }
+    const book = resolveBook(tables as string[]);
+    guard(user, { action: 'sync', book, tables: tables as string[] });
+    const hb = openBook(book, payload.year);
+    const filter = cfg.recordFilter?.(user);
+    const res = hb.sync({ sinceRev: (payload.sinceRev as number | undefined) ?? 0, tables: tables as string[], ...(filter ? { filter } : {}) });
+    return { ok: true, rev: res.rev, data: res };
+  }
+
+  function doMutate(user: SessionClaims, payload: Record<string, unknown>): ApiSuccess {
+    const ops = payload.ops;
+    if (!Array.isArray(ops) || ops.length === 0) throw validation('ops debe ser una lista no vacía');
+    const tables = [...new Set(ops.map((o) => (o && typeof o === 'object' ? (o as MutateOp).table : undefined)))];
+    if (!tables.every((t) => typeof t === 'string')) throw validation('Cada operación debe indicar su tabla');
+    const book = resolveBook(tables as string[]);
+    guard(user, { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[] });
+    const hb = openBook(book, payload.year);
+    const result = hb.mutate(ops as MutateOp[], { userId: user.sub });
+    audit(user, result);
+    return { ok: true, rev: result.rev, data: { results: result.results } };
+  }
+
+  /** Todas las tablas de una solicitud deben pertenecer a un mismo libro atendido (rev independiente por libro). */
+  function resolveBook(tables: string[]): BookDef {
+    let book: BookDef | undefined;
+    for (const t of tables) {
+      const b = findTableBook(cfg.schema, t);
+      if (!b || !cfg.servedBooks.includes(b.key)) throw validation(`Tabla no disponible en ${cfg.service}: ${t}`);
+      if (book && book.key !== b.key) throw validation('Las tablas de una misma solicitud deben pertenecer a un mismo libro');
+      book = b;
+    }
+    return book as BookDef;
+  }
+
+  function guard(user: SessionClaims, ctx: AccessContext): void {
+    const adminOnly = ctx.tables.some((t) => ctx.book.tables[t]?.adminOnly);
+    if ((adminOnly && !isAdmin(user)) || !authorize(user, ctx)) {
+      throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
+    }
+  }
+
+  function openBook(book: BookDef, rawYear: unknown): HeadlessBook {
+    const year = book.sharding === 'yearly' ? resolveYear(rawYear) : undefined;
+    const id = cfg.deps.props.get(bookPropertyKey(book, year));
+    if (!id) throw validation(`No existe el libro ${book.key}${year ? ` del año ${year}` : ''}.`);
+    return new HeadlessBook(book, id, cfg.deps, cfg.schema.engine);
+  }
+
+  function resolveYear(raw: unknown): number {
+    if (raw !== undefined && raw !== null) {
+      if (!Number.isInteger(raw) || (raw as number) < 2000 || (raw as number) > 2100) throw validation('year inválido');
+      return raw as number;
+    }
+    const active = Number(cfg.deps.props.get('ACTIVE_YEAR'));
+    return Number.isInteger(active) && active > 2000 ? active : santiagoYear(cfg.deps.clock.now());
+  }
+
+  /** La bitácora se escribe después de liberar el lock; si falla, se registra en logs sin revertir la mutación. */
+  function audit(user: SessionClaims, result: ReturnType<HeadlessBook['mutate']>): void {
+    const auditBook = cfg.schema.books.DB_AUDIT;
+    if (!auditBook) return;
+    const now = cfg.deps.clock.now();
+    const id = cfg.deps.props.get(bookPropertyKey(auditBook, santiagoYear(now)));
+    if (!id) {
+      logger.warn(`[${cfg.service}] DB_AUDIT del año no configurado: mutación sin bitácora`);
+      return;
+    }
+    try {
+      appendAudit(cfg.deps.sheets, id, cfg.schema, mutationAuditEntries(cfg.service, user, result, now));
+    } catch (err) {
+      logger.error(`[${cfg.service}] No se pudo escribir la bitácora`, err);
+    }
+  }
+
+  function respond(fn: () => ApiSuccess): ApiResponse {
+    try {
+      return fn();
+    } catch (err) {
+      if (isApiError(err)) {
+        const error: ApiFailure['error'] = { code: err.code, message: err.message };
+        if (err.details) error.details = err.details;
+        return { ok: false, error };
+      }
+      logger.error(`[${cfg.service}] Error interno`, err);
+      return { ok: false, error: { code: 'INTERNAL_ERROR', message: 'Error interno del servidor.' } };
+    }
+  }
+
+  return { handleGet, handlePost };
+}
+
+/**
+ * Año calendario en America/Santiago. El cambio de año siempre ocurre en horario de verano chileno
+ * (UTC-3), así que basta desplazar 3 horas para ubicar exactamente la medianoche del 31-dic.
+ */
+export function santiagoYear(nowMs: number): number {
+  return new Date(nowMs - 3 * 60 * 60 * 1000).getUTCFullYear();
+}

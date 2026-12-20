@@ -49,7 +49,8 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 - `CONFLICT` (equivalente HTTP 409) → `expectedRev` no coincide con el `rev` actual en la hoja.
 - `READONLY_ARCHIVE` → intento de mutar un año escolar cerrado.
 - `QUOTA_BLOCKED` → subidas binarias pausadas por umbral de Drive (registros de texto siguen operando).
-- `RATE_LIMIT` / `UPSTREAM_ERROR` → cuota temporal de Groq, Mail o Google APIs.
+- `RATE_LIMIT` / `UPSTREAM_ERROR` → cuota temporal de Groq, Mail o Google APIs, o lock del servidor ocupado (reintentar).
+- `INTERNAL_ERROR` → error inesperado o configuración faltante (p. ej. `JWT_SECRET`, libro sin aprovisionar). Nunca incluye detalles internos.
 
 ---
 
@@ -124,6 +125,14 @@ Reemplaza `save`, `batch`, `remove` y decenas de endpoints ad-hoc.
   4. Revisa `expectedRev` contra la fila actual (si difiere → aborta el lote y retorna `CONFLICT`).
   5. Asigna `newRev = globalRev + 1`, construye las filas `RAW` (o marca `deleted_at` si `op === 'delete'`), ejecuta **1 solo `Sheets.Values.batchUpdate`** (updates) + **1 `Sheets.Values.append`** (altas nuevas), actualiza `_meta.global_rev` y `CacheService`.
   6. Libera el lock y escribe en `DB_AUDIT_<AAAA>` (append-only).
+
+- **Reglas precisas (implementadas en Fase 0):**
+  - `expectedRev` es **obligatorio** en toda operación: `0` = alta (el `id` no debe existir); mayor que `0` = el `rev` vigente que conoce el cliente. `delete` siempre exige `expectedRev > 0`.
+  - `upsert` **reemplaza el registro completo** (no mezcla campos antiguos). Los campos de sistema (`rev`, `updated_at`, `updated_by`, `deleted_at`) los asigna el servidor y se ignoran si vienen en `data`.
+  - Eliminar un registro ya eliminado es idempotente (`status: "noop"`). Un `upsert` con el `rev` vigente de un registro eliminado lo restaura.
+  - Un `CONFLICT` informa todos los conflictos del lote en `details.conflicts[]` además de `details.id` y `details.serverRev` del primero.
+  - Máximo 500 operaciones por lote.
+- **Un libro por solicitud:** `rev` es independiente por libro, por eso todas las tablas de un mismo `sync` o `mutate` deben pertenecer a un mismo libro. En `API_CORE`, el cliente sincroniza `DB_CORE` y `DB_GESTION_<AAAA>` en llamadas separadas, cada una con su propio `sinceRev`.
 
 ### 2.4 Consulta histórica bajo demanda (`archive.read` — `API_CORE` y `API_LIBRO`)
 - **Entrada:** `{ year: 2025, tables: ["student_events", "grades"], scope: { studentId: "stu_..." } }`

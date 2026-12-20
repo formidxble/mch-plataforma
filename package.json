@@ -1,0 +1,23 @@
+{
+  "name": "mch-plataforma",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma unificada Colegio Marina de Chile: motor headless compartido y backends Apps Script.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json && tsc -p backends/tsconfig.json",
+    "build:gas": "node scripts/build-gas.mjs",
+    "check": "npm run typecheck && npm run test && npm run build:gas"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -18,8 +18,12 @@ Toda tabla de negocio en los libros headless comparte la misma estructura físic
    - `schema_v`: versión entera del esquema del registro (parte en `1`) para migraciones progresivas sin downtime.
 3. **Payload JSON (`payload_0`, `payload_1`, ...):**
    - Objeto JSON minificado con los campos detallados del registro.
-   - Si excede 45.000 caracteres, el motor lo divide automáticamente en `payload_1`, `payload_2`, etc.
+   - Si excede 45.000 caracteres, el motor lo divide automáticamente en `payload_1`, `payload_2`, etc. Cada tabla tiene `engine.payloadColumns` columnas de payload (hoy 4 → máx. 180.000 caracteres por registro); un registro mayor se rechaza con `VALIDATION_ERROR`.
    - **Prohibido:** guardar imágenes/archivos en base64 dentro del payload. Todo archivo se almacena en Google Drive y se referencia por `drive_id`.
+4. **Estructura física (implementada en `backends/shared/sheets_engine.ts`):**
+   - Fila 1 = encabezado con los nombres de columna del esquema (lo escribe `bootstrapSpreadsheets()`); datos desde la fila 2, una fila por registro. Si el encabezado no coincide con el esquema, el motor se detiene en vez de leer columnas corridas.
+   - `_meta` (clave/valor) contiene `global_rev`, `table_rev:<tabla>` (último `rev` que modificó cada tabla, permite que `sync` lea solo las tablas cambiadas), `readonly`, `schema_version`, `created_at` y, según el libro, `year` o `active_year`.
+   - Grilla justa: cada pestaña se crea con exactamente sus columnas y sin filas extra; las altas usan `append` (`INSERT_ROWS`).
 
 ---
 
