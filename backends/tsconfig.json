@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": ["shared/**/*.ts", "*/src/**/*.ts", "env/*.d.ts"]
+}

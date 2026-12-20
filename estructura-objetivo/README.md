@@ -41,8 +41,11 @@ mch-plataforma/
 │   └── api-material/              # Proyecto clasp #3: Banco de Material y Planificación (DB_MATERIAL)
 │       ├── appsscript.json
 │       └── src/
+├── scripts/
+│   └── build-gas.mjs              # esbuild: empaqueta cada backend en dist/Code.js (rootDir de clasp)
 └── tests/
     ├── unit/                      # Vitest: motor headless simulado, conflictos 409, delta sync, RBAC, coberturas
+    │   └── simulator/             # Simulador local de Sheets v4, CacheService, LockService y PropertiesService
     └── e2e/                       # Playwright: flujos completos escritorio + móvil (390 px)
 ```
 

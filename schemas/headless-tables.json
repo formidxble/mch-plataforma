@@ -5,6 +5,7 @@
     "api": "google-sheets-v4",
     "valueInputOption": "RAW",
     "maxCellChars": 45000,
+    "payloadColumns": 4,
     "softDeleteColumn": "deleted_at",
     "revisionColumn": "rev",
     "payloadPrefix": "payload_"
