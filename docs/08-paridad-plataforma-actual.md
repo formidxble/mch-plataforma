@@ -23,10 +23,10 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 
 **Hecho (rama `feat/marca-navegacion`):**
 - Variables de marca con esos valores.
-- Barra superior azul marino con pestañas por aplicación (Actividades · Clases y Material · Libro de Clases · Administración).
-- Menú lateral azul por aplicación, con borde dorado, secciones e íconos de línea; se puede contraer.
+- Sin barra superior (decisión del usuario, 2026-12-22): todo va en el menú lateral azul con borde dorado.
+- El menú lleva el emblema, el selector de aplicación (Actividades · Clases y Material · Libro de Clases · Administración), la búsqueda, las secciones con íconos de línea, el usuario y Salir; se puede contraer a solo íconos.
 - Botones, campos, tarjetas, tablas, avisos, pestañas segmentadas e indicadores de color (`.stats`/`.stat`).
-- Menú móvil con selector de aplicación.
+- En celular, una franja mínima con ☰ y Salir; el menú se despliega encima.
 
 El emblema usa `apps/web/public/escudo.png` si se agrega; si no, muestra el monograma «MCH».
 

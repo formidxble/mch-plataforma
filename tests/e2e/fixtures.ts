@@ -69,20 +69,15 @@ const APP_OF: Record<string, string> = {
 };
 
 /**
- * Abre una sección: en escritorio elige la aplicación en la barra superior y luego la sección del menú
- * lateral; en móvil despliega el menú, elige la aplicación y luego la sección.
+ * Abre una sección: elige la aplicación en el menú lateral y luego la sección (en móvil, desplegando
+ * primero el menú).
  */
 export async function goTo(page: Page, label: string) {
   const app = APP_OF[label];
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
-  const toggle = page.getByRole('button', { name: 'Menú' });
-  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-  if (await toggle.isVisible()) {
-    await toggle.click();
-    const switcher = nav.getByRole('button', { name: app, exact: true });
-    if (await switcher.count()) await switcher.click();
-  } else {
-    await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true }).click();
-  }
-  await nav.getByRole('link', { name: label, exact: true }).click();
+  const toggle = page.getByRole('button', { name: 'Menú', exact: true });
+  if (await toggle.isVisible()) await toggle.click();
+  const apps = page.getByRole('navigation', { name: 'Aplicaciones' });
+  if (await apps.count()) await apps.getByRole('link', { name: app, exact: true }).click();
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: label, exact: true }).click();
 }
