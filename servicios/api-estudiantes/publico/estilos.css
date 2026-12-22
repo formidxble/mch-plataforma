@@ -1,0 +1,27 @@
+:root { --tinta:#152b4f; --suave:#5b6880; --linea:#d9dfe8; --fondo:#f5f7fa; --acento:#1d4f91; --alerta:#9b2c2c; }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; font:16px/1.5 system-ui,sans-serif; color:var(--tinta); background:var(--fondo) }
+header { display:flex; flex-wrap:wrap; gap:.5rem .75rem; align-items:center; padding:.75rem 1rem; background:var(--tinta); color:#fff }
+nav { margin-left:auto; display:flex; flex-wrap:wrap; gap:.5rem; align-items:center }
+main { max-width:60rem; margin:0 auto; padding:1rem }
+h1 { font-size:1.5rem; margin:.5rem 0 1rem } h2 { font-size:1.1rem; margin:0 0 .5rem } h3 { font-size:1rem; margin:0 }
+button,input,select,textarea { font:inherit; min-height:2.75rem; border-radius:.4rem; border:1px solid #8a97ab; padding:.4rem .8rem; background:#fff; color:var(--tinta); max-width:100% }
+button { cursor:pointer } button:disabled { opacity:.6 }
+button.principal { background:var(--acento); border-color:var(--acento); color:#fff }
+header button { background:transparent; color:#fff; border-color:#8fa3c4 }
+:focus-visible { outline:3px solid #e0a100; outline-offset:2px }
+.panel { background:#fff; border:1px solid var(--linea); border-radius:.6rem; padding:1rem; margin-bottom:1rem }
+.lista { display:grid; gap:.5rem; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)) }
+.lista button { text-align:left }
+.lista small,.suave { color:var(--suave); display:block }
+.etiqueta { font-size:.8rem; border:1px solid currentColor; border-radius:1rem; padding:0 .6rem }
+.reservado { color:var(--alerta) }
+dl { display:grid; grid-template-columns:minmax(7rem,12rem) 1fr; gap:.25rem 1rem; margin:0 } dt { color:var(--suave) } dd { margin:0; overflow-wrap:anywhere; white-space:pre-wrap }
+.evento { border-top:1px solid var(--linea); padding:.9rem 0 }
+.fila { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.25rem 0 .5rem }
+form { display:grid; gap:.75rem } label { display:grid; gap:.25rem } textarea { min-height:5rem }
+#aviso { margin:0; padding:.6rem 1rem; background:#fff3cd; color:#533f03 }
+.tabla { overflow-x:auto } table { border-collapse:collapse; width:100%; font-size:.9rem } th,td { text-align:left; padding:.4rem .6rem; border-bottom:1px solid var(--linea); white-space:nowrap }
+form .panel { display:grid; gap:.75rem; margin:0 }
+@media (max-width:36rem) { dl { grid-template-columns:1fr; gap:0 } dd { margin-bottom:.5rem } }

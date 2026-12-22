@@ -39,3 +39,7 @@ backups/
 respaldos/
 exportaciones/
 tmp/
+
+# Emulador de Firestore
+*-debug.log
+.firebase/

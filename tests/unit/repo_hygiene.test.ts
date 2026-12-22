@@ -12,7 +12,7 @@ const ROOT = join(__dirname, '..', '..');
 /** Archivos versionados + nuevos no ignorados (lo que terminaría en GitHub). */
 function repoFiles(): string[] {
   const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' });
-  return out.split('\n').filter((f) => f !== '' && f !== 'package-lock.json');
+  return out.split('\n').filter((f) => f !== '' && !/(^|\/)package-lock\.json$/.test(f));
 }
 
 function read(f: string): string {
