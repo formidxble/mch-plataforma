@@ -12,10 +12,30 @@ export function canAny(u: Pick<SessionUser, 'role' | 'perms'>, perms: string[]):
   return perms.some((p) => can(u, p));
 }
 
+/** Aplicaciones de la barra superior (cada una con su menú lateral). */
+export type AppId = 'actividades' | 'libro' | 'material' | 'admin';
+
+export interface AppDef {
+  id: AppId;
+  label: string;
+  subtitle: string;
+}
+
+export const APPS: AppDef[] = [
+  { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
+  { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
+  { id: 'libro', label: 'Libro de Clases', subtitle: 'Trayectoria escolar' },
+  { id: 'admin', label: 'Administración', subtitle: 'Usuarios · cargas · sistema' },
+];
+
 export interface NavItem {
   path: string;
   label: string;
-  group: 'Gestión' | 'Libro' | 'Material' | 'Administración';
+  app: AppId;
+  /** Título de sección dentro del menú lateral de la aplicación. */
+  section: string;
+  /** Nombre del ícono (ver `ui/icons.tsx`). */
+  icon: string;
   /** Palabras extra para la búsqueda rápida (Ctrl+K). */
   keywords?: string;
   visible: (u: SessionUser) => boolean;
@@ -24,24 +44,39 @@ export interface NavItem {
 const all = () => true;
 
 export const NAV: NavItem[] = [
-  { path: '/hoy', label: 'Mi día', group: 'Gestión', keywords: 'inicio hoy horario bloques', visible: all },
-  { path: '/semana', label: 'Semana', group: 'Gestión', keywords: 'calendario semanal agenda', visible: all },
-  { path: '/permisos', label: 'Permisos y licencias', group: 'Gestión', keywords: 'ausencia solicitud administrativo licencia material', visible: all },
-  { path: '/coberturas', label: 'Coberturas', group: 'Gestión', keywords: 'reemplazos ausencias', visible: (u) => can(u, 'core.gestion_edit') },
-  { path: '/espacios', label: 'Espacios', group: 'Gestión', keywords: 'salas reservas laboratorio', visible: all },
-  { path: '/pme', label: 'PME', group: 'Gestión', keywords: 'proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
-  { path: '/cursos', label: 'Cursos', group: 'Libro', keywords: 'estudiantes fichas paneo reuniones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
-  { path: '/acuerdos', label: 'Acuerdos', group: 'Libro', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
-  { path: '/banco', label: 'Banco de material', group: 'Material', keywords: 'guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
-  { path: '/planificador', label: 'Planificador', group: 'Material', keywords: 'unidades clases oa planificación', visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
-  { path: '/admin/usuarios', label: 'Usuarios y permisos', group: 'Administración', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
-  { path: '/admin/importar', label: 'Cargas masivas', group: 'Administración', keywords: 'sige importar csv notas horarios', visible: (u) => can(u, 'core.imports') },
-  { path: '/admin/bitacora', label: 'Bitácora', group: 'Administración', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
-  { path: '/admin/sistema', label: 'Sistema y respaldos', group: 'Administración', keywords: 'cuota drive diagnóstico respaldo cierre año', visible: (u) => u.role === 'admin' },
+  { path: '/hoy', label: 'Mi día', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio hoy horario bloques', visible: all },
+  { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', visible: all },
+  { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Organización académica', icon: 'coberturas', keywords: 'reemplazos ausencias', visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
+  { path: '/permisos', label: 'Permisos y licencias', app: 'actividades', section: 'Trámites y espacios', icon: 'permisos', keywords: 'ausencia solicitud administrativo licencia material', visible: all },
+  { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Trámites y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', visible: all },
+  { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Estudiantes', icon: 'cursos', keywords: 'estudiantes fichas paneo reuniones directorio', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
+  { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Seguimiento', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/planificador', label: 'Planificador', app: 'material', section: 'Planificación de clases', icon: 'planificador', keywords: 'unidades clases oa planificación', visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
+  { path: '/banco', label: 'Banco de material', app: 'material', section: 'Banco docente', icon: 'banco', keywords: 'guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
+  { path: '/admin/usuarios', label: 'Usuarios y permisos', app: 'admin', section: 'Personas', icon: 'usuarios', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
+  { path: '/admin/importar', label: 'Cargas masivas', app: 'admin', section: 'Datos', icon: 'importar', keywords: 'sige importar csv notas horarios', visible: (u) => can(u, 'core.imports') },
+  { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Datos', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
+  { path: '/admin/sistema', label: 'Sistema y respaldos', app: 'admin', section: 'Sistema', icon: 'sistema', keywords: 'cuota drive diagnóstico respaldo cierre año', visible: (u) => u.role === 'admin' },
 ];
 
 export function navFor(u: SessionUser): NavItem[] {
   return NAV.filter((i) => i.visible(u));
+}
+
+/** Aplicaciones con al menos una sección visible para el usuario. */
+export function appsFor(items: NavItem[]): AppDef[] {
+  return APPS.filter((a) => items.some((i) => i.app === a.id));
+}
+
+/** Aplicación a la que pertenece una ruta (por la sección del menú más larga que la contiene). */
+export function appOf(path: string): AppId {
+  if (path.startsWith('/estudiantes/')) return 'libro';
+  let best: NavItem | undefined;
+  for (const i of NAV) {
+    if ((path === i.path || path.startsWith(`${i.path}/`)) && (!best || i.path.length > best.path.length)) best = i;
+  }
+  return best?.app ?? 'actividades';
 }
 
 function norm(s: string): string {
@@ -53,7 +88,8 @@ export function searchNav(items: NavItem[], query: string): NavItem[] {
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return items;
   return items.filter((i) => {
-    const hay = norm(`${i.label} ${i.group} ${i.keywords ?? ''}`);
+    const app = APPS.find((a) => a.id === i.app)?.label ?? '';
+    const hay = norm(`${i.label} ${app} ${i.section} ${i.keywords ?? ''}`);
     return words.every((w) => hay.includes(w));
   });
 }

@@ -1,0 +1,107 @@
+# 08 · Paridad con la plataforma actual
+
+Comparación entre la plataforma que el colegio usa hoy (`plataforma.colegiomarinadechile.cl`) y `mch-plataforma`. Sirve para decidir el orden de trabajo antes del corte.
+
+- **Sin copiar código:** el inventario se hizo mirando módulos, pantallas y la marca de la plataforma actual. Todo se reescribe desde cero según `docs/` y `schemas/`.
+- **Datos públicos:** los catálogos del MINEDUC (OA, ejes, estándares SIMCE) pueden importarse como datos.
+
+Leyenda: ✅ existe · 🟡 parcial · ❌ falta.
+
+## 1. Diseño y marca
+
+La plataforma actual tiene una marca común definida en una sola hoja de variables. La plataforma nueva hoy usa una paleta parecida, pero no la misma: barra lateral, radio de 10 px y letra de 15 px.
+
+| Elemento | Plataforma actual | `mch-plataforma` hoy |
+|---|---|---|
+| Navegación | Barra superior con pestañas por aplicación (Gestión · Material · Libro de Clases) y línea dorada bajo la barra | Barra lateral fija de 236 px |
+| Colores | Azul marino `#1e3a68` / `#2d4f85` / `#152b4f`; dorado `#eab308` solo como acento; fondo `#f8fafc` | Azul `#204070`, sin dorado |
+| Tarjetas | Blancas, borde fino `#e5e9f0`, radio 14 px, sombra mínima | Radio 10 px |
+| Controles | 36 px de alto (40 px en celular), radio 9 px, foco con halo azul | Tamaños por defecto |
+| Letra | Fuente del sistema, 14 px (13 px secundaria) | Fuente del sistema, 15 px |
+| Estados | Fondo suave + texto + borde (ok, aviso, error, info) | Solo color de texto |
+| App instalable | Manifiesto, íconos y color de tema `#152b4f` | ❌ |
+
+**Hecho (rama `feat/marca-navegacion`):**
+- Variables de marca con esos valores.
+- Barra superior azul marino con pestañas por aplicación (Actividades · Clases y Material · Libro de Clases · Administración).
+- Menú lateral azul por aplicación, con borde dorado, secciones e íconos de línea; se puede contraer.
+- Botones, campos, tarjetas, tablas, avisos, pestañas segmentadas e indicadores de color (`.stats`/`.stat`).
+- Menú móvil con selector de aplicación.
+
+El emblema usa `apps/web/public/escudo.png` si se agrega; si no, muestra el monograma «MCH».
+
+Pendiente: manifiesto e íconos para instalarla como app.
+
+## 2. Libro de Clases (antes «Trayectoria Escolar»)
+
+Es el módulo más grande de la plataforma actual: unas 80 piezas.
+
+| Función actual | Estado | Nota |
+|---|---|---|
+| Panel general, «Mis acciones», buscador de estudiantes | 🟡 | Existe el libro por curso y estudiante; falta un panel con pendientes y alertas |
+| Ficha del estudiante (línea de tiempo, documentos, planes, notas) | 🟡 | Falta la ficha de matrícula y el historial de años anteriores en la misma vista |
+| Registro rápido (anotación, atención) | 🟡 | Existe el formulario de evento; falta el flujo rápido por lista de curso |
+| Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Hoy solo se guardan totales mensuales; falta la toma de asistencia y las justificaciones |
+| Enfermería: atención rápida, panel, estadísticas, seguro escolar (ISL), salud | 🟡 | Se registra la atención; faltan el panel, las estadísticas y el formulario del seguro escolar |
+| Entrevistas: agenda, calendario, registro, firmadas, previas, informe, metas | 🟡 | Se registran como evento; faltan la agenda, la firma y el informe |
+| Cartas con formatos y plantillas de correo | ❌ | |
+| Acuerdos y alertas de acuerdos vencidos | 🟡 | Existen los acuerdos; faltan las alertas |
+| Actas y consejo de curso | ❌ | |
+| Reuniones (incluye paneo) | 🟡 | Hay pestaña «Paneo y reuniones»; falta el flujo completo |
+| PIE y planes (PAI, PACI, otros) | 🟡 | Hay planes; falta la vista PIE por curso |
+| Traspaso de curso y cierre de ciclo | ❌ | Solo se migraron 2 traspasos con análisis |
+| Riesgos por curso, resumen de curso, cursos sin reportes | ❌ | |
+| Reportes, presentaciones y exportaciones (PPT/PDF) | ❌ | |
+| Prebásica (evaluación propia) | ❌ | |
+| Cargas masivas, asignación de cursos por persona, accesos, auditoría | 🟡 | Hay importación y auditoría en Administración |
+| Historial por funcionario y reporte de funcionarios | ❌ | |
+| SIGE (exportación) | 🟡 | Hay importación de estudiantes «SIGE»; falta la exportación |
+| Lector de atención (código o credencial) | ❌ | |
+
+## 3. Gestión (actividades, personal y espacios)
+
+| Función actual | Estado | Nota |
+|---|---|---|
+| Actividades del día y semana con PDF | 🟡 | Hay «Mi día» y semana imprimible; falta el PDF con formato del colegio |
+| Cursos sin clases | 🟡 | Se migran; falta la pantalla de gestión |
+| Ausencias, permisos y reemplazos | ✅ | Permisos con coberturas por bloque |
+| Espacios y reservas | ✅ | |
+| Personal: ficha, cargo, horas de contrato, lectivas y no lectivas, jornada, cumpleaños | 🟡 | Existe la lista de funcionarios en Administración; faltan horas y cumpleaños |
+| Vista docente (horario propio) | 🟡 | Incluida en «Mi día» |
+
+## 4. Planificación y dotación (horarios)
+
+| Función actual | Estado | Nota |
+|---|---|---|
+| Horarios por curso y docente, jornadas y franjas | 🟡 | Se migraron los bloques y hay vista; falta editarlos |
+| Repartir electivos, asignaturas y sedes | ❌ | |
+| Horas PIE y cálculos de dotación | ❌ | |
+| Importar y exportar al generador de horarios (FET) | ❌ | |
+| Documentos de dotación y respaldo o restauración | ❌ | |
+
+## 5. Banco de Material y Planificación
+
+| Función actual | Estado | Nota |
+|---|---|---|
+| Banco con búsqueda visual y tarjetas | 🟡 | Hay banco con filtros; falta la búsqueda visual |
+| Vista previa del archivo | ❌ | |
+| Cesta de clase | ❌ | |
+| Tablero de planificación (tipo hoja de cálculo, colores SR/SEP/PIE) | 🟡 | Hay planificaciones por autor; falta el tablero |
+| Calendario de evaluaciones | ❌ | |
+| Cobertura de OA y preparación | ❌ | Requiere el catálogo oficial de OA |
+| Estándares SIMCE y trayectorias (mapa, escalera, simulador) | ❌ | Requiere la matriz de estándares SIMCE |
+| Revisión de material por docente (auditoría UTP) | 🟡 | Hay aprobar o rechazar propuestas |
+| Impresión y copias | ❌ | |
+| Reubicación en Drive | ✅ | Incluye cuarentena por datos personales |
+
+## 6. Orden de trabajo
+
+1. **Marca y navegación** (§1). Sin cambios de servidor.
+2. **Catálogos oficiales:** importar OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC). Habilita cobertura, estándares, trayectorias y el tablero de planificación.
+3. **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos.
+4. **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal.
+5. **Material:** vista previa, cesta, tablero, calendario de evaluaciones, cobertura y SIMCE.
+6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
+7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
+
+Cada bloque va en su propia rama con pruebas, y se publica para que el grupo piloto lo valide antes de seguir.

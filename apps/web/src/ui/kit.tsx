@@ -1,5 +1,5 @@
 /** Componentes de interfaz mínimos y accesibles (sin librerías externas). */
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 export function Page({ title, actions, children, subtitle }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -214,3 +214,16 @@ export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: str
     </div>
   );
 }
+
+/** Emblema: usa `public/escudo.png` si el colegio lo agrega; si no, el monograma. */
+export function Brand({ large }: { large?: boolean }) {
+  const [img, setImg] = useState(true);
+  return img ? (
+    <img className={large ? 'brand-crest large' : 'brand-crest'} src="./escudo.png" alt="" onError={() => setImg(false)} />
+  ) : (
+    <span className={large ? 'brand-mark' : 'brand-mark small'} aria-hidden="true">
+      MCH
+    </span>
+  );
+}
+

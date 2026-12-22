@@ -1,6 +1,7 @@
 /** Ingreso con Google Identity Services restringido al dominio institucional (docs/05 §1). */
 import { useEffect, useRef, useState } from 'react';
 import type { BootstrapInfo } from './context';
+import { Brand } from './kit';
 
 interface GoogleId {
   initialize(cfg: { client_id: string; callback: (r: { credential?: string }) => void; hd?: string; auto_select?: boolean; ux_mode?: 'popup'; use_fedcm_for_button?: boolean }): void;
@@ -50,9 +51,7 @@ export function Login({ info, error, busy, onCredential }: { info: BootstrapInfo
   return (
     <main className="login">
       <div className="login-card">
-        <div className="brand-mark" aria-hidden="true">
-          M
-        </div>
+        <Brand large />
         <h1>{info?.appName || 'Plataforma Colegio Marina de Chile'}</h1>
         <p className="muted">{info?.tagline || 'Gestión, libro de cursos y banco de material en un solo lugar.'}</p>
         {info === null && !error ? <p className="muted">Conectando…</p> : null}
