@@ -138,6 +138,27 @@ test.describe('libro de uso diario', () => {
     await expect(group.locator('.badge')).toHaveText('4');
   });
 
+  test('paradocente marca la asistencia de cualquier curso; el docente solo la consulta', async ({ page, login, backend }) => {
+    const { today } = todayParts();
+    await login('para');
+    await goTo(page, 'Registrar');
+    await expect(page.getByRole('heading', { name: 'Asistencia del día' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Cursos', exact: true })).toHaveCount(0);
+    await page.getByLabel('Curso').selectOption('crs_2a');
+    await page.getByRole('radiogroup', { name: 'Asistencia de Carla Ficticia Tres' }).getByRole('radio', { name: 'Atraso', exact: true }).click();
+    await page.getByRole('button', { name: 'Guardar asistencia' }).click();
+    await expect(page.getByText('Asistencia guardada.')).toBeVisible();
+    expect(backend.rows('DB_LIBRO', 'attendance')[0]).toMatchObject({ student_id: 'stu_3', days: { [today.slice(8, 10)]: { st: 'T' } }, totals: { atrasos: 1 } });
+
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await login('docente');
+    await goTo(page, 'Registrar');
+    await page.getByRole('tab', { name: 'Asistencia', exact: true }).click();
+    await expect(page.getByText('Su perfil puede ver la asistencia, pero no marcarla.')).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Guardar asistencia' })).toHaveCount(0);
+  });
+
   test('docente: registro rápido para todo el curso y entrevista agendada en la agenda', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Registrar');

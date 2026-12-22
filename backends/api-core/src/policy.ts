@@ -4,7 +4,7 @@
  * Lectura (`sync`):
  * - Todo funcionario autenticado lee cursos, espacios, variables y la operación diaria de Gestión.
  * - `users`: directorio para todos, sin datos internos (horas, permisos, versión de sesión) salvo `core.users`.
- * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `core.imports` o admin, y dentro de sus cursos.
+ * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `libro.attendance_edit`, `core.imports` o admin, y dentro de sus cursos.
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
@@ -67,7 +67,7 @@ function inScope(u: SessionClaims, courseId: unknown): boolean {
 }
 
 function canReadStudents(u: SessionClaims): boolean {
-  return anyPerm(u, ['libro.view_fichas', 'libro.quick_only', 'core.imports']);
+  return anyPerm(u, ['libro.view_fichas', 'libro.quick_only', 'libro.attendance_edit', 'core.imports']);
 }
 
 function canReadTable(u: SessionClaims, table: string): boolean {

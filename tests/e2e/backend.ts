@@ -75,7 +75,7 @@ export function createBackend() {
 
 export type Backend = ReturnType<typeof createBackend>;
 
-/** Colegio ficticio mínimo: 2 cursos, 5 funcionarios, 3 estudiantes, horario, espacio y material. */
+/** Colegio ficticio mínimo: 2 cursos, 7 funcionarios, 3 estudiantes, horario, espacio y material. */
 export function seedSchool(b: Backend, today: string, weekday: number) {
   const user = (id: string, role: string, nombres: string, extra: Record<string, unknown> = {}) => ({ id, email: `${id.slice(4)}@${DOMAIN}`, role, status: 'active', nombres, apellidos: 'Prueba', assigned_courses: [], ...extra });
   b.seed('DB_CORE', 'courses', [
@@ -89,6 +89,7 @@ export function seedSchool(b: Backend, today: string, weekday: number) {
     user('usr_conv', 'convivencia', 'Camilo'),
     user('usr_pie', 'pie', 'Paula', { assigned_courses: ['crs_1a'] }),
     user('usr_enf', 'asistente_enfermeria', 'Elena', { assigned_courses: ['crs_1a', 'crs_2a'] }),
+    user('usr_para', 'paradocente', 'Patricio'),
   ]);
   b.seed('DB_CORE', 'students', [
     { id: 'stu_1', course_id: 'crs_1a', status: 'activo', nombres: 'Ana', apellido_paterno: 'Ficticia', apellido_materno: 'Uno', flags: { pie: true } },

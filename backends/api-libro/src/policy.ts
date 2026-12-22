@@ -78,8 +78,9 @@ function canReadTable(u: SessionClaims, table: string): boolean {
   if (isAdmin(u)) return true;
   if (quick(u)) return table === 'student_events' || table === 'attendance' || table === 'evidences';
   switch (table) {
-    case 'student_events':
     case 'attendance':
+      return hasPerm(u, 'libro.view_fichas') || hasPerm(u, 'libro.attendance_edit');
+    case 'student_events':
     case 'grades':
     case 'plans':
     case 'agreements':

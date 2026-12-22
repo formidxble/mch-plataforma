@@ -18,7 +18,7 @@ export default function Admin({ path }: { path: string }) {
   return <Sistema />;
 }
 
-const ROLE_LABEL: Record<string, string> = { admin: 'Administración', directivo_utp: 'Directivo / UTP', convivencia: 'Convivencia', pie: 'PIE', docente: 'Docente', asistente_enfermeria: 'Enfermería' };
+const ROLE_LABEL: Record<string, string> = { admin: 'Administración', directivo_utp: 'Directivo / UTP', convivencia: 'Convivencia', pie: 'PIE', docente: 'Docente', asistente_enfermeria: 'Enfermería', paradocente: 'Paradocente / Inspectoría' };
 
 function Usuarios() {
   const t = useTables(['users', 'courses']);
