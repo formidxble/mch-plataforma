@@ -99,87 +99,64 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => setMenuOpen(false), [path]);
-
   const currentApp = appOf(path);
   const apps = useMemo(() => appsFor(items), [items]);
-  // En el menú móvil se puede mirar otra aplicación sin salir de la página actual.
-  const [drawerApp, setDrawerApp] = useState<AppId>(currentApp);
-  useEffect(() => setDrawerApp(currentApp), [currentApp]);
-  const shownApp = menuOpen ? drawerApp : currentApp;
-  const appDef = APPS.find((a) => a.id === shownApp) ?? APPS[0]!;
 
   const sections = useMemo(() => {
     const g = new Map<string, NavItem[]>();
-    for (const i of items.filter((x) => x.app === shownApp)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
+    for (const i of items.filter((x) => x.app === currentApp)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
     return [...g.entries()];
-  }, [items, shownApp]);
+  }, [items, currentApp]);
 
   const firstOf = (app: AppId) => items.find((i) => i.app === app)?.path ?? '/hoy';
   const active = (p: string) => path === p || (p !== '/hoy' && path.startsWith(`${p}/`)) || (p === '/cursos' && path.startsWith('/estudiantes/'));
+  const roleLabel = ROLE_LABELS[user.role] ?? user.role;
 
   return (
     <div className={`shell ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
-      <header className="topbar">
+      {/* Solo en celular: botón para abrir el menú lateral. */}
+      <header className="mobile-bar">
         <button className="icon menu-toggle" aria-label="Menú" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <Menu size={22} aria-hidden="true" />
         </button>
         <a className="brand" href="#/hoy">
           <Brand />
-          <span className="brand-text">{info.appName || 'Colegio Marina de Chile'}</span>
+          <span>{info.appName || 'Colegio Marina de Chile'}</span>
         </a>
-        <nav className="apps" aria-label="Aplicaciones">
-          {apps.map((a) => (
-            <a key={a.id} href={`#${firstOf(a.id)}`} className={a.id === currentApp ? 'app-tab active' : 'app-tab'} aria-current={a.id === currentApp ? 'page' : undefined}>
-              <AppIcon app={a.id} />
-              <span>{a.label}</span>
-            </a>
-          ))}
-        </nav>
-        <div className="top-actions">
-          <button className="search-trigger" onClick={() => setPalette(true)} aria-label="Búsqueda rápida">
-            <Search size={16} aria-hidden="true" />
-            <span className="search-label">¿Qué desea hacer?</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <span className="user-chip" title={ROLE_LABELS[user.role] ?? user.role}>
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span className="user-name">{displayName(user)}</span>
-          </span>
-          <button className="logout" aria-label="Salir" onClick={() => logout()}>
-            <LogOut size={16} aria-hidden="true" />
-            <span>Salir</span>
-          </button>
-        </div>
+        <button className="logout mobile-logout" aria-label="Salir" title="Salir" onClick={() => logout()}>
+          <LogOut size={18} aria-hidden="true" />
+        </button>
       </header>
       <nav className="sidebar" aria-label="Navegación principal">
-        <div className="side-head">
-          <span className="side-icon">
-            <AppIcon app={appDef.id} size={20} />
-          </span>
-          <span className="side-title">
-            <strong>{appDef.label}</strong>
-            <small>{appDef.subtitle}</small>
-          </span>
+        <div className="side-brand">
+          <a className="brand" href="#/hoy" title={info.appName || 'Colegio Marina de Chile'}>
+            <Brand />
+            <span className="brand-text">{info.appName || 'Colegio Marina de Chile'}</span>
+          </a>
           <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
         </div>
         {apps.length > 1 ? (
-          <div className="side-apps" role="group" aria-label="Aplicación">
+          <nav className="side-apps" aria-label="Aplicaciones">
             {apps.map((a) => (
-              <button key={a.id} className={a.id === shownApp ? 'active' : ''} aria-pressed={a.id === shownApp} onClick={() => setDrawerApp(a.id)}>
-                <AppIcon app={a.id} size={16} />
-                {a.label}
-              </button>
+              <a key={a.id} href={`#${firstOf(a.id)}`} className={a.id === currentApp ? 'active' : ''} aria-current={a.id === currentApp ? 'page' : undefined} title={a.label}>
+                <AppIcon app={a.id} size={17} />
+                <span>{a.label}</span>
+              </a>
             ))}
-          </div>
+          </nav>
         ) : null}
+        <button className="side-search" onClick={() => setPalette(true)} aria-label="Búsqueda rápida" title="Búsqueda rápida (Ctrl K)">
+          <Search size={16} aria-hidden="true" />
+          <span>¿Qué desea hacer?</span>
+          <kbd>Ctrl K</kbd>
+        </button>
         {sections.map(([section, list]) => (
           <div key={section} className="nav-group">
             <h3>{section}</h3>
             {list.map((i) => (
-              <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label}>
+              <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label} onClick={() => setMenuOpen(false)}>
                 <NavIcon name={i.icon} />
                 <span>{i.label}</span>
               </a>
@@ -187,13 +164,22 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
           </div>
         ))}
         <div className="side-foot">
-          <span className="dot" aria-hidden="true" />
-          <span>
-            <strong>Año escolar {info.activeYear}</strong>
-            <small>{ROLE_LABELS[user.role] ?? user.role}</small>
-          </span>
+          <div className="side-user" title={roleLabel}>
+            <ShieldCheck size={16} aria-hidden="true" />
+            <span>
+              <strong>{displayName(user)}</strong>
+              <small>
+                {roleLabel} · {info.activeYear}
+              </small>
+            </span>
+          </div>
+          <button className="logout" aria-label="Salir" title="Salir" onClick={() => logout()}>
+            <LogOut size={16} aria-hidden="true" />
+            <span>Salir</span>
+          </button>
         </div>
       </nav>
+      {menuOpen ? <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} /> : null}
       <main className="content" id="contenido">
         <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items)}</Suspense>
       </main>

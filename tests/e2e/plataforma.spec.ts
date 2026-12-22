@@ -10,11 +10,10 @@ test.describe('ingreso y sesión', () => {
     await login('docente');
     await expect(page.getByText('Lenguaje')).toBeVisible();
     await expect(page.getByText('Consejo de profesores')).toBeVisible();
-    const toggle = page.getByRole('button', { name: 'Menú' });
-    const mobile = await toggle.isVisible();
-    if (mobile) await toggle.click();
+    const toggle = page.getByRole('button', { name: 'Menú', exact: true });
+    if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+    const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
     await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
     await expect(apps.filter({ hasText: 'Administración' })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Mi día' })).toBeVisible();
