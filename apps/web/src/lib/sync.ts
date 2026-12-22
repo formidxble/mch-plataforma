@@ -5,7 +5,7 @@
  *   agregada después recibe todo lo que le falta.
  * - `mutate` con `expectedRev`; ante `CONFLICT` se resincroniza para mostrar el dato vigente.
  */
-import schemaJson from '../../../../schemas/headless-tables.json';
+import schemaJson from '../../../../schemas/headless-tables.json' with { type: 'json' };
 import { ApiError, type ApiClient, type Service } from './api';
 import type { KvStore } from './store';
 

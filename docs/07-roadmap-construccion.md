@@ -51,6 +51,17 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 - **Módulo Administración / Planificación (`React.lazy` solo admin):** usuarios/RBAC/reemplazos, cargas masivas (SIGE, notas, horarios), cierre de año, bitácora, cuota Drive y respaldos.
 
 ## Fase 5 · Migración de Datos, Pruebas E2E y Corte Productivo
+> **Estado:** pruebas E2E con Playwright en `tests/e2e/` (escritorio y móvil 390 px) contra los routers reales sobre el simulador del motor (misma configuración que producción, vía `backends/*/src/service.ts`), en CI. Herramienta de migración idempotente en `scripts/migracion/` (ver su README). Pendiente de ejecución por el colegio: la migración con datos reales y el corte productivo (lista abajo).
+
+**Lista de corte productivo**
+1. Google Cloud del colegio: cliente OAuth «Aplicación web» con los orígenes de GitHub Pages / dominio propio → propiedad `GOOGLE_CLIENT_ID` en API_CORE.
+2. Propiedades en los 3 proyectos (`backends/README.md`): `BOOTSTRAP_ADMIN_EMAIL`, `BACKUP_FOLDER_ID`, carpetas de evidencias y material, `GROQ_KEYS`, `DB_AUDIT_<AAAA>_ID` copiado a API_LIBRO y API_MATERIAL.
+3. Publicar «Nueva versión» de las 3 implementaciones y ejecutar `instalarTriggers` en cada proyecto.
+4. Primer ingreso del administrador inicial; crear funcionarios (o importarlos) y validar `ROLE_PERMS` con el colegio.
+5. Migración con `scripts/migracion/importar.ts` y verificación de conteos por curso.
+6. Marcha blanca con un grupo piloto de cada perfil.
+7. Dominio `plataforma.colegiomarinadechile.cl` (CNAME a GitHub Pages) y aviso a la comunidad.
+8. Cerrar el acceso humano a las planillas antiguas y dejarlas como respaldo de solo lectura.
 - Ejecutar scripts de migración idempotente con los datos reales del colegio (en entorno local seguro, fuera de Git).
 - Pruebas E2E con Playwright (escritorio + móvil 390 px) cubriendo todos los perfiles (`admin`, `directivo_utp`, `convivencia`, `pie`, `docente`, `asistente_enfermeria`).
 - Despliegue en GitHub Pages (`plataforma.colegiomarinadechile.cl`) + publicación de las 3 Web Apps con `clasp` + marcha blanca + cierre de accesos humanos a las planillas antiguas.

@@ -1,6 +1,6 @@
 /** Módulo Material (carga diferida): banco en Drive, revisión UTP y planificador de unidades. */
 import { useMemo, useState } from 'react';
-import catalog from '../../../../../schemas/oa-catalog.json';
+import catalog from '../../../../../schemas/oa-catalog.json' with { type: 'json' };
 import { anonymize } from '../../lib/anonymize';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';

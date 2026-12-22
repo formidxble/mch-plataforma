@@ -3,7 +3,7 @@
  * `schemas/event-catalog.json`. Solo decide qué mostrar y arma el registro: la confidencialidad y el
  * alcance los vuelve a imponer el servidor.
  */
-import catalog from '../../../../schemas/event-catalog.json';
+import catalog from '../../../../schemas/event-catalog.json' with { type: 'json' };
 import { roleAreas } from '../../../../backends/shared/rbac';
 import type { SessionUser } from './session';
 

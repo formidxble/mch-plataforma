@@ -12,7 +12,7 @@
  *   `{ id, rev, date, area, kind, student_id, course_id, restricted: true }`. Forzado con `kind = 'protocolo'`
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
  */
-import catalog from '../../../schemas/event-catalog.json';
+import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';

@@ -31,6 +31,8 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
       setSession(null);
       storage.clear();
       void store.clear();
+      // En equipos compartidos, la siguiente persona parte en «Mi día», no en la última sección abierta.
+      window.history.replaceState(null, '', '#/hoy');
       if (reason) setLoginError(reason);
       if (token) {
         // Registro del cierre en la bitácora; si falla, la sesión local ya está cerrada.

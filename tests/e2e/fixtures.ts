@@ -1,0 +1,58 @@
+import { test as base, expect, type Page } from '@playwright/test';
+import { createBackend, idTokenFor, seedSchool, type Backend } from './backend';
+
+const SERVICE_BY_PATH: Record<string, 'API_CORE' | 'API_LIBRO' | 'API_MATERIAL'> = { core: 'API_CORE', libro: 'API_LIBRO', material: 'API_MATERIAL' };
+
+/** Stub de Google Identity Services: un botón que entrega el "ID token" fijado por la prueba. */
+const GIS_STUB = `
+window.google = { accounts: { id: {
+  initialize: function (cfg) { window.__gisCfg = cfg; },
+  renderButton: function (el) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Ingresar con Google (prueba)';
+    b.onclick = function () { window.__gisCfg.callback({ credential: window.__e2eToken }); };
+    el.replaceChildren(b);
+  },
+  disableAutoSelect: function () {}
+} } };`;
+
+export function todayParts(): { today: string; weekday: number } {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const [y, m, d] = today.split('-').map(Number);
+  const wd = new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay();
+  return { today, weekday: wd === 0 ? 7 : wd };
+}
+
+export const test = base.extend<{ backend: Backend; login: (who: string) => Promise<void> }>({
+  backend: async ({ page }, use) => {
+    const backend = createBackend();
+    const { today, weekday } = todayParts();
+    seedSchool(backend, today, weekday);
+    await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
+    await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)$/, async (route) => {
+      const service = SERVICE_BY_PATH[new URL(route.request().url()).pathname.slice(1)]!;
+      const res = backend.handle(service, route.request().postData() ?? undefined);
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
+    });
+    await use(backend);
+  },
+  login: async ({ page, backend }, use) => {
+    void backend;
+    await use(async (who: string) => {
+      await page.addInitScript((token) => ((window as unknown as { __e2eToken: string }).__e2eToken = token), idTokenFor(`${who}@example.cl`));
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+      await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
+    });
+  },
+});
+
+export { expect };
+
+/** Abre una sección desde el menú (en móvil, desplegándolo primero). */
+export async function goTo(page: Page, label: string) {
+  const toggle = page.getByRole('button', { name: 'Menú' });
+  if (await toggle.isVisible()) await toggle.click();
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: label, exact: true }).click();
+}
