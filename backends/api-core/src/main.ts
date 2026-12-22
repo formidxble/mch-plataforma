@@ -3,29 +3,14 @@
  * auth.*, RBAC por tabla, coberturas, leave.resolve, public.webFeed, administración y tarea diaria.
  * Solo desde el editor: bootstrapSpreadsheets(), emitirTokenPrueba() e instalarTriggers().
  */
-import { adminActions } from '../../shared/admin';
 import { gasDrive, gasGoogleTokenInfo, gasMail } from '../../shared/gas_adapters';
 import { createGasApp } from '../../shared/gas_app';
-import { coreAdminActions } from './admin_core';
-import { coreAuthActions } from './auth';
-import { coreGestionActions, coreGetActions } from './gestion';
-import { CORE_IMPORT_TABLES, coreAuthorize, coreRecordFilter } from './policy';
-
-const served = ['DB_CORE', 'DB_GESTION'];
+import { CORE_VERSION, coreService } from './service';
 
 const app = createGasApp({
   service: 'API_CORE',
-  version: '0.3.0',
-  servedBooks: served,
-  authorize: coreAuthorize,
-  recordFilter: coreRecordFilter,
-  actions: {
-    ...coreAuthActions(gasGoogleTokenInfo),
-    ...coreGestionActions(),
-    ...coreAdminActions({ drive: gasDrive, mail: gasMail }),
-    ...adminActions(served, { importTables: CORE_IMPORT_TABLES, drive: gasDrive }),
-  },
-  getActions: coreGetActions(),
+  version: CORE_VERSION,
+  ...coreService({ tokenInfo: gasGoogleTokenInfo, drive: gasDrive, mail: gasMail }),
   dailyActions: ['admin.backup', 'files.quotaCheck'],
 });
 

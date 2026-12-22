@@ -10,15 +10,18 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json && tsc -p backends/tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json && tsc -p backends/tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p tests/e2e/tsconfig.json && tsc -p scripts/tsconfig.json",
     "build:gas": "node scripts/build-gas.mjs",
     "build:web": "vite build apps/web",
     "dev:web": "vite apps/web",
     "check": "npm run typecheck && npm run test && npm run build:gas && npm run build:web",
-    "push:gas": "npm run check && clasp -P backends/api-core push -f && clasp -P backends/api-libro push -f && clasp -P backends/api-material push -f"
+    "push:gas": "npm run check && clasp -P backends/api-core push -f && clasp -P backends/api-libro push -f && clasp -P backends/api-material push -f",
+    "migrar": "node scripts/migracion/importar.ts"
   },
   "devDependencies": {
     "@google/clasp": "^3.4.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

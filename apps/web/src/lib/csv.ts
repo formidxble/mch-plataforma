@@ -64,8 +64,9 @@ export interface ParsedImport {
   errors: string[];
 }
 
-/** Primera fila = nombres de campo; exige `id` con el prefijo de la tabla. */
-export function toRecords(input: string, idPrefix: string): ParsedImport {
+/** Primera fila = nombres de campo; exige `id` con el prefijo de la tabla (salvo `requireId: false`). */
+export function toRecords(input: string, idPrefix: string, opts: { requireId?: boolean } = {}): ParsedImport {
+  const requireId = opts.requireId ?? true;
   const trimmed = input.trim();
   const errors: string[] = [];
   let records: Record<string, unknown>[] = [];
@@ -80,7 +81,7 @@ export function toRecords(input: string, idPrefix: string): ParsedImport {
   } else {
     const rows = parseCsv(trimmed);
     const head = (rows[0] ?? []).map((h) => h.trim());
-    if (!head.includes('id')) return { records: [], errors: ['La primera fila debe tener los nombres de campo e incluir «id».'] };
+    if (requireId && !head.includes('id')) return { records: [], errors: ['La primera fila debe tener los nombres de campo e incluir «id».'] };
     records = rows.slice(1).map((r) => {
       const o: Record<string, unknown> = {};
       head.forEach((h, i) => {
@@ -89,6 +90,7 @@ export function toRecords(input: string, idPrefix: string): ParsedImport {
       return o;
     });
   }
+  if (!requireId) return { records, errors: [] };
   const seen = new Set<string>();
   records.forEach((r, i) => {
     const id = r.id;

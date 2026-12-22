@@ -21,6 +21,8 @@ Tres proyectos `clasp` independientes (`api-core`, `api-libro`, `api-material`) 
 
 El motor recibe interfaces (`SheetsApi`, `CacheStore`, `LockProvider`, `PropertyStore`, `Clock`), así que la misma lógica corre en Apps Script y en el simulador local de `tests/unit/simulator/`.
 
+Cada backend separa su configuración (`src/service.ts`: libros, política y acciones) del punto de entrada de Apps Script (`src/main.ts`), así las pruebas E2E levantan exactamente la misma configuración sobre el simulador.
+
 ## Comandos
 
 ```bash

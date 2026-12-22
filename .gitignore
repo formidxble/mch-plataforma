@@ -8,6 +8,8 @@ Thumbs.db
 
 # Dependencias y compilación
 node_modules/
+test-results/
+playwright-report/
 dist/
 build/
 .vite/

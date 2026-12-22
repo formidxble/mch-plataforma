@@ -1,0 +1,106 @@
+/**
+ * Backend simulado para E2E: los 3 routers reales (misma configuración que producción, vía `service.ts`)
+ * sobre el simulador del motor headless. Datos 100 % ficticios (dominio example.cl).
+ */
+import { coreService } from '../../backends/api-core/src/service';
+import { libroService } from '../../backends/api-libro/src/service';
+import { materialService } from '../../backends/api-material/src/service';
+import { createRouter, santiagoYear, type ApiResponse } from '../../backends/shared/router';
+import type { ServiceName } from '../../backends/shared/schema';
+import { HeadlessBook } from '../../backends/shared/sheets_engine';
+import type { GoogleTokenInfo, HttpClient } from '../../backends/shared/types';
+import { bootstrapService, createSimEnv, FakeMail, TEST_SECRET } from '../unit/simulator';
+
+export const CLIENT_ID = 'cliente-e2e.apps.googleusercontent.com';
+export const DOMAIN = 'example.cl';
+export const FOLDERS = {
+  LIBRO_EVIDENCIAS_FOLDER_ID: 'carpeta_evidencias_e2e',
+  MATERIAL_ENTRADA_FOLDER_ID: 'carpeta_entrada_e2e01',
+  MATERIAL_BANCO_FOLDER_ID: 'carpeta_banco_e2e001',
+  MATERIAL_ARCHIVO_FOLDER_ID: 'carpeta_archivo_e2e01',
+  MATERIAL_CUARENTENA_FOLDER_ID: 'carpeta_cuarentena_e2e',
+  BACKUP_FOLDER_ID: 'carpeta_respaldos_e2e',
+};
+
+/** "ID token" de prueba con forma de JWT: `e2e.<correo en base64url>.firma`. */
+export const idTokenFor = (email: string) => `e2e.${Buffer.from(email).toString('base64url')}.firma`;
+
+export function createBackend() {
+  const env = createSimEnv();
+  env.clock.t = Date.now();
+  const year = santiagoYear(env.clock.now());
+  const mail = new FakeMail();
+  const tokenInfo: GoogleTokenInfo = {
+    fetch(idToken: string) {
+      const [head, body] = idToken.split('.');
+      const email = head === 'e2e' && body ? Buffer.from(body, 'base64url').toString('utf8') : '';
+      if (!email) throw Object.assign(new Error('rechazado'), { code: 'AUTH_INVALID' });
+      return { aud: CLIENT_ID, iss: 'https://accounts.google.com', sub: `g-${email}`, email, email_verified: 'true', hd: email.split('@')[1], exp: String(Math.floor(env.clock.now() / 1000) + 3600) };
+    },
+  };
+  const http: HttpClient = { request: () => ({ status: 200, body: JSON.stringify({ choices: [{ message: { content: 'Síntesis de prueba generada por el simulador.' } }] }) }) };
+
+  env.props.set('JWT_SECRET', TEST_SECRET);
+  env.props.set('GOOGLE_CLIENT_ID', CLIENT_ID);
+  env.props.set('ALLOWED_DOMAIN', DOMAIN);
+  env.props.set('ACTIVE_YEAR', String(year));
+  env.props.set('GROQ_KEYS', 'clave-ficticia-e2e');
+  for (const [k, v] of Object.entries(FOLDERS)) env.props.set(k, v);
+  for (const s of ['API_CORE', 'API_LIBRO', 'API_MATERIAL'] as ServiceName[]) bootstrapService(env, s, year);
+
+  const deps = { ...env };
+  const logger = { error: () => {}, warn: () => {} };
+  const routers = {
+    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps, logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail }) }),
+    API_LIBRO: createRouter({ service: 'API_LIBRO', version: 'e2e', schema: env.schema, deps, logger, ...libroService({ drive: () => env.drive, http: () => http, mail: () => mail }) }),
+    API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps, logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
+  };
+
+  function book(key: string): HeadlessBook {
+    const def = env.schema.books[key]!;
+    const prop = def.sharding === 'yearly' ? `${key}_${year}_ID` : `${key}_ID`;
+    return new HeadlessBook(def, env.props.get(prop)!, env, env.schema.engine);
+  }
+  function seed(bookKey: string, table: string, records: Record<string, unknown>[]) {
+    book(bookKey).mutate(records.map((r) => ({ table, op: 'upsert' as const, id: r.id as string, expectedRev: 0, data: r })), { userId: 'usr_semilla' });
+  }
+  function rows(bookKey: string, table: string) {
+    return book(bookKey).sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? [];
+  }
+  function handle(service: ServiceName, body: string | undefined): ApiResponse {
+    return routers[service].handlePost(body);
+  }
+  return { env, year, mail, seed, rows, handle };
+}
+
+export type Backend = ReturnType<typeof createBackend>;
+
+/** Colegio ficticio mínimo: 2 cursos, 5 funcionarios, 3 estudiantes, horario, espacio y material. */
+export function seedSchool(b: Backend, today: string, weekday: number) {
+  const user = (id: string, role: string, nombres: string, extra: Record<string, unknown> = {}) => ({ id, email: `${id.slice(4)}@${DOMAIN}`, role, status: 'active', nombres, apellidos: 'Prueba', assigned_courses: [], ...extra });
+  b.seed('DB_CORE', 'courses', [
+    { id: 'crs_1a', name: '1° Básico A', ciclo: 'Primer ciclo', orden: 1, status: 'activo', anio: b.year, profesor_jefe_id: 'usr_docente' },
+    { id: 'crs_2a', name: '2° Básico A', ciclo: 'Primer ciclo', orden: 2, status: 'activo', anio: b.year },
+  ]);
+  b.seed('DB_CORE', 'users', [
+    user('usr_admin', 'admin', 'Adela'),
+    user('usr_utp', 'directivo_utp', 'Ulises'),
+    user('usr_docente', 'docente', 'Daniela', { assigned_courses: ['crs_1a'] }),
+    user('usr_conv', 'convivencia', 'Camilo'),
+    user('usr_pie', 'pie', 'Paula', { assigned_courses: ['crs_1a'] }),
+    user('usr_enf', 'asistente_enfermeria', 'Elena', { assigned_courses: ['crs_1a', 'crs_2a'] }),
+  ]);
+  b.seed('DB_CORE', 'students', [
+    { id: 'stu_1', course_id: 'crs_1a', status: 'activo', nombres: 'Ana', apellido_paterno: 'Ficticia', apellido_materno: 'Uno', flags: { pie: true } },
+    { id: 'stu_2', course_id: 'crs_1a', status: 'activo', nombres: 'Bruno', apellido_paterno: 'Ficticio', apellido_materno: 'Dos' },
+    { id: 'stu_3', course_id: 'crs_2a', status: 'activo', nombres: 'Carla', apellido_paterno: 'Ficticia', apellido_materno: 'Tres' },
+  ]);
+  b.seed('DB_CORE', 'spaces', [{ id: 'spc_lab', name: 'Laboratorio de ciencias', tipo: 'laboratorio', capacidad: 30, reservable: true, orden: 1 }]);
+  b.seed('DB_GESTION', 'schedule_blocks', [
+    { id: 'blk_d1', user_id: 'usr_docente', day: weekday, course_id: 'crs_1a', start: '08:00', end: '09:30', type: 'clase', subject: 'Lenguaje' },
+    { id: 'blk_d2', user_id: 'usr_docente', day: weekday, course_id: 'crs_1a', start: '10:00', end: '11:30', type: 'clase', subject: 'Matemática' },
+  ]);
+  b.seed('DB_GESTION', 'calendar_events', [{ id: 'cal_hoy', date: today, title: 'Consejo de profesores', time: '16:00', section: 'COLEGIO', web: false }]);
+  const file = b.env.drive.seed({ id: 'archivo_banco_0001', name: 'guia-fracciones.pdf', parents: [FOLDERS.MATERIAL_BANCO_FOLDER_ID] });
+  b.seed('DB_MATERIAL', 'materials', [{ id: 'mat_guia', name: 'Guía de fracciones', curso: '1b', asignatura: 'Matemática', unidad: '2', kind: 'guia', status: 'activo', drive_id: file.id, folder_id: FOLDERS.MATERIAL_BANCO_FOLDER_ID, author_id: 'usr_utp', oas: ['oa_1b_mat_3'] }]);
+}

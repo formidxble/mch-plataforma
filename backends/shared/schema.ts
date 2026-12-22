@@ -3,7 +3,7 @@
  * esbuild incrusta el JSON en cada bundle de Apps Script, así el backend y las pruebas leen
  * exactamente la misma definición.
  */
-import rawSchema from '../../schemas/headless-tables.json';
+import rawSchema from '../../schemas/headless-tables.json' with { type: 'json' };
 
 export const SYSTEM_COLUMNS = ['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v'] as const;
 
