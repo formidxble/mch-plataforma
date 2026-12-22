@@ -1,0 +1,183 @@
+/**
+ * Política RBAC y de confidencialidad de API_LIBRO (docs/05 §2-3, docs/04). Siempre en el servidor.
+ *
+ * Alcance: todo registro pertenece a un curso (`course_id`, o `scope_id` si `scope_type = 'course'`);
+ * solo se ve y se escribe dentro de los cursos del JWT (`'*'` = todo el colegio). En `agreements`, `plans`
+ * y `evidences` de un estudiante, el cliente debe enviar también `course_id`.
+ *
+ * Confidencialidad (`student_events`, `evidences`):
+ * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
+ * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`.
+ * - `restricted`: autor, `shared_with[]` y `libro.protocolos`. El resto con acceso al curso recibe solo
+ *   `{ id, rev, date, area, kind, student_id, course_id, restricted: true }`. Forzado con `kind = 'protocolo'`
+ *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
+ */
+import catalog from '../../../schemas/event-catalog.json';
+import { validation } from '../../shared/errors';
+import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
+import { roleAreas } from '../../shared/rbac';
+import type { AccessContext } from '../../shared/router';
+import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+
+type Kinds = Record<string, { areas: string[]; defaultConfidentiality?: string; lockConfidentiality?: boolean }>;
+const STUDENT_KINDS = catalog.studentEvents.kinds as Kinds;
+const COURSE_KINDS = catalog.courseEvents.kinds as Kinds;
+
+/** Lo único que puede registrar un perfil `libro.quick_only` (enfermería): atención del área enfermería. */
+export const QUICK_KINDS: Record<string, string[]> = { enfermeria: ['atencion'] };
+
+const REDACTED_FIELDS = ['id', 'rev', 'date', 'area', 'kind', 'student_id', 'course_id', 'status', 'updated_at', 'updated_by', 'deleted_at', 'schema_v'];
+const CONFIDENTIAL_TABLES = new Set(['student_events', 'evidences']);
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+export function courseOf(r: Record<string, unknown>): string {
+  if (r.scope_type === 'course') return str(r.scope_id) || str(r.course_id);
+  return str(r.course_id);
+}
+
+function inScope(u: SessionClaims, course: string): boolean {
+  return course !== '' && (u.courses.includes('*') || u.courses.includes(course));
+}
+
+const quick = (u: SessionClaims) => hasPerm(u, 'libro.quick_only') && !isAdmin(u);
+// Nunca implícito por ser admin: debe venir explícito en el token (docs/05 §2).
+const protocolos = (u: SessionClaims) => u.perms.includes('libro.protocolos');
+
+function sharedWith(r: Record<string, unknown>): string[] {
+  return Array.isArray(r.shared_with) ? r.shared_with.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** Nivel de acceso a un registro con confidencialidad: completo, redactado u oculto. */
+function confidentialAccess(u: SessionClaims, r: Record<string, unknown>): 'full' | 'redacted' | 'none' {
+  const author = r.author_id === u.sub || r.uploaded_by === u.sub;
+  const level = str(r.confidentiality) || 'normal';
+  if (author || protocolos(u)) return 'full';
+  if (quick(u)) return level === 'normal' && roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
+  if (level === 'normal') return 'full';
+  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
+  if (sharedWith(r).includes(u.sub)) return 'full';
+  return 'redacted';
+}
+
+function redact(r: HeadlessRecord): HeadlessRecord {
+  const out: Record<string, unknown> = { restricted: true, confidentiality: 'restricted' };
+  for (const f of REDACTED_FIELDS) if (r[f] !== undefined) out[f] = r[f];
+  return out as HeadlessRecord;
+}
+
+function canReadTable(u: SessionClaims, table: string): boolean {
+  if (isAdmin(u)) return true;
+  if (quick(u)) return table === 'student_events' || table === 'attendance' || table === 'evidences';
+  switch (table) {
+    case 'student_events':
+    case 'attendance':
+    case 'grades':
+    case 'plans':
+    case 'agreements':
+    case 'evidences':
+      return hasPerm(u, 'libro.view_fichas');
+    case 'course_events':
+      return hasPerm(u, 'libro.course_events') || hasPerm(u, 'libro.view_fichas');
+    default:
+      return false;
+  }
+}
+
+export function libroRecordFilter(u: SessionClaims): RecordFilter {
+  return (table, r) => {
+    if (!isAdmin(u) && !inScope(u, courseOf(r))) return null;
+    if (table === 'course_events') {
+      const { pin_hash: _pin, ...rest } = r;
+      return rest as HeadlessRecord;
+    }
+    if (table === 'plans' && quick(u)) return null;
+    if (!CONFIDENTIAL_TABLES.has(table)) return r;
+    const access = confidentialAccess(u, r);
+    return access === 'full' ? r : access === 'redacted' ? redact(r) : null;
+  };
+}
+
+function writePerm(u: SessionClaims, table: string): boolean {
+  if (isAdmin(u)) return true;
+  switch (table) {
+    case 'student_events':
+    case 'agreements':
+    case 'evidences':
+      return hasPerm(u, 'libro.create_events');
+    case 'course_events':
+      return hasPerm(u, 'libro.course_events');
+    case 'attendance':
+      return hasPerm(u, 'libro.attendance_edit');
+    case 'plans':
+      return hasPerm(u, 'libro.edit_fichas') || hasPerm(u, 'libro.create_events');
+    default:
+      return false; // grades: solo por importación (admin.importBatch)
+  }
+}
+
+function areaAllowed(u: SessionClaims, table: string, area: string, kind: string): boolean {
+  if (table === 'student_events') {
+    if (quick(u)) return (QUICK_KINDS[area] ?? []).includes(kind);
+    const def = STUDENT_KINDS[kind];
+    return !!def && def.areas.includes(area) && (isAdmin(u) || roleAreas(u.role).includes(area));
+  }
+  if (table === 'course_events') {
+    const def = COURSE_KINDS[kind];
+    return !!def && def.areas.includes(area) && (isAdmin(u) || roleAreas(u.role).includes(area));
+  }
+  if (table === 'plans') return isAdmin(u) || hasPerm(u, 'libro.edit_fichas') || roleAreas(u.role).includes(area);
+  return true;
+}
+
+/** Campo de autoría por tabla (solo el autor o quien tenga `libro.edit_fichas` edita lo ajeno). */
+const AUTHOR_FIELD: Record<string, string> = { student_events: 'author_id', course_events: 'author_id', evidences: 'uploaded_by' };
+
+export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
+  if (ctx.action === 'sync') return ctx.tables.every((t) => canReadTable(u, t));
+  for (const op of ctx.ops ?? []) {
+    if (!writePerm(u, op.table)) return false;
+    const cur = ctx.current(op.table).get(op.id);
+    if (op.expectedRev > 0 && (!cur || cur.rev !== op.expectedRev)) return false; // eliminado o desactualizado
+    if (cur && !isAdmin(u) && !inScope(u, courseOf(cur))) return false;
+    const authorField = AUTHOR_FIELD[op.table];
+    if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
+    if (cur && CONFIDENTIAL_TABLES.has(op.table) && confidentialAccess(u, cur) !== 'full') return false;
+    if (op.op === 'delete') continue;
+    const data = op.data ?? {};
+    if (!isAdmin(u) && !inScope(u, courseOf(data))) return false;
+    if (!areaAllowed(u, op.table, str(data.area), str(data.kind))) return false;
+  }
+  return true;
+}
+
+/** Sella autoría y fuerza la confidencialidad según el catálogo (el cliente no puede rebajarla). */
+export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[] {
+  return (ctx.ops ?? []).map((op) => {
+    if (op.op === 'delete' || !op.data) return op;
+    const data: Record<string, unknown> = { ...op.data };
+    const cur = ctx.current(op.table).get(op.id);
+    const authorField = AUTHOR_FIELD[op.table];
+    if (authorField) data[authorField] = cur ? cur[authorField] : u.sub;
+    if (op.table === 'student_events') {
+      const def = STUDENT_KINDS[str(data.kind)];
+      const flags = (data.flags && typeof data.flags === 'object' ? data.flags : {}) as Record<string, unknown>;
+      let level = str(data.confidentiality) || def?.defaultConfidentiality || 'normal';
+      if (!['normal', 'area', 'restricted'].includes(level)) throw validation('confidentiality inválida');
+      if (def?.lockConfidentiality || str(data.kind) === 'protocolo' || flags.confidencial === true) level = 'restricted';
+      data.confidentiality = level;
+    }
+    if (op.table === 'evidences' && !['normal', 'area', 'restricted'].includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');
+    if (op.table === 'course_events') {
+      if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
+      // El hash del PIN y la asistencia por PIN solo los escribe el servidor (course.setPin / course.checkInPin).
+      for (const f of ['pin_hash', 'pin_expires_at', 'attendees']) {
+        if (cur && cur[f] !== undefined) data[f] = cur[f];
+        else delete data[f];
+      }
+    }
+    return { ...op, data };
+  });
+}

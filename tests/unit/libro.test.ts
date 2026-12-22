@@ -1,0 +1,257 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { libroActions } from '../../backends/api-libro/src/actions';
+import { libroAuthorize, libroPrepareOps, libroRecordFilter } from '../../backends/api-libro/src/policy';
+import { aiActions, mailActions, piiFindings } from '../../backends/shared/ai_mail';
+import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
+import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
+import { createRouter, type ApiSuccess } from '../../backends/shared/router';
+import { HeadlessBook, type HeadlessRecord } from '../../backends/shared/sheets_engine';
+import type { HttpClient } from '../../backends/shared/types';
+import { bootstrapService, createSimEnv, FakeMail, TEST_SECRET, TEST_YEAR, type SimEnv } from './simulator';
+
+class FakeHttp implements HttpClient {
+  readonly calls: { url: string; auth: string; json: unknown }[] = [];
+  statuses: number[] = [];
+  request(url: string, opts: { method: 'get' | 'post'; headers?: Record<string, string>; json?: unknown }) {
+    this.calls.push({ url, auth: opts.headers?.Authorization ?? '', json: opts.json });
+    const status = this.statuses.shift() ?? 200;
+    return { status, body: JSON.stringify({ choices: [{ message: { content: 'Respuesta de prueba' } }] }) };
+  }
+}
+
+let env: SimEnv;
+let http: FakeHttp;
+let mail: FakeMail;
+
+function session(sub: string, role: Role, courses: string[], extra: string[] = [], replaces: string | null = null): SessionInput {
+  return { sub, email: `${sub}@example.cl`, role, perms: effectivePerms(role, extra, []), courses: courseScope(role, courses), replacesUserId: replaces, sessionVer: 0 };
+}
+const ADMIN = session('usr_admin', 'admin', []);
+const DOC = session('usr_doc', 'docente', ['crs_1a']);
+const DOC_B = session('usr_docb', 'docente', ['crs_1a']);
+const DOC_2 = session('usr_doc2', 'docente', ['crs_2a']);
+const CONV = session('usr_conv', 'convivencia', []);
+const PIE = session('usr_pie', 'pie', ['crs_1a']);
+const ENF = session('usr_enf', 'asistente_enfermeria', ['crs_1a']);
+const UTP = session('usr_utp', 'directivo_utp', []);
+
+function router() {
+  return createRouter({
+    service: 'API_LIBRO',
+    version: '0.2.0',
+    schema: env.schema,
+    servedBooks: ['DB_LIBRO'],
+    deps: { ...env },
+    authorize: libroAuthorize,
+    recordFilter: libroRecordFilter,
+    prepareOps: libroPrepareOps,
+    actions: {
+      ...libroActions(),
+      ...aiActions({ perms: ['libro.create_events'], http: () => http }),
+      ...mailActions({ perms: ['libro.create_events'], mail: () => mail }),
+    },
+    logger: { error: () => {}, warn: () => {} },
+  });
+}
+
+function post(user: SessionInput, action: string, payload: Record<string, unknown> = {}) {
+  const token = signJwt(user, { secret: TEST_SECRET, hmac: env.hmac, nowMs: env.clock.now() });
+  return router().handlePost(JSON.stringify({ action, token, payload }));
+}
+const code = (r: unknown) => (r as { error?: { code: string } }).error?.code ?? 'OK';
+const data = <T = Record<string, unknown>>(r: unknown) => (r as ApiSuccess).data as T;
+
+function rows(user: SessionInput, table: string): HeadlessRecord[] {
+  const r = post(user, 'sync', { tables: [table] });
+  expect(code(r)).toBe('OK');
+  return data<{ changes: Record<string, { upserts: HeadlessRecord[] }> }>(r).changes[table]!.upserts;
+}
+
+function libro(year = TEST_YEAR): HeadlessBook {
+  return new HeadlessBook(env.schema.books.DB_LIBRO!, env.props.get(`DB_LIBRO_${year}_ID`)!, env, env.schema.engine);
+}
+function seed(table: string, records: Record<string, unknown>[], year = TEST_YEAR) {
+  libro(year).mutate(records.map((r) => ({ table, op: 'upsert' as const, id: r.id as string, expectedRev: 0, data: r })), { userId: 'usr_semilla' });
+}
+const ev = (id: string, extra: Record<string, unknown>) => ({ id, student_id: 'stu_1', course_id: 'crs_1a', date: '2026-03-02', area: 'docente', kind: 'anotacion', author_id: 'usr_doc', confidentiality: 'normal', summary: `texto ${id}`, ...extra });
+const create = (id: string, extra: Record<string, unknown>) => ({ table: 'student_events', op: 'upsert', id, expectedRev: 0, data: ev(id, extra) });
+
+beforeEach(() => {
+  env = createSimEnv();
+  http = new FakeHttp();
+  mail = new FakeMail();
+  env.props.set('JWT_SECRET', TEST_SECRET);
+  env.props.set('ALLOWED_DOMAIN', 'example.cl');
+  bootstrapService(env, 'API_CORE');
+  bootstrapService(env, 'API_LIBRO');
+});
+
+describe('API_LIBRO · lectura y confidencialidad', () => {
+  beforeEach(() => {
+    seed('student_events', [
+      ev('sev_normal', {}),
+      ev('sev_otro_curso', { course_id: 'crs_2a', student_id: 'stu_9' }),
+      ev('sev_area_pie', { area: 'pie', kind: 'derivacion', author_id: 'usr_pie', confidentiality: 'area' }),
+      ev('sev_protocolo', { area: 'convivencia', kind: 'protocolo', author_id: 'usr_conv', confidentiality: 'restricted', shared_with: ['usr_docb'], summary: 'hechos reservados' }),
+      ev('sev_enf', { area: 'enfermeria', kind: 'atencion', author_id: 'usr_enf' }),
+    ]);
+  });
+
+  it('solo dentro de los cursos asignados', () => {
+    expect(rows(DOC, 'student_events').map((r) => r.id)).not.toContain('sev_otro_curso');
+    expect(rows(DOC_2, 'student_events').map((r) => r.id)).toEqual(['sev_otro_curso']);
+  });
+
+  it('restringido: redactado para el resto; completo para autor, shared_with y libro.protocolos', () => {
+    const forDoc = rows(DOC, 'student_events').find((r) => r.id === 'sev_protocolo')!;
+    expect(forDoc).toMatchObject({ restricted: true, kind: 'protocolo', date: '2026-03-02' });
+    expect(forDoc).not.toHaveProperty('summary');
+    expect(forDoc).not.toHaveProperty('shared_with');
+    expect(rows(DOC_B, 'student_events').find((r) => r.id === 'sev_protocolo')).toHaveProperty('summary', 'hechos reservados');
+    expect(rows(CONV, 'student_events').find((r) => r.id === 'sev_protocolo')).toHaveProperty('summary');
+    // Admin sin libro.protocolos tampoco ve el contenido.
+    expect(rows(ADMIN, 'student_events').find((r) => r.id === 'sev_protocolo')).not.toHaveProperty('summary');
+    expect(rows(session('usr_dir', 'admin', [], ['libro.protocolos']), 'student_events').find((r) => r.id === 'sev_protocolo')).toHaveProperty('summary');
+  });
+
+  it('área: solo autor y misma área', () => {
+    expect(rows(DOC, 'student_events').map((r) => r.id)).not.toContain('sev_area_pie');
+    expect(rows(PIE, 'student_events').map((r) => r.id)).toContain('sev_area_pie');
+  });
+
+  it('un reemplazo no hereda lo reservado del titular', () => {
+    const reemplazo = session('usr_reemp', 'convivencia', ['crs_1a'], [], 'usr_conv');
+    const sinProtocolos = { ...reemplazo, perms: reemplazo.perms.filter((p) => p !== 'libro.protocolos') };
+    expect(rows(sinProtocolos, 'student_events').find((r) => r.id === 'sev_protocolo')).toMatchObject({ restricted: true });
+  });
+
+  it('registro rápido (enfermería): solo su área y sin planes ni notas', () => {
+    expect(rows(ENF, 'student_events').map((r) => r.id)).toEqual(['sev_enf']);
+    expect(code(post(ENF, 'sync', { tables: ['grades'] }))).toBe('FORBIDDEN');
+    expect(code(post(ENF, 'sync', { tables: ['plans'] }))).toBe('FORBIDDEN');
+  });
+});
+
+describe('API_LIBRO · escritura', () => {
+  it('crea en su curso y área; fuera de curso, de área o de catálogo se rechaza', () => {
+    expect(code(post(DOC, 'mutate', { ops: [create('sev_a', {})] }))).toBe('OK');
+    expect(code(post(DOC, 'mutate', { ops: [create('sev_b', { course_id: 'crs_2a' })] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [create('sev_c', { area: 'convivencia', kind: 'entrevista' })] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [create('sev_d', { kind: 'protocolo' })] }))).toBe('FORBIDDEN');
+    expect(code(post(ENF, 'mutate', { ops: [create('sev_e', {})] }))).toBe('FORBIDDEN');
+    expect(code(post(ENF, 'mutate', { ops: [create('sev_f', { area: 'enfermeria', kind: 'atencion' })] }))).toBe('OK');
+  });
+
+  it('el servidor sella el autor y fuerza la confidencialidad', () => {
+    post(CONV, 'mutate', { ops: [create('sev_p', { area: 'convivencia', kind: 'protocolo', confidentiality: 'normal', author_id: 'usr_doc' })] });
+    post(DOC, 'mutate', { ops: [create('sev_q', { flags: { confidencial: true } })] });
+    const all = libro().sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events!.upserts;
+    expect(all.find((r) => r.id === 'sev_p')).toMatchObject({ author_id: 'usr_conv', confidentiality: 'restricted' });
+    expect(all.find((r) => r.id === 'sev_q')).toMatchObject({ author_id: 'usr_doc', confidentiality: 'restricted' });
+  });
+
+  it('solo el autor edita (o libro.edit_fichas); no se puede tomar la autoría', () => {
+    post(DOC, 'mutate', { ops: [create('sev_a', {})] });
+    const r = rows(DOC, 'student_events')[0]!;
+    const edit = (user: SessionInput, extra: Record<string, unknown> = {}) =>
+      post(user, 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: 'sev_a', expectedRev: r.rev, data: { ...ev('sev_a', { summary: 'editado' }), ...extra } }] });
+    expect(code(edit(DOC_B))).toBe('FORBIDDEN');
+    expect(code(edit(UTP))).toBe('OK');
+    const r2 = rows(DOC, 'student_events')[0]!;
+    expect(r2).toMatchObject({ author_id: 'usr_doc', summary: 'editado' });
+  });
+
+  it('notas solo por importación; el PIN no se escribe por mutate', () => {
+    expect(code(post(UTP, 'mutate', { ops: [{ table: 'grades', op: 'upsert', id: 'grd_stu_1_S1', expectedRev: 0, data: { course_id: 'crs_1a', student_id: 'stu_1', period: 'S1' } }] }))).toBe('FORBIDDEN');
+    const reunion = { table: 'course_events', op: 'upsert', id: 'cev_1', expectedRev: 0, data: { course_id: 'crs_1a', area: 'docente', kind: 'acta_curso', title: 'Acta', pin_hash: 'falso', attendees: [{ user_id: 'usr_x' }] } };
+    expect(code(post(DOC, 'mutate', { ops: [reunion] }))).toBe('OK');
+    const saved = libro().sync({ sinceRev: 0, tables: ['course_events'] }).changes.course_events!.upserts[0]!;
+    expect(saved).not.toHaveProperty('pin_hash');
+    expect(saved).not.toHaveProperty('attendees');
+  });
+
+  it('acuerdos y planes de estudiante exigen course_id dentro del alcance', () => {
+    const agr = (course?: string) => ({ table: 'agreements', op: 'upsert', id: 'agr_1', expectedRev: 0, data: { scope_type: 'student', scope_id: 'stu_1', status: 'pendiente', ...(course ? { course_id: course } : {}) } });
+    expect(code(post(DOC, 'mutate', { ops: [agr()] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [agr('crs_2a')] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [agr('crs_1a')] }))).toBe('OK');
+  });
+});
+
+describe('PIN de asistencia', () => {
+  beforeEach(() => seed('course_events', [{ id: 'cev_r', course_id: 'crs_1a', area: 'utp', kind: 'reunion_lineal', author_id: 'usr_doc', title: 'Reunión' }]));
+
+  it('genera un PIN de 6 dígitos que nunca se entrega en sync', () => {
+    expect(code(post(DOC_2, 'course.setPin', { eventId: 'cev_r' }))).toBe('FORBIDDEN');
+    const { pin } = data<{ pin: string }>(post(DOC, 'course.setPin', { eventId: 'cev_r', minutes: 30 }));
+    expect(pin).toMatch(/^\d{6}$/);
+    expect(rows(DOC, 'course_events')[0]).not.toHaveProperty('pin_hash');
+  });
+
+  it('marca asistencia con el PIN correcto, una sola vez, y limita intentos', () => {
+    const { pin } = data<{ pin: string }>(post(DOC, 'course.setPin', { eventId: 'cev_r' }));
+    const wrong = pin === '000000' ? '111111' : '000000';
+    expect(code(post(DOC_2, 'course.checkInPin', { eventId: 'cev_r', pin: wrong }))).toBe('FORBIDDEN');
+    expect(data(post(DOC_2, 'course.checkInPin', { eventId: 'cev_r', pin }))).toEqual({ alreadyCheckedIn: false });
+    expect(data(post(DOC_2, 'course.checkInPin', { eventId: 'cev_r', pin }))).toEqual({ alreadyCheckedIn: true });
+    const attendees = libro().sync({ sinceRev: 0, tables: ['course_events'] }).changes.course_events!.upserts[0]!.attendees as { user_id: string }[];
+    expect(attendees.map((a) => a.user_id)).toEqual(['usr_doc2']);
+    for (let i = 0; i < 4; i++) post(PIE, 'course.checkInPin', { eventId: 'cev_r', pin: wrong });
+    expect(code(post(PIE, 'course.checkInPin', { eventId: 'cev_r', pin: wrong }))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'course.checkInPin', { eventId: 'cev_r', pin }))).toBe('RATE_LIMIT');
+  });
+
+  it('el PIN vence', () => {
+    const { pin } = data<{ pin: string }>(post(DOC, 'course.setPin', { eventId: 'cev_r', minutes: 5 }));
+    env.clock.t += 6 * 60_000;
+    expect(code(post(DOC_2, 'course.checkInPin', { eventId: 'cev_r', pin }))).toBe('FORBIDDEN');
+  });
+});
+
+describe('archive.read', () => {
+  it('lee un año cerrado con alcance y redacción', () => {
+    bootstrapService(env, 'API_LIBRO', 2025);
+    seed('student_events', [ev('sev_old', {}), ev('sev_old_p', { area: 'convivencia', kind: 'protocolo', author_id: 'usr_conv', confidentiality: 'restricted' })], 2025);
+    expect(code(post(DOC, 'archive.read', { year: TEST_YEAR, tables: ['student_events'], scope: { studentId: 'stu_1' } }))).toBe('VALIDATION_ERROR');
+    const res = data<{ tables: { student_events: HeadlessRecord[] } }>(post(DOC, 'archive.read', { year: 2025, tables: ['student_events'], scope: { studentId: 'stu_1' } }));
+    expect(res.tables.student_events.map((r) => r.id)).toEqual(['sev_old', 'sev_old_p']);
+    expect(res.tables.student_events[1]).toMatchObject({ restricted: true });
+    expect(data<{ tables: { student_events: HeadlessRecord[] } }>(post(DOC_2, 'archive.read', { year: 2025, tables: ['student_events'], scope: { studentId: 'stu_1' } })).tables.student_events).toEqual([]);
+  });
+});
+
+// Datos de ejemplo armados por partes: el repositorio no debe contener RUTs ni correos literales.
+const RUT_EJEMPLO = `RUN ${['12', '345', '678'].join('.')}-5`;
+const CORREO_EJEMPLO = ['apoderado', 'correo.cl'].join('@');
+
+describe('IA y correo', () => {
+  it('detecta datos personales', () => {
+    expect(piiFindings('El estudiante [ESTUDIANTE] faltó')).toEqual([]);
+    expect(piiFindings(RUT_EJEMPLO)).toEqual(['RUT']);
+    expect(piiFindings(`escribir a ${CORREO_EJEMPLO} o +56 9 1234 5678`)).toEqual(['correo', 'teléfono']);
+  });
+
+  it('ai.complete exige anonimización, rota claves ante 429 y no guarda el texto', () => {
+    env.props.set('GROQ_KEYS', 'clave-a, clave-b');
+    expect(code(post(DOC, 'ai.complete', { prompt: 'Resume la reunión' }))).toBe('VALIDATION_ERROR');
+    expect(code(post(DOC, 'ai.complete', { prompt: RUT_EJEMPLO, anonymized: true }))).toBe('VALIDATION_ERROR');
+    http.statuses = [429, 200];
+    expect(data(post(DOC, 'ai.complete', { prompt: 'Resume: [ESTUDIANTE] mejoró', anonymized: true, purpose: 'sintesis' }))).toEqual({ text: 'Respuesta de prueba' });
+    expect(http.calls.map((c) => c.auth)).toEqual(['Bearer clave-a', 'Bearer clave-b']);
+    const audit = env.sheets.dump(env.props.get(`DB_AUDIT_${TEST_YEAR}_ID`)!, 'audit_log').slice(1);
+    expect(audit.map((r) => r[5])).toEqual(['ai.complete']);
+    expect(JSON.stringify(audit)).not.toContain('mejoró');
+    http.statuses = [429, 429];
+    expect(code(post(DOC, 'ai.complete', { prompt: 'Hola', anonymized: true }))).toBe('RATE_LIMIT');
+  });
+
+  it('mail.send solo a cuentas del dominio y con cuota', () => {
+    expect(code(post(DOC, 'mail.send', { to: ['externo@example.org'], subject: 'Aviso', body: 'Hola' }))).toBe('VALIDATION_ERROR');
+    expect(data(post(DOC, 'mail.send', { to: ['jefe@example.cl', 'JEFE@example.cl'], subject: 'Aviso\nBcc: x', body: 'Hola' }))).toEqual({ sent: 1 });
+    expect(mail.sent[0]).toMatchObject({ to: ['jefe@example.cl'], subject: 'Aviso Bcc: x' });
+    mail.quota = 0;
+    expect(code(post(DOC, 'mail.send', { to: ['jefe@example.cl'], subject: 'Aviso', body: 'Hola' }))).toBe('RATE_LIMIT');
+    mail.quota = 100;
+    expect(code(post(ENF, 'mail.send', { to: ['jefe@example.cl'], subject: 'Aviso', body: 'Hola' }))).toBe('OK');
+  });
+});

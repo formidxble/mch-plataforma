@@ -84,3 +84,20 @@ export function courseScope(role: Role, assigned: unknown): string[] {
   if (list.length === 0 && SCHOOL_WIDE.has(role)) return ['*'];
   return list;
 }
+
+/**
+ * Áreas del registro único (schemas/event-catalog.json) en que cada perfil puede registrar y que comparten
+ * la confidencialidad `area`. Se pueden ampliar por usuario en el futuro (`users.areas[]`).
+ */
+export const ROLE_AREAS: Record<Role, readonly string[]> = {
+  admin: ['direccion', 'utp', 'inspectoria', 'convivencia', 'orientacion', 'docente'],
+  directivo_utp: ['utp', 'docente'],
+  convivencia: ['convivencia', 'orientacion', 'inspectoria'],
+  pie: ['pie'],
+  docente: ['docente'],
+  asistente_enfermeria: ['enfermeria'],
+};
+
+export function roleAreas(role: string): readonly string[] {
+  return isRole(role) ? ROLE_AREAS[role] : [];
+}

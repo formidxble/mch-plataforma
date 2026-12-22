@@ -48,6 +48,7 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
      - `GOOGLE_CLIENT_ID`: ID de cliente OAuth «Aplicación web» del proyecto de Google Cloud del colegio (lo usa el frontend con Google Identity Services y el backend para validar la audiencia).
      - `BOOTSTRAP_ADMIN_EMAIL`: correo institucional del primer administrador. Se crea en su primer ingreso y deja de tener efecto cuando existe un admin activo.
      - `ALLOWED_DOMAIN` (opcional): por defecto `andaliensur.cl`.
+   - Solo en `api-libro` (y `api-material` si usa IA): `GROQ_KEYS` (claves Groq separadas por coma) y `GROQ_MODEL` (opcional). `ALLOWED_DOMAIN` también limita `mail.send`.
 3. Con la cuenta institucional, ejecutar `bootstrapSpreadsheets` desde el editor de Apps Script en `api-core`, `api-libro` y `api-material` (la primera vez Google pide autorizar Sheets, Drive y solicitudes externas). Cada uno crea sus libros y guarda los IDs en sus propiedades (`DB_CORE_ID`, `DB_LIBRO_<AAAA>_ID`, ...).
 4. Copiar la propiedad `DB_AUDIT_<AAAA>_ID` creada por `api-core` a `api-libro` y `api-material` para que también escriban la bitácora.
 5. En cada proyecto, ejecutar `instalarTriggers` una vez: deja la `tareaDiaria` a las 03:00 (respaldo en Drive; en `api-core` además alerta de cuota por correo a los admins).

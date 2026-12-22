@@ -17,6 +17,7 @@ export interface GasAppConfig {
   recordFilter?: RouterConfig['recordFilter'];
   actions?: RouterConfig['actions'];
   getActions?: RouterConfig['getActions'];
+  prepareOps?: RouterConfig['prepareOps'];
   /** Acciones propias que ejecuta `tareaDiaria()` (03:00, America/Santiago) con el usuario de sistema. */
   dailyActions?: string[];
 }
@@ -40,6 +41,7 @@ export function createGasApp(cfg: GasAppConfig) {
       ...(cfg.recordFilter ? { recordFilter: cfg.recordFilter } : {}),
       ...(cfg.actions ? { actions: cfg.actions } : {}),
       ...(cfg.getActions ? { getActions: cfg.getActions } : {}),
+      ...(cfg.prepareOps ? { prepareOps: cfg.prepareOps } : {}),
     });
   }
 
