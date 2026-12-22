@@ -21,16 +21,26 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 | Estados | Fondo suave + texto + borde (ok, aviso, error, info) | Solo color de texto |
 | App instalable | Manifiesto, íconos y color de tema `#152b4f` | ❌ |
 
-**Hecho (rama `feat/marca-navegacion`):**
+**Hecho (ramas `feat/marca-navegacion` y `feat/estetica-anterior`):** la plataforma nueva debe verse igual que la actual; solo cambia la velocidad.
 - Variables de marca con esos valores.
-- Sin barra superior (decisión del usuario, 2026-12-22): todo va en el menú lateral azul con borde dorado.
-- El menú lleva el emblema, el selector de aplicación (Actividades · Clases y Material · Libro de Clases · Administración), la búsqueda, las secciones con íconos de línea, el usuario y Salir; se puede contraer a solo íconos.
+- Barra superior azul marino de 46 px: escudo y «Colegio Marina de Chile», pestañas por aplicación (Actividades · Clases y Material · Libro de Clases · Mantenimiento), nombre del usuario y «Salir».
+- Menú lateral azul de 248 px por aplicación (Actividades, Clases y Material, Mantenimiento):
+  - borde dorado de 3 px;
+  - encabezado con escudo, título y subtítulo;
+  - secciones en mayúsculas e ítems de 12,5 px con barra dorada en el activo;
+  - tarjeta inferior con año escolar, perfil y acceso a Mantenimiento;
+  - se puede contraer a 60 px.
+- Libro de Clases sin menú lateral en escritorio:
+  - barra blanca «Trayectoria Escolar» con pestañas redondeadas, buscador «¿Qué desea hacer?» y usuario;
+  - línea dorada de 3 px;
+  - contenido centrado de 1300 px;
+  - tarjetas de curso con color por ciclo.
+- Encabezado de página con línea dorada; en «Hoy», flechas junto al título y la fecha larga.
 - Botones, campos, tarjetas, tablas, avisos, pestañas segmentadas e indicadores de color (`.stats`/`.stat`).
-- En celular, una franja mínima con ☰ y Salir; el menú se despliega encima.
+- Menú móvil con selector de aplicación.
+- Escudo e íconos del sitio colegiomarinadechile.cl en `apps/web/public/`: `escudo.png`, `favicon-32.png`, `apple-touch-icon.png` e `icon-192.png`. El color de tema es `#152b4f`.
 
-El emblema usa `apps/web/public/escudo.png` si se agrega; si no, muestra el monograma «MCH».
-
-Pendiente: manifiesto e íconos para instalarla como app.
+Pendiente: el manifiesto para instalarla como app.
 
 ## 2. Libro de Clases (antes «Trayectoria Escolar»)
 

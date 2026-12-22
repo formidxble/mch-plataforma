@@ -1,4 +1,4 @@
-import { ChevronLeft, LogOut, Menu, Search, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APPS, appOf, appsFor, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
@@ -42,7 +42,7 @@ function routeView(path: string, items: NavItem[]): ReactNode {
     <section className="page">
       <h1>Página no disponible</h1>
       <p className="muted">La dirección no existe o su perfil no tiene acceso.</p>
-      <button onClick={() => navigate('/hoy')}>Ir a Mi día</button>
+      <button onClick={() => navigate('/hoy')}>Ir a Hoy</button>
     </section>
   );
 }
@@ -99,90 +99,148 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => setMenuOpen(false), [path]);
+
   const currentApp = appOf(path);
   const apps = useMemo(() => appsFor(items), [items]);
+  // En el menú móvil se puede mirar otra aplicación sin salir de la página actual.
+  const [drawerApp, setDrawerApp] = useState<AppId>(currentApp);
+  useEffect(() => setDrawerApp(currentApp), [currentApp]);
+  const shownApp = menuOpen ? drawerApp : currentApp;
+  const appDef = APPS.find((a) => a.id === shownApp) ?? APPS[0]!;
 
   const sections = useMemo(() => {
     const g = new Map<string, NavItem[]>();
-    for (const i of items.filter((x) => x.app === currentApp)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
+    for (const i of items.filter((x) => x.app === shownApp)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
     return [...g.entries()];
-  }, [items, currentApp]);
+  }, [items, shownApp]);
 
   const firstOf = (app: AppId) => items.find((i) => i.app === app)?.path ?? '/hoy';
   const active = (p: string) => path === p || (p !== '/hoy' && path.startsWith(`${p}/`)) || (p === '/cursos' && path.startsWith('/estudiantes/'));
+
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
+  const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
+  const hasAdmin = apps.some((a) => a.id === 'admin');
 
   return (
-    <div className={`shell ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
-      {/* Solo en celular: botón para abrir el menú lateral. */}
-      <header className="mobile-bar">
+    <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+      <header className="topbar">
         <button className="icon menu-toggle" aria-label="Menú" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
-          <Menu size={22} aria-hidden="true" />
+          <Menu size={20} aria-hidden="true" />
         </button>
         <a className="brand" href="#/hoy">
           <Brand />
-          <span>{info.appName || 'Colegio Marina de Chile'}</span>
+          <span className="brand-text">Colegio Marina de Chile</span>
         </a>
-        <button className="logout mobile-logout" aria-label="Salir" title="Salir" onClick={() => logout()}>
-          <LogOut size={18} aria-hidden="true" />
-        </button>
-      </header>
-      <nav className="sidebar" aria-label="Navegación principal">
-        <div className="side-brand">
-          <a className="brand" href="#/hoy" title={info.appName || 'Colegio Marina de Chile'}>
-            <Brand />
-            <span className="brand-text">{info.appName || 'Colegio Marina de Chile'}</span>
-          </a>
-          <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
-            <ChevronLeft size={18} aria-hidden="true" />
-          </button>
-        </div>
-        {apps.length > 1 ? (
-          <nav className="side-apps" aria-label="Aplicaciones">
-            {apps.map((a) => (
-              <a key={a.id} href={`#${firstOf(a.id)}`} className={a.id === currentApp ? 'active' : ''} aria-current={a.id === currentApp ? 'page' : undefined} title={a.label}>
-                <AppIcon app={a.id} size={17} />
-                <span>{a.label}</span>
-              </a>
-            ))}
-          </nav>
-        ) : null}
-        <button className="side-search" onClick={() => setPalette(true)} aria-label="Búsqueda rápida" title="Búsqueda rápida (Ctrl K)">
-          <Search size={16} aria-hidden="true" />
-          <span>¿Qué desea hacer?</span>
-          <kbd>Ctrl K</kbd>
-        </button>
-        {sections.map(([section, list]) => (
-          <div key={section} className="nav-group">
-            <h3>{section}</h3>
-            {list.map((i) => (
-              <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label} onClick={() => setMenuOpen(false)}>
-                <NavIcon name={i.icon} />
-                <span>{i.label}</span>
-              </a>
-            ))}
-          </div>
-        ))}
-        <div className="side-foot">
-          <div className="side-user" title={roleLabel}>
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>
-              <strong>{displayName(user)}</strong>
-              <small>
-                {roleLabel} · {info.activeYear}
-              </small>
-            </span>
-          </div>
-          <button className="logout" aria-label="Salir" title="Salir" onClick={() => logout()}>
-            <LogOut size={16} aria-hidden="true" />
+        <nav className="apps" aria-label="Aplicaciones">
+          {apps.map((a) => (
+            <a key={a.id} href={`#${firstOf(a.id)}`} className={a.id === currentApp ? 'app-tab active' : 'app-tab'} aria-current={a.id === currentApp ? 'page' : undefined}>
+              <AppIcon app={a.id} size={15} />
+              <span>{a.label}</span>
+            </a>
+          ))}
+        </nav>
+        <div className="top-actions">
+          <span className="user-chip" title={roleLabel}>
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span className="user-name">{displayName(user)}</span>
+          </span>
+          <button className="logout" aria-label="Salir" onClick={() => logout()}>
+            <LogOut size={15} aria-hidden="true" />
             <span>Salir</span>
           </button>
         </div>
-      </nav>
-      {menuOpen ? <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} /> : null}
-      <main className="content" id="contenido">
-        <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items)}</Suspense>
-      </main>
+      </header>
+      {currentApp === 'libro' ? (
+        <div className="lbar">
+          <div className="lbar-in">
+            <a className="lbar-brand" href={`#${firstOf('libro')}`}>
+              <Brand />
+              <span>Trayectoria Escolar</span>
+            </a>
+            <nav className="lbar-nav" aria-label="Navegación principal">
+              {items
+                .filter((i) => i.app === 'libro')
+                .map((i) => (
+                  <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined}>
+                    <NavIcon name={i.icon} size={17} />
+                    <span>{i.label}</span>
+                  </a>
+                ))}
+            </nav>
+            <button className="lbar-search" onClick={() => setPalette(true)} aria-label="Búsqueda rápida">
+              <Search size={17} aria-hidden="true" />
+              <span>¿Qué desea hacer?</span>
+            </button>
+            <span className="lbar-user" title={`${displayName(user)} · ${roleLabel}`}>
+              <span className="avatar" aria-hidden="true">
+                {firstName.charAt(0).toUpperCase()}
+              </span>
+              <span>{firstName}</span>
+            </span>
+          </div>
+        </div>
+      ) : null}
+      <div className="frame">
+        <nav className="sidebar" aria-label="Navegación principal">
+          <div className="side-head">
+            <span className={appDef.id === 'material' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' ? <AppIcon app="material" size={18} /> : <Brand />}</span>
+            <span className="side-title">
+              <strong>{appDef.label}</strong>
+              <small>{appDef.subtitle}</small>
+            </span>
+            <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="side-body">
+            {apps.length > 1 ? (
+              <div className="side-apps" role="group" aria-label="Aplicación">
+                {apps.map((a) => (
+                  <button key={a.id} className={a.id === shownApp ? 'active' : ''} aria-pressed={a.id === shownApp} onClick={() => setDrawerApp(a.id)}>
+                    <AppIcon app={a.id} size={15} />
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {sections.map(([section, list]) => (
+              <div key={section} className="nav-group">
+                <h3>{section}</h3>
+                {list.map((i) => (
+                  <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label}>
+                    <NavIcon name={i.icon} />
+                    <span>{i.label}</span>
+                  </a>
+                ))}
+              </div>
+            ))}
+            <div className="side-foot">
+              <div className="side-status">
+                <span className="side-sync" title="Datos al día">
+                  <span className="dot" aria-hidden="true" />
+                  <span className="side-label">Año escolar {info.activeYear}</span>
+                </span>
+              </div>
+              <span className="side-role side-label">{roleLabel}</span>
+              {shownApp === 'admin' ? (
+                <a className="side-link" href="#/hoy" title="Volver a la plataforma">
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>Volver a la plataforma</span>
+                </a>
+              ) : hasAdmin ? (
+                <a className="side-link" href={`#${firstOf('admin')}`} title="Mantenimiento">
+                  <Wrench size={14} aria-hidden="true" />
+                  <span>Mantenimiento</span>
+                </a>
+              ) : null}
+            </div>
+          </div>
+        </nav>
+        <main className="content" id="contenido">
+          <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items)}</Suspense>
+        </main>
+      </div>
       {palette ? <Palette items={items} onClose={() => setPalette(false)} /> : null}
       {warnLeft !== null ? (
         <Modal title="¿Sigue ahí?" onClose={() => idle.current.touch()}>

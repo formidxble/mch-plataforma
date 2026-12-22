@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addDays, formatDate, inRange, sameWeekday, todayIso } from '../../lib/dates';
+import { addDays, formatDate, inRange, longDate, sameWeekday, shortDay, todayIso } from '../../lib/dates';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Empty, ExternalLink, Page, Status } from '../../ui/kit';
 import { activeOn, blocksFor, byStart, CORE_TABLES, coveragesOf } from './common';
@@ -30,20 +30,16 @@ export function Hoy() {
 
   return (
     <Page
-      title="Mi día"
-      subtitle={formatDate(date, true)}
+      title={date === todayIso() ? 'Hoy' : shortDay(date)}
+      subtitle={longDate(date)}
+      prev={{ label: 'Día anterior', onClick: () => setDate(addDays(date, -1)) }}
+      next={{ label: 'Día siguiente', onClick: () => setDate(addDays(date, 1)) }}
       actions={
-        <div className="row">
-          <button className="ghost" onClick={() => setDate(addDays(date, -1))} aria-label="Día anterior">
-            ‹
-          </button>
+        date !== todayIso() ? (
           <button className="ghost" onClick={() => setDate(todayIso())}>
-            Hoy
+            Volver a hoy
           </button>
-          <button className="ghost" onClick={() => setDate(addDays(date, 1))} aria-label="Día siguiente">
-            ›
-          </button>
-        </div>
+        ) : undefined
       }
     >
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />

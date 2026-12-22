@@ -25,7 +25,7 @@ export const APPS: AppDef[] = [
   { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
   { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
   { id: 'libro', label: 'Libro de Clases', subtitle: 'Trayectoria escolar' },
-  { id: 'admin', label: 'Administración', subtitle: 'Usuarios · cargas · sistema' },
+  { id: 'admin', label: 'Mantenimiento', subtitle: 'Usuarios · cargas · sistema' },
 ];
 
 export interface NavItem {
@@ -44,7 +44,7 @@ export interface NavItem {
 const all = () => true;
 
 export const NAV: NavItem[] = [
-  { path: '/hoy', label: 'Mi día', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio hoy horario bloques', visible: all },
+  { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', visible: all },
   { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', visible: all },
   { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Organización académica', icon: 'coberturas', keywords: 'reemplazos ausencias', visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },

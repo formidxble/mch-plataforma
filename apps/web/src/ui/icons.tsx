@@ -15,7 +15,7 @@ import {
   Replace,
   School,
   ScrollText,
-  Settings,
+  Wrench,
   Upload,
   Users,
   type LucideIcon,
@@ -43,10 +43,10 @@ const APP_ICONS: Record<AppId, LucideIcon> = {
   actividades: CalendarDays,
   material: BookOpen,
   libro: GraduationCap,
-  admin: Settings,
+  admin: Wrench,
 };
 
-export function NavIcon({ name, size = 18 }: { name: string; size?: number }) {
+export function NavIcon({ name, size = 16 }: { name: string; size?: number }) {
   const Icon = NAV_ICONS[name] ?? House;
   return <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 }
