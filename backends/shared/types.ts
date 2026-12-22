@@ -94,6 +94,17 @@ export interface DriveApi {
   getQuota(): DriveQuota;
   /** Contenido binario del archivo en base64 estándar. */
   readFileBase64(fileId: string): string;
+  /** Crea un archivo de texto (p. ej. respaldos JSON). */
+  createTextFile(meta: { name: string; mimeType: string; parents: string[] }, text: string): DriveFileMeta;
+  /** Hijos directos (no en papelera) de una carpeta. */
+  listChildren(folderId: string): DriveFileMeta[];
+  trashFile(fileId: string): void;
+}
+
+/** Correo institucional (MailApp) con control de cuota diaria. */
+export interface MailSender {
+  send(to: string[], subject: string, body: string): void;
+  remainingQuota(): number;
 }
 
 /** Lo único que `bootstrapSpreadsheets()` necesita de Drive: mover el libro a su carpeta. */
@@ -103,3 +114,11 @@ export interface FolderMover {
 
 /** HMAC-SHA256 de `message` (UTF-8) con `secret` (UTF-8). Devuelve los 32 bytes de la firma. */
 export type HmacSha256 = (message: string, secret: string) => ArrayLike<number>;
+
+/**
+ * Consulta el endpoint `tokeninfo` de Google, que valida la firma y la vigencia de un ID token.
+ * Devuelve sus claims; lanza `ApiError('AUTH_INVALID')` si Google lo rechaza.
+ */
+export interface GoogleTokenInfo {
+  fetch(idToken: string): Record<string, unknown>;
+}

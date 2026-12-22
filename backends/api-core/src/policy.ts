@@ -1,0 +1,154 @@
+/**
+ * Política RBAC de API_CORE sobre `DB_CORE` y `DB_GESTION_<AAAA>` (docs/05 §2). Siempre en el servidor.
+ *
+ * Lectura (`sync`):
+ * - Todo funcionario autenticado lee cursos, espacios, variables y la operación diaria de Gestión.
+ * - `users`: directorio para todos, sin datos internos (horas, permisos, versión de sesión) salvo `core.users`.
+ * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `core.imports` o admin, y dentro de sus cursos.
+ *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
+ * - `pme_*`: `core.pme_view` o `core.pme_edit`.
+ * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
+ *
+ * Escritura (`mutate`):
+ * - `users` → `core.users`; `students` → `core.imports` o `libro.edit_fichas`; `courses`/`spaces`/`variables` → `core.admin`.
+ * - Gestión → `core.gestion_edit`; `pme_*` → `core.pme_edit`.
+ * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
+ *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
+ */
+import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
+import type { AccessContext } from '../../shared/router';
+import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+
+const ALL_STAFF_READ = new Set([
+  'users',
+  'courses',
+  'spaces',
+  'variables',
+  'school_weeks',
+  'calendar_events',
+  'weekly_matrix',
+  'schedule_blocks',
+  'absences',
+  'leave_requests',
+  'space_bookings',
+  'class_suspensions',
+]);
+
+const WRITE_PERM: Record<string, string[]> = {
+  users: ['core.users'],
+  students: ['core.imports', 'libro.edit_fichas'],
+  courses: ['core.admin'],
+  spaces: ['core.admin'],
+  variables: ['core.admin'],
+  school_weeks: ['core.gestion_edit'],
+  calendar_events: ['core.gestion_edit'],
+  weekly_matrix: ['core.gestion_edit'],
+  schedule_blocks: ['core.gestion_edit'],
+  absences: ['core.gestion_edit'],
+  class_suspensions: ['core.gestion_edit'],
+  pme_projects: ['core.pme_edit'],
+  pme_tasks: ['core.pme_edit'],
+  leave_requests: ['core.gestion_edit'],
+  space_bookings: ['core.gestion_edit'],
+};
+
+/** Tablas donde, sin el permiso de escritura, cada funcionario opera solo sobre sus filas (`user_id`). */
+const OWN_ROWS = new Set(['leave_requests', 'space_bookings']);
+
+const USER_INTERNAL_FIELDS = ['horas', 'perms', 'revoked_perms', 'session_ver', 'password_hash', 'salt', 'last_invite_at'];
+const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion'];
+
+function anyPerm(u: SessionClaims, perms: string[]): boolean {
+  return isAdmin(u) || perms.some((p) => hasPerm(u, p));
+}
+
+function inScope(u: SessionClaims, courseId: unknown): boolean {
+  return u.courses.includes('*') || (typeof courseId === 'string' && u.courses.includes(courseId));
+}
+
+function canReadStudents(u: SessionClaims): boolean {
+  return anyPerm(u, ['libro.view_fichas', 'libro.quick_only', 'core.imports']);
+}
+
+function canReadTable(u: SessionClaims, table: string): boolean {
+  if (ALL_STAFF_READ.has(table)) return true;
+  if (table === 'students') return canReadStudents(u);
+  if (table === 'pme_projects' || table === 'pme_tasks') return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
+  return isAdmin(u);
+}
+
+function omit(r: HeadlessRecord, fields: string[]): HeadlessRecord {
+  const out = { ...r };
+  for (const f of fields) delete out[f];
+  return out;
+}
+
+export function coreRecordFilter(u: SessionClaims): RecordFilter {
+  const admin = isAdmin(u);
+  const gestion = anyPerm(u, ['core.gestion_edit']);
+  const userAdmin = anyPerm(u, ['core.users']);
+  const fullStudents = anyPerm(u, ['libro.edit_fichas', 'core.imports']);
+  return (table, r) => {
+    switch (table) {
+      case 'users':
+        return userAdmin || r.id === u.sub ? r : omit(r, USER_INTERNAL_FIELDS);
+      case 'students':
+        if (!admin && !inScope(u, r.course_id)) return null;
+        return fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS);
+      case 'leave_requests':
+        return gestion || r.user_id === u.sub ? r : null;
+      case 'absences':
+        return gestion || r.user_id === u.sub ? r : omit(r, ['note']);
+      default:
+        return r;
+    }
+  };
+}
+
+function ownRowOpAllowed(u: SessionClaims, table: string, op: MutateOp, current: Map<string, HeadlessRecord>): boolean {
+  const cur = current.get(op.id);
+  if (op.expectedRev === 0) {
+    if (cur) return false;
+  } else if (!cur || cur.user_id !== u.sub || cur.rev !== op.expectedRev) {
+    // Fila ajena, eliminada o desactualizada: sin permiso (el cliente debe sincronizar).
+    return false;
+  }
+  if (op.op === 'delete') return table === 'space_bookings' || cur?.status === 'pendiente';
+  const data = op.data ?? {};
+  if (data.user_id !== u.sub) return false;
+  if (table === 'leave_requests') {
+    if (data.status !== 'pendiente') return false;
+    if (cur && cur.status !== 'pendiente') return false;
+  }
+  return true;
+}
+
+export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
+  if (ctx.action === 'sync') return ctx.tables.every((t) => canReadTable(u, t));
+  for (const op of ctx.ops ?? []) {
+    const perms = WRITE_PERM[op.table];
+    if (perms && anyPerm(u, perms)) {
+      if (op.table === 'students' && !isAdmin(u) && !hasPerm(u, 'core.imports')) {
+        // `libro.edit_fichas` sin importación: solo estudiantes de sus cursos.
+        const cur = ctx.current('students').get(op.id);
+        if (!inScope(u, op.op === 'delete' ? cur?.course_id : op.data?.course_id) || (cur && !inScope(u, cur.course_id))) return false;
+      }
+      continue;
+    }
+    if (OWN_ROWS.has(op.table) && ownRowOpAllowed(u, op.table, op, ctx.current(op.table))) continue;
+    return false;
+  }
+  return true;
+}
+
+/** Tablas que admite `admin.importBatch` en API_CORE y el permiso que lo habilita (además de admin). */
+export const CORE_IMPORT_TABLES: Record<string, string[]> = {
+  users: ['core.users'],
+  students: ['core.imports'],
+  courses: ['core.imports'],
+  spaces: ['core.imports'],
+  school_weeks: ['core.imports'],
+  calendar_events: ['core.imports'],
+  weekly_matrix: ['core.imports'],
+  schedule_blocks: ['core.imports'],
+};

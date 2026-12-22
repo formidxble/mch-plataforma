@@ -24,6 +24,8 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 | **`docente`** | **Vista docente** (Mi día, Mi semana, Pedir espacio, Permisos con material) | Sus cursos asignados (`assigned_courses`): registro de eventos, acuerdos, paneo de curso, asistencia/notas lectura | Banco de material + Planificación de unidades y clases |
 | **`asistente_enfermeria`** | Vista docente | Registro rápido (`anotacion`, `enfermeria` + Seguro ISL, asistencia/atrasos) **sin acceso a historial confidencial ni fichas sensibles** | Sin acceso o solo lectura básica |
 
+> **Implementación:** los permisos por defecto de cada perfil están en `backends/shared/rbac.ts` (`ROLE_PERMS`) y la política de lectura/escritura de `API_CORE` en `backends/api-core/src/policy.ts`. Son una traducción de esta tabla y **deben validarse con el colegio**. `libro.protocolos` nunca viene por defecto con `admin`: se otorga explícitamente.
+
 ### Permisos atómicos verificados SIEMPRE en el servidor
 - `core.admin` · `core.users` · `core.imports` · `core.year_close` · `core.audit` · `core.gestion_edit` · `core.pme_view` · `core.pme_edit`
 - `libro.view_fichas` · `libro.edit_fichas` · `libro.create_events` · `libro.quick_only` · `libro.protocolos` · `libro.course_events` · `libro.attendance_edit` · `libro.reports`

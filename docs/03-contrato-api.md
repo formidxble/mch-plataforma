@@ -64,6 +64,13 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 | `auth.refresh` | Privado | `{}` | Revalida estado activo y permisos en `DB_CORE.users` y emite un JWT renovado. |
 | `auth.logout` | Privado | `{}` | Registra cierre de sesión en `DB_AUDIT`. El cliente borra JWT + `IndexedDB`. |
 
+**Implementado (Fase 1):**
+- `auth.loginGoogle` valida el ID token con el endpoint `tokeninfo` de Google (firma y vigencia; Apps Script no verifica RS256) y exige `aud === GOOGLE_CLIENT_ID`, emisor de Google, `email_verified`, `hd` igual al dominio permitido (`ALLOWED_DOMAIN`, por defecto `andaliensur.cl`) y el mismo dominio en el correo.
+- **Primer administrador:** si `DB_CORE.users` no tiene ningún admin activo, la cuenta de la propiedad `BOOTSTRAP_ADMIN_EMAIL` se crea como admin (`usr_admin_inicial`) en su primer ingreso. Con un admin activo, la propiedad deja de tener efecto.
+- Los permisos del JWT son los del perfil + `users.perms[]` − `users.revoked_perms[]` (`backends/shared/rbac.ts`). Los cursos son `assigned_courses` (más los del titular si `replaces_user_id`); vacío equivale a todo el colegio solo para `admin`, `directivo_utp` y `convivencia`.
+- `auth.refresh` relee el usuario: si está inactivo, cambió de correo o su `session_ver` es mayor que la del token, responde `AUTH_INVALID`.
+- Bitácora: `auth.login`, `auth.login_denied` (con motivo), `auth.first_admin` y `auth.logout`.
+
 ### 2.2 Sincronización incremental (`sync` — en los 3 backends)
 Reemplaza al antiguo `getAll` monolítico.
 
@@ -157,4 +164,6 @@ Solo para flujos que requieren lógica atómica de servidor más allá de `mutat
 - `admin.backup` / `admin.restore`: snapshot completo y restauración segura (no toca años cerrados).
 - `admin.audit` / `admin.accessSummary`: lectura paginada de `DB_AUDIT_<AAAA>` y tabla O(1) `user_access_summary`.
 - `admin.diagnostico` *(los 3 backends, desde Fase 0)*: solo administradores. Informa `service`, `version`, `activeYear`, qué libros atendidos tienen su ID configurado (`books`), si la bitácora del año está configurada (`audit`) y `jwt: true` (el token se verificó con el `JWT_SECRET` de ese backend). Nunca devuelve IDs ni secretos.
+- **Implementado:** `admin.importBatch` (≤ 500 registros, idempotente: omite los que no cambian y usa el `rev` vigente), `admin.backup` (JSON de todas las filas en `BACKUP_FOLDER_ID`, retención `BACKUP_RETENTION_DAYS`, por defecto 30, sin borrar respaldos `_cierre`), `admin.closeYear` (exige `confirm: "CERRAR <AAAA>"`; cada backend congela sus libros anuales y crea los del año siguiente), `admin.promoteStudents` (`{ toYear, mapping: { crs_origen: crs_destino | "egresado" } }`, por lotes de 500, sin promover dos veces) y `admin.audit` (`{ year?, offset?, limit? ≤ 500 }`, más reciente primero).
+- `coverage.candidates` *(API_CORE, `core.gestion_edit`)*: `{ date, userId }` → por bloque del ausente, candidatos libres ordenados por prioridad de perfil (`variables.coverage_priority`, por defecto PIE → Convivencia → Docentes) y menor carga del día.
 - `admin.aiKeys`: gestión del pool de API Keys Groq en `PropertiesService` (nunca expone las claves completas).

@@ -4,7 +4,7 @@
  * Prohibido usar SpreadsheetApp: todo pasa por el servicio avanzado `Sheets` (API v4) y `Drive` (API v3).
  */
 import { ApiError } from './errors';
-import type { CacheStore, Clock, DriveApi, DriveFileMeta, HmacSha256, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, GoogleTokenInfo, HmacSha256, MailSender, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
 
 export function gasSheetsApi(): SheetsApi {
   return {
@@ -146,6 +146,63 @@ export function gasDrive(): DriveApi {
       if (code === 404 || code === 403) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
       if (code !== 200) throw new ApiError('UPSTREAM_ERROR', 'Drive no respondió correctamente. Reintente en unos minutos.');
       return Utilities.base64Encode(res.getContent());
+    },
+    createTextFile(meta, text) {
+      const blob = Utilities.newBlob(text, meta.mimeType, meta.name);
+      return driveCall(() => toMeta(Drive.Files.create(meta, blob, { fields: DRIVE_FIELDS, supportsAllDrives: true })));
+    },
+    listChildren(folderId) {
+      const out: DriveFileMeta[] = [];
+      let pageToken: string | undefined;
+      do {
+        const res = driveCall(() =>
+          Drive.Files.list({
+            q: `'${folderId.replace(/[^A-Za-z0-9_-]/g, '')}' in parents and trashed = false`,
+            fields: `nextPageToken,files(${DRIVE_FIELDS})`,
+            pageSize: 1000,
+            supportsAllDrives: true,
+            includeItemsFromAllDrives: true,
+            ...(pageToken ? { pageToken } : {}),
+          }),
+        );
+        for (const f of res.files ?? []) out.push(toMeta(f));
+        pageToken = res.nextPageToken;
+      } while (pageToken);
+      return out;
+    },
+    trashFile(fileId) {
+      driveCall(() => Drive.Files.update({ trashed: true }, fileId, null, { fields: 'id', supportsAllDrives: true }));
+    },
+  };
+}
+
+export function gasMail(): MailSender {
+  return {
+    send(to, subject, body) {
+      if (to.length === 0) return;
+      MailApp.sendEmail({ to: to.join(','), subject, body, noReply: true });
+    },
+    remainingQuota: () => MailApp.getRemainingDailyQuota(),
+  };
+}
+
+/** `tokeninfo` por POST (el token no queda en URLs ni registros de acceso). */
+export function gasGoogleTokenInfo(): GoogleTokenInfo {
+  return {
+    fetch(idToken) {
+      const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo', {
+        method: 'post',
+        payload: { id_token: idToken },
+        muteHttpExceptions: true,
+      });
+      const code = res.getResponseCode();
+      if (code === 400) throw new ApiError('AUTH_INVALID', 'No se pudo verificar la cuenta de Google. Vuelva a intentarlo.');
+      if (code !== 200) throw new ApiError('UPSTREAM_ERROR', 'Google no respondió. Reintente en unos segundos.');
+      try {
+        return JSON.parse(res.getContentText()) as Record<string, unknown>;
+      } catch {
+        throw new ApiError('UPSTREAM_ERROR', 'Respuesta inesperada de Google.');
+      }
     },
   };
 }
