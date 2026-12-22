@@ -1,9 +1,9 @@
 /**
- * Simuladores de CacheService, LockService, PropertiesService, reloj y HMAC para pruebas locales.
+ * Simuladores de CacheService, LockService, PropertiesService, Drive, reloj y HMAC para pruebas locales.
  */
 import { createHmac } from 'node:crypto';
 import { ApiError } from '../../../backends/shared/errors';
-import type { CacheStore, Clock, DriveApi, HmacSha256, LockProvider, PropertyStore } from '../../../backends/shared/types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, DriveQuota, FolderMover, HmacSha256, LockProvider, PropertyStore } from '../../../backends/shared/types';
 
 export class FakeClock implements Clock {
   constructor(public t = Date.UTC(2026, 2, 2, 12, 0, 0)) {}
@@ -96,11 +96,69 @@ export class FakeProperties implements PropertyStore {
   }
 }
 
-export class FakeDrive implements DriveApi {
+/** Drive en memoria: archivos, carpetas padre, cuota y contadores de llamadas. */
+export class FakeDrive implements DriveApi, FolderMover {
   readonly moves: { fileId: string; folderId: string }[] = [];
+  readonly files = new Map<string, DriveFileMeta & { dataBase64: string }>();
+  quota: DriveQuota = { limit: 100 * 1024 * 1024, usage: 0 };
+  readonly calls = { getFile: 0, createFile: 0, setParents: 0, getQuota: 0, readFileBase64: 0 };
+  private seq = 0;
+
+  /** Usado por bootstrapSpreadsheets(). */
   moveToFolder(fileId: string, folderId: string): void {
     this.moves.push({ fileId, folderId });
   }
+
+  /** Siembra un archivo existente (para pruebas de lectura y reubicación). */
+  seed(meta: Partial<DriveFileMeta> & { parents: string[] }, dataBase64 = 'aG9sYQ=='): DriveFileMeta {
+    const id = meta.id ?? this.nextId();
+    const file = { id, name: 'archivo', mimeType: 'application/pdf', size: Buffer.from(dataBase64, 'base64').length, trashed: false, ...meta, dataBase64 };
+    this.files.set(id, file);
+    return strip(file);
+  }
+
+  getFile(fileId: string): DriveFileMeta {
+    this.calls.getFile++;
+    const f = this.files.get(fileId);
+    if (!f) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+    return strip(f);
+  }
+
+  createFile(meta: { name: string; mimeType: string; parents: string[] }, dataBase64: string): DriveFileMeta {
+    this.calls.createFile++;
+    const size = Buffer.from(dataBase64, 'base64').length;
+    const file = { id: this.nextId(), ...meta, parents: [...meta.parents], size, trashed: false, dataBase64 };
+    this.files.set(file.id, file);
+    this.quota = { ...this.quota, usage: this.quota.usage + size };
+    return strip(file);
+  }
+
+  setParents(fileId: string, add: string[], remove: string[]): void {
+    this.calls.setParents++;
+    const f = this.files.get(fileId);
+    if (!f) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+    f.parents = [...f.parents.filter((p) => !remove.includes(p)), ...add.filter((p) => !f.parents.includes(p))];
+  }
+
+  getQuota(): DriveQuota {
+    this.calls.getQuota++;
+    return { ...this.quota };
+  }
+
+  readFileBase64(fileId: string): string {
+    this.calls.readFileBase64++;
+    const f = this.files.get(fileId);
+    if (!f) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+    return f.dataBase64;
+  }
+
+  private nextId(): string {
+    return `archivo_simulado_${String(++this.seq).padStart(4, '0')}`;
+  }
+}
+
+function strip(f: DriveFileMeta & { dataBase64?: string }): DriveFileMeta {
+  return { id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, parents: [...f.parents], trashed: f.trashed };
 }
 
 export const nodeHmac: HmacSha256 = (message, secret) => createHmac('sha256', secret).update(message, 'utf8').digest();

@@ -3,6 +3,8 @@
  * Las dependencias se crean de forma diferida (en cada invocación), nunca al cargar el script.
  */
 import { bootstrapSpreadsheets as runBootstrap, type BookReport } from './bootstrap';
+import { relocateFile } from './drive_v3';
+import { signJwt } from './jwt_auth';
 import { gasCache, gasDrive, gasHmac, gasLock, gasProps, gasSheetsApi, systemClock } from './gas_adapters';
 import { createRouter, santiagoYear, type ApiResponse, type RouterConfig } from './router';
 import { loadSchema, type ServiceName } from './schema';
@@ -46,6 +48,27 @@ export function createGasApp(cfg: GasAppConfig) {
     doPost(e: GasEvent) {
       return json(router().handlePost(e?.postData?.contents));
     },
+    /**
+     * Solo desde el editor: token de administrador de prueba (10 min) firmado con `JWT_SECRET`, para verificar
+     * los 3 backends antes de que exista `auth.loginGoogle` (Fase 1). No lo expone `doGet`/`doPost`.
+     */
+    emitirTokenPrueba(): string {
+      const token = signJwt(
+        {
+          sub: 'usr_prueba_despliegue',
+          email: 'prueba.despliegue@example.cl',
+          role: 'admin',
+          perms: ['core.admin'],
+          courses: ['*'],
+          replacesUserId: null,
+          sessionVer: 0,
+        },
+        { secret: gasProps().get('JWT_SECRET') ?? '', hmac: gasHmac, nowMs: systemClock.now(), ttlSeconds: 600 },
+      );
+      console.log('Token de prueba (administrador, vence en 10 minutos). No lo compartas en chats ni lo guardes:');
+      console.log(token);
+      return token;
+    },
     /** Ejecutar manualmente desde el editor de Apps Script. Año: propiedad ACTIVE_YEAR o año actual. */
     bootstrapSpreadsheets(): BookReport[] {
       const props = gasProps();
@@ -53,7 +76,7 @@ export function createGasApp(cfg: GasAppConfig) {
       const year = Number.isInteger(active) && active > 2000 ? active : santiagoYear(systemClock.now());
       const report = runBootstrap(
         { schema, service: cfg.service, year, folderId: props.get('HEADLESS_FOLDER_ID') },
-        { sheets: gasSheetsApi(), props, clock: systemClock, drive: gasDrive() },
+        { sheets: gasSheetsApi(), props, clock: systemClock, drive: { moveToFolder: (id, folderId) => void relocateFile(gasDrive(), id, folderId) } },
       );
       console.log(JSON.stringify(report, null, 2));
       return report;

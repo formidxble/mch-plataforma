@@ -11,13 +11,13 @@
  */
 import { fullRowRange, quoteSheet } from './a1';
 import { bookPropertyKey, bookTitle, dataTables, type BookDef, type HeadlessSchema, type ServiceName, type TableDef } from './schema';
-import type { CellValue, Clock, DriveApi, PropertyStore, SheetSpec, SheetsApi, ValueRange } from './types';
+import type { CellValue, Clock, FolderMover, PropertyStore, SheetSpec, SheetsApi, ValueRange } from './types';
 
 export interface BootstrapDeps {
   sheets: SheetsApi;
   props: PropertyStore;
   clock: Clock;
-  drive?: DriveApi;
+  drive?: FolderMover;
 }
 
 export interface BootstrapOptions {

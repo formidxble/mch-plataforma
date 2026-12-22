@@ -128,6 +128,30 @@ describe('router unificado (contrato docs/03)', () => {
   });
 });
 
+describe('admin.diagnostico', () => {
+  it('informa libros y bitácora configurados, sin IDs ni secretos', () => {
+    const res = post({ action: 'admin.diagnostico', token: token() }) as ApiSuccess;
+    expect(res).toEqual({ ok: true, data: { service: 'API_LIBRO', version: '0.1.0', activeYear: 2026, books: { DB_LIBRO: true }, audit: true, jwt: true } });
+    expect(JSON.stringify(res)).not.toMatch(/spreadsheet|sheet_|TEST_SECRET|_ID/);
+    expect((post({ action: 'admin.diagnostico', token: token() }, 'API_CORE') as ApiSuccess).data).toMatchObject({
+      books: { DB_CORE: true, DB_GESTION: true },
+      audit: true,
+    });
+  });
+
+  it('detecta un backend sin la bitácora del año copiada', () => {
+    env = createSimEnv();
+    env.props.set('JWT_SECRET', TEST_SECRET);
+    bootstrapService(env, 'API_LIBRO');
+    expect((post({ action: 'admin.diagnostico', token: token() }) as ApiSuccess).data).toMatchObject({ books: { DB_LIBRO: true }, audit: false });
+  });
+
+  it('exige sesión de administrador', () => {
+    expect(post({ action: 'admin.diagnostico', token: token(DOCENTE) })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(post({ action: 'admin.diagnostico' })).toMatchObject({ ok: false, error: { code: 'AUTH_REQUIRED' } });
+  });
+});
+
 describe('santiagoYear', () => {
   it('el 31-dic a las 22:00 en Chile sigue siendo el mismo año', () => {
     expect(santiagoYear(Date.UTC(2027, 0, 1, 1, 0))).toBe(2026);

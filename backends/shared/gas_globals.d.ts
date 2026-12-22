@@ -24,12 +24,36 @@ declare const Sheets: {
   };
 };
 
+declare namespace GasDrive {
+  interface File {
+    id?: string;
+    name?: string;
+    mimeType?: string;
+    size?: string | number;
+    parents?: string[];
+    trashed?: boolean;
+  }
+}
+
 declare const Drive: {
   Files: {
-    get(fileId: string, optionalArgs?: object): { parents?: string[] };
-    update(resource: object, fileId: string, mediaData: null, optionalArgs?: object): unknown;
+    get(fileId: string, optionalArgs?: object): GasDrive.File;
+    create(resource: object, mediaData?: GasBlob, optionalArgs?: object): GasDrive.File;
+    update(resource: object, fileId: string, mediaData: null, optionalArgs?: object): GasDrive.File;
+  };
+  About: {
+    get(optionalArgs: object): { storageQuota?: { limit?: string | number | null; usage?: string | number } };
   };
 };
+
+/** Blob opaco de Apps Script. */
+type GasBlob = { readonly __gasBlob: unique symbol };
+
+declare const UrlFetchApp: {
+  fetch(url: string, params?: object): { getResponseCode(): number; getContent(): number[] };
+};
+
+declare const ScriptApp: { getOAuthToken(): string };
 
 declare namespace GasCache {
   interface Cache {
@@ -54,6 +78,9 @@ declare const PropertiesService: {
 
 declare const Utilities: {
   computeHmacSha256Signature(value: string, key: string, charset?: unknown): number[];
+  base64Decode(encoded: string): number[];
+  base64Encode(data: number[]): string;
+  newBlob(data: number[], contentType: string, name: string): GasBlob;
   Charset: { UTF_8: unknown };
 };
 
