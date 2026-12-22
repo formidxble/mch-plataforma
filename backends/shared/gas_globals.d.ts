@@ -50,7 +50,7 @@ declare const Drive: {
 type GasBlob = { readonly __gasBlob: unique symbol };
 
 declare const UrlFetchApp: {
-  fetch(url: string, params?: object): { getResponseCode(): number; getContent(): number[] };
+  fetch(url: string, params?: object): { getResponseCode(): number; getContent(): number[]; getContentText(): string };
 };
 
 declare const ScriptApp: { getOAuthToken(): string };

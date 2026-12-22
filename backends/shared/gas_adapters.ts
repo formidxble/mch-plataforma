@@ -4,7 +4,7 @@
  * Prohibido usar SpreadsheetApp: todo pasa por el servicio avanzado `Sheets` (API v4) y `Drive` (API v3).
  */
 import { ApiError } from './errors';
-import type { CacheStore, Clock, DriveApi, DriveFileMeta, HmacSha256, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, GoogleTokenInfo, HmacSha256, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
 
 export function gasSheetsApi(): SheetsApi {
   return {
@@ -146,6 +146,27 @@ export function gasDrive(): DriveApi {
       if (code === 404 || code === 403) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
       if (code !== 200) throw new ApiError('UPSTREAM_ERROR', 'Drive no respondió correctamente. Reintente en unos minutos.');
       return Utilities.base64Encode(res.getContent());
+    },
+  };
+}
+
+/** `tokeninfo` por POST (el token no queda en URLs ni registros de acceso). */
+export function gasGoogleTokenInfo(): GoogleTokenInfo {
+  return {
+    fetch(idToken) {
+      const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo', {
+        method: 'post',
+        payload: { id_token: idToken },
+        muteHttpExceptions: true,
+      });
+      const code = res.getResponseCode();
+      if (code === 400) throw new ApiError('AUTH_INVALID', 'No se pudo verificar la cuenta de Google. Vuelva a intentarlo.');
+      if (code !== 200) throw new ApiError('UPSTREAM_ERROR', 'Google no respondió. Reintente en unos segundos.');
+      try {
+        return JSON.parse(res.getContentText()) as Record<string, unknown>;
+      } catch {
+        throw new ApiError('UPSTREAM_ERROR', 'Respuesta inesperada de Google.');
+      }
     },
   };
 }

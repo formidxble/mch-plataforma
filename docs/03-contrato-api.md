@@ -64,6 +64,13 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 | `auth.refresh` | Privado | `{}` | Revalida estado activo y permisos en `DB_CORE.users` y emite un JWT renovado. |
 | `auth.logout` | Privado | `{}` | Registra cierre de sesión en `DB_AUDIT`. El cliente borra JWT + `IndexedDB`. |
 
+**Implementado (Fase 1):**
+- `auth.loginGoogle` valida el ID token con el endpoint `tokeninfo` de Google (firma y vigencia; Apps Script no verifica RS256) y exige `aud === GOOGLE_CLIENT_ID`, emisor de Google, `email_verified`, `hd` igual al dominio permitido (`ALLOWED_DOMAIN`, por defecto `andaliensur.cl`) y el mismo dominio en el correo.
+- **Primer administrador:** si `DB_CORE.users` no tiene ningún admin activo, la cuenta de la propiedad `BOOTSTRAP_ADMIN_EMAIL` se crea como admin (`usr_admin_inicial`) en su primer ingreso. Con un admin activo, la propiedad deja de tener efecto.
+- Los permisos del JWT son los del perfil + `users.perms[]` − `users.revoked_perms[]` (`backends/shared/rbac.ts`). Los cursos son `assigned_courses` (más los del titular si `replaces_user_id`); vacío equivale a todo el colegio solo para `admin`, `directivo_utp` y `convivencia`.
+- `auth.refresh` relee el usuario: si está inactivo, cambió de correo o su `session_ver` es mayor que la del token, responde `AUTH_INVALID`.
+- Bitácora: `auth.login`, `auth.login_denied` (con motivo), `auth.first_admin` y `auth.logout`.
+
 ### 2.2 Sincronización incremental (`sync` — en los 3 backends)
 Reemplaza al antiguo `getAll` monolítico.
 

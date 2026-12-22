@@ -7,6 +7,8 @@ Tres proyectos `clasp` independientes (`api-core`, `api-libro`, `api-material`) 
 | Archivo | Responsabilidad |
 | --- | --- |
 | `sheets_engine.ts` | Motor headless: `sync(sinceRev)` y `mutate(ops)` sobre Sheets API v4 (`batchGet`, `batchUpdate` RAW, `append` RAW), `rev` monotónico, `expectedRev` → `CONFLICT`, soft-delete `deleted_at`, chunking de payload y caché de `_meta` + índices `id → fila` en `CacheService`. |
+| `rbac.ts` | Perfiles base, permisos por defecto (`ROLE_PERMS`), permisos efectivos y alcance de cursos. |
+| `google_auth.ts` | Validación del ID token de Google (audiencia, emisor, correo verificado, dominio `hd`). |
 | `jwt_auth.ts` | Firma y verificación JWT HS256 (algoritmo fijo, comparación en tiempo constante, `exp` ≤ 6 h, emisor, revocación por `sessionVer`) y RBAC básico (`hasPerm`, `canAccessCourse`). |
 | `drive_v3.ts` | Archivos sobre Drive API v3: subida validada (nombre, tipo permitido, ≤ 10 MiB, base64 canónico) con bloqueo `QUOTA_BLOCKED` al 95 %, lectura autorizada por carpeta, reubicación idempotente y nivel de cuota (`ok`/`warn`/`blocked`). |
 | `bootstrap.ts` | `bootstrapSpreadsheets()`: crea o repara los libros del servicio desde `schemas/headless-tables.json`. |
@@ -41,6 +43,10 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
    - `JWT_SECRET`: el mismo valor aleatorio (≥ 32 caracteres) en los 3 backends. Generarlo en el Mac con `openssl rand -base64 48 | pbcopy` y pegarlo; nunca guardarlo en el repo ni en chats.
    - `ACTIVE_YEAR` (opcional): año escolar activo; por defecto, el año actual en Chile.
    - `HEADLESS_FOLDER_ID` (opcional): carpeta restringida de Drive donde quedan los libros.
+   - Solo en `api-core`:
+     - `GOOGLE_CLIENT_ID`: ID de cliente OAuth «Aplicación web» del proyecto de Google Cloud del colegio (lo usa el frontend con Google Identity Services y el backend para validar la audiencia).
+     - `BOOTSTRAP_ADMIN_EMAIL`: correo institucional del primer administrador. Se crea en su primer ingreso y deja de tener efecto cuando existe un admin activo.
+     - `ALLOWED_DOMAIN` (opcional): por defecto `andaliensur.cl`.
 3. Con la cuenta institucional, ejecutar `bootstrapSpreadsheets` desde el editor de Apps Script en `api-core`, `api-libro` y `api-material` (la primera vez Google pide autorizar Sheets, Drive y solicitudes externas). Cada uno crea sus libros y guarda los IDs en sus propiedades (`DB_CORE_ID`, `DB_LIBRO_<AAAA>_ID`, ...).
 4. Copiar la propiedad `DB_AUDIT_<AAAA>_ID` creada por `api-core` a `api-libro` y `api-material` para que también escriban la bitácora.
 5. Publicar como aplicación web **desde la cuenta institucional** (Implementar → Nueva implementación → Aplicación web; ejecutar como «Yo», acceso «Cualquier usuario»): la autorización la hace el JWT.
@@ -51,4 +57,4 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
 
 Permisos (`oauthScopes`): `spreadsheets`, `drive` y `script.external_request` (la descarga de archivos usa el endpoint REST de Drive API v3 con el token del propio script).
 
-> En Fase 0, `sync` y `mutate` solo aceptan usuarios `admin` (o con `core.admin`). Cada servicio reemplazará esta política al implementar su RBAC por tabla, curso y confidencialidad (Fases 1–3).
+> `api-core` aplica su política RBAC por tabla (`backends/api-core/src/policy.ts`). En `api-libro` y `api-material`, `sync` y `mutate` siguen aceptando solo administradores hasta implementar su RBAC por curso y confidencialidad (Fases 2–3).

@@ -6,11 +6,11 @@
  * tabla, curso y confidencialidad (Fases 1-3), la política por defecto solo permite `sync`/`mutate`
  * a administradores (seguro por defecto).
  */
-import { appendAudit, mutationAuditEntries } from './audit';
+import { appendAudit, mutationAuditEntries, type AuditEntry } from './audit';
 import { ApiError, isApiError, validation, type ErrorCode } from './errors';
 import { isAdmin, verifyJwt, type SessionClaims } from './jwt_auth';
 import { bookPropertyKey, findTableBook, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
-import { HeadlessBook, type EngineDeps, type MutateOp, type RecordFilter } from './sheets_engine';
+import { HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp, type RecordFilter } from './sheets_engine';
 import type { HmacSha256, PropertyStore } from './types';
 
 export interface ApiSuccess {
@@ -31,6 +31,33 @@ export interface AccessContext {
   book: BookDef;
   tables: string[];
   ops?: MutateOp[];
+  /**
+   * Registros vigentes (no eliminados) de una tabla del libro, leídos una vez por solicitud.
+   * Para políticas por dueño de fila: exigir además `op.expectedRev === actual.rev`, así el control
+   * optimista del motor garantiza que el registro no cambió entre esta revisión y la escritura.
+   */
+  current(table: string): Map<string, HeadlessRecord>;
+}
+
+/** Contexto que reciben las acciones propias de cada servicio (p. ej. `auth.*` en API_CORE). */
+export interface ActionContext {
+  payload: Record<string, unknown>;
+  /** `null` solo en acciones públicas. */
+  user: SessionClaims | null;
+  service: ServiceName;
+  schema: HeadlessSchema;
+  deps: RouterConfig['deps'];
+  /** Abre un libro atendido por este backend (año activo si es anual y no se indica). */
+  openBook(bookKey: string, year?: unknown): HeadlessBook;
+  activeYear(): number;
+  /** Escribe en la bitácora del año; nunca lanza (fallas quedan en logs). */
+  audit(entries: Omit<AuditEntry, 'timestamp' | 'service'>[]): void;
+}
+
+export interface ActionDef {
+  /** Acción sin JWT (p. ej. `auth.bootstrap`, `auth.loginGoogle`). Por defecto exige sesión. */
+  public?: boolean;
+  handler(ctx: ActionContext): ApiSuccess;
 }
 
 export interface RouterConfig {
@@ -45,6 +72,8 @@ export interface RouterConfig {
   /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
   recordFilter?: (user: SessionClaims) => RecordFilter | undefined;
   minSessionVer?: (sub: string) => number | null;
+  /** Acciones propias del servicio, además de `health`, `sync`, `mutate` y `admin.diagnostico`. */
+  actions?: Record<string, ActionDef>;
   logger?: { error(...args: unknown[]): void; warn(...args: unknown[]): void };
 }
 
@@ -54,6 +83,24 @@ const MAX_BODY_CHARS = 14_500_000;
 export function createRouter(cfg: RouterConfig) {
   const logger = cfg.logger ?? console;
   const authorize = cfg.authorize ?? ((user: SessionClaims) => isAdmin(user));
+  const actions = cfg.actions ?? {};
+
+  function context(payload: Record<string, unknown>, user: SessionClaims | null): ActionContext {
+    return {
+      payload,
+      user,
+      service: cfg.service,
+      schema: cfg.schema,
+      deps: cfg.deps,
+      openBook: (bookKey, year) => {
+        const book = cfg.schema.books[bookKey];
+        if (!book || !cfg.servedBooks.includes(bookKey)) throw new Error(`Libro no atendido por ${cfg.service}: ${bookKey}`);
+        return openBook(book, year);
+      },
+      activeYear: () => resolveYear(undefined),
+      audit: (entries) => writeAudit(entries.map((e) => ({ ...e, timestamp: cfg.deps.clock.now(), service: cfg.service }))),
+    };
+  }
 
   function handleGet(params: Record<string, string | undefined>): ApiResponse {
     return respond(() => {
@@ -74,6 +121,9 @@ export function createRouter(cfg: RouterConfig) {
       }
       if (!req || typeof req !== 'object') throw validation('Solicitud inválida');
       if (req.action === 'health') return health();
+      const custom = typeof req.action === 'string' && Object.prototype.hasOwnProperty.call(actions, req.action) ? actions[req.action] : undefined;
+      const payload = (req.payload && typeof req.payload === 'object' && !Array.isArray(req.payload) ? req.payload : {}) as Record<string, unknown>;
+      if (custom?.public) return custom.handler(context(payload, null));
 
       const user = verifyJwt(req.token, {
         secret: cfg.deps.props.get('JWT_SECRET') ?? '',
@@ -81,7 +131,7 @@ export function createRouter(cfg: RouterConfig) {
         nowMs: cfg.deps.clock.now(),
         ...(cfg.minSessionVer ? { minSessionVer: cfg.minSessionVer } : {}),
       });
-      const payload = (req.payload && typeof req.payload === 'object' ? req.payload : {}) as Record<string, unknown>;
+      if (custom) return custom.handler(context(payload, user));
 
       switch (req.action) {
         case 'sync':
@@ -123,8 +173,8 @@ export function createRouter(cfg: RouterConfig) {
       throw validation('tables debe ser una lista no vacía de nombres de tabla');
     }
     const book = resolveBook(tables as string[]);
-    guard(user, { action: 'sync', book, tables: tables as string[] });
     const hb = openBook(book, payload.year);
+    guard(user, { action: 'sync', book, tables: tables as string[], current: currentReader(hb) });
     const filter = cfg.recordFilter?.(user);
     const res = hb.sync({ sinceRev: (payload.sinceRev as number | undefined) ?? 0, tables: tables as string[], ...(filter ? { filter } : {}) });
     return { ok: true, rev: res.rev, data: res };
@@ -136,8 +186,8 @@ export function createRouter(cfg: RouterConfig) {
     const tables = [...new Set(ops.map((o) => (o && typeof o === 'object' ? (o as MutateOp).table : undefined)))];
     if (!tables.every((t) => typeof t === 'string')) throw validation('Cada operación debe indicar su tabla');
     const book = resolveBook(tables as string[]);
-    guard(user, { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[] });
     const hb = openBook(book, payload.year);
+    guard(user, { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[], current: currentReader(hb) });
     const result = hb.mutate(ops as MutateOp[], { userId: user.sub });
     audit(user, result);
     return { ok: true, rev: result.rev, data: { results: result.results } };
@@ -153,6 +203,18 @@ export function createRouter(cfg: RouterConfig) {
       book = b;
     }
     return book as BookDef;
+  }
+
+  function currentReader(hb: HeadlessBook): AccessContext['current'] {
+    const cache = new Map<string, Map<string, HeadlessRecord>>();
+    return (table) => {
+      let m = cache.get(table);
+      if (!m) {
+        m = new Map((hb.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]));
+        cache.set(table, m);
+      }
+      return m;
+    };
   }
 
   function guard(user: SessionClaims, ctx: AccessContext): void {
@@ -180,16 +242,20 @@ export function createRouter(cfg: RouterConfig) {
 
   /** La bitácora se escribe después de liberar el lock; si falla, se registra en logs sin revertir la mutación. */
   function audit(user: SessionClaims, result: ReturnType<HeadlessBook['mutate']>): void {
+    writeAudit(mutationAuditEntries(cfg.service, user, result, cfg.deps.clock.now()));
+  }
+
+  function writeAudit(entries: AuditEntry[]): void {
+    if (entries.length === 0) return;
     const auditBook = cfg.schema.books.DB_AUDIT;
     if (!auditBook) return;
-    const now = cfg.deps.clock.now();
-    const id = cfg.deps.props.get(bookPropertyKey(auditBook, santiagoYear(now)));
+    const id = cfg.deps.props.get(bookPropertyKey(auditBook, santiagoYear(cfg.deps.clock.now())));
     if (!id) {
-      logger.warn(`[${cfg.service}] DB_AUDIT del año no configurado: mutación sin bitácora`);
+      logger.warn(`[${cfg.service}] DB_AUDIT del año no configurado: operación sin bitácora`);
       return;
     }
     try {
-      appendAudit(cfg.deps.sheets, id, cfg.schema, mutationAuditEntries(cfg.service, user, result, now));
+      appendAudit(cfg.deps.sheets, id, cfg.schema, entries);
     } catch (err) {
       logger.error(`[${cfg.service}] No se pudo escribir la bitácora`, err);
     }

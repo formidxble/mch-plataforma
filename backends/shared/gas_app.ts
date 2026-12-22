@@ -15,6 +15,7 @@ export interface GasAppConfig {
   servedBooks: string[];
   authorize?: RouterConfig['authorize'];
   recordFilter?: RouterConfig['recordFilter'];
+  actions?: RouterConfig['actions'];
 }
 
 interface GasEvent {
@@ -34,6 +35,7 @@ export function createGasApp(cfg: GasAppConfig) {
       deps: { sheets: gasSheetsApi(), cache: gasCache(), lock: gasLock(), clock: systemClock, props: gasProps(), hmac: gasHmac },
       ...(cfg.authorize ? { authorize: cfg.authorize } : {}),
       ...(cfg.recordFilter ? { recordFilter: cfg.recordFilter } : {}),
+      ...(cfg.actions ? { actions: cfg.actions } : {}),
     });
   }
 
