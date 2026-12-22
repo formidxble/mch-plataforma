@@ -48,14 +48,14 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 
 | Función actual | Estado | Nota |
 |---|---|---|
-| Panel general, «Mis acciones», buscador de estudiantes | 🟡 | Existe el libro por curso y estudiante; falta un panel con pendientes y alertas |
+| Panel general, «Mis acciones», buscador de estudiantes | ✅ | «Inicio»: indicadores, alertas preventivas, próximos días y mis registros recientes |
 | Ficha del estudiante (línea de tiempo, documentos, planes, notas) | 🟡 | Falta la ficha de matrícula y el historial de años anteriores en la misma vista |
-| Registro rápido (anotación, atención) | 🟡 | Existe el formulario de evento; falta el flujo rápido por lista de curso |
-| Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Hoy solo se guardan totales mensuales; falta la toma de asistencia y las justificaciones |
-| Enfermería: atención rápida, panel, estadísticas, seguro escolar (ISL), salud | 🟡 | Se registra la atención; faltan el panel, las estadísticas y el formulario del seguro escolar |
-| Entrevistas: agenda, calendario, registro, firmadas, previas, informe, metas | 🟡 | Se registran como evento; faltan la agenda, la firma y el informe |
+| Registro rápido (anotación, atención) | ✅ | «Registrar → Registro rápido»: anotación positiva, negativa u observación para varios estudiantes del curso a la vez |
+| Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Toma del día (P/A/T/J) y grilla mensual; el servidor calcula los totales y conserva los migrados. Faltan el respaldo de la justificación y el control por curso |
+| Enfermería: atención rápida, panel, estadísticas, seguro escolar (ISL), salud | 🟡 | Panel con estadísticas del día y del mes, atención desde la búsqueda y hoja imprimible del seguro escolar. Falta la ficha de salud |
+| Entrevistas: agenda, calendario, registro, firmadas, previas, informe, metas | 🟡 | Agenda de entrevistas (acuerdo con fecha y hora) con próximas y pasadas sin cerrar; faltan la firma y el informe |
 | Cartas con formatos y plantillas de correo | ❌ | |
-| Acuerdos y alertas de acuerdos vencidos | 🟡 | Existen los acuerdos; faltan las alertas |
+| Acuerdos y alertas de acuerdos vencidos | ✅ | Alertas de acuerdos vencidos, 3+ anotaciones negativas en 30 días e inasistencias reiteradas |
 | Actas y consejo de curso | ❌ | |
 | Reuniones (incluye paneo) | 🟡 | Hay pestaña «Paneo y reuniones»; falta el flujo completo |
 | PIE y planes (PAI, PACI, otros) | 🟡 | Hay planes; falta la vista PIE por curso |
@@ -110,7 +110,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 
 1. **Marca y navegación** (§1). Sin cambios de servidor.
 2. ✅ **Catálogos oficiales:** OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC), en `apps/web/public/catalogo/oa-catalog.json`. Se generan con `scripts/catalogo/importar-catalogo.ts`. Habilita cobertura, estándares, trayectorias y el tablero de planificación. Falta Educación Parvularia (Pre-Kínder y Kínder): no venía en las planillas de origen.
-3. **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos.
+3. ✅ **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos. Requiere API_LIBRO 0.5.0 (validación de asistencia en el servidor).
 4. **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal.
 5. **Material:** vista previa, cesta, tablero, calendario de evaluaciones, cobertura y SIMCE.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.

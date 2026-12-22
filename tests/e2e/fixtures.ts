@@ -58,6 +58,8 @@ const APP_OF: Record<string, string> = {
   'Carta Gantt (PME)': 'Actividades',
   'Permisos y licencias': 'Actividades',
   Espacios: 'Actividades',
+  Inicio: 'Libro de Clases',
+  Registrar: 'Libro de Clases',
   Cursos: 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
   Planificador: 'Clases y Material',

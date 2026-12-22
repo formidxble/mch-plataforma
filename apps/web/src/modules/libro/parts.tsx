@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { areaLabel, AREAS, kindLabel, type Scope } from '../../lib/eventForm';
+import { attendanceMonthOps, findAttendance, monthAbsences } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { personName, str, useApp } from '../../ui/context';
@@ -265,7 +266,7 @@ export function Evidencias({ scope, scopeId, courseId, studentId, evidences }: {
 }
 
 const ST_CYCLE = ['', 'A', 'T', 'J'];
-const ST_LABEL: Record<string, string> = { '': '·', A: 'A', T: 'T', J: 'J' };
+const ST_LABEL: Record<string, string> = { '': '·', P: 'P', A: 'A', T: 'T', J: 'J' };
 
 function daysInMonth(month: string): string[] {
   const [y, m] = month.split('-').map(Number);
@@ -285,25 +286,15 @@ export function Asistencia({ courseId, students, attendance }: { courseId: strin
   const [draft, setDraft] = useState<Record<string, Record<string, string>>>({});
   const editable = can(user, 'libro.attendance_edit');
   const days = useMemo(() => daysInMonth(month), [month]);
-  const ym = month.replace('-', '');
-  const rec = (stuId: string) => attendance.find((a) => a.id === `att_${stuId}_${ym}`);
+  const rec = (stuId: string) => findAttendance(attendance, stuId, month);
   const st = (stuId: string, d: string) => draft[stuId]?.[d] ?? str(((rec(stuId)?.days as Record<string, { st?: string }> | undefined) ?? {})[d]?.st);
   const cycle = (stuId: string, d: string) => {
-    const next = ST_CYCLE[(ST_CYCLE.indexOf(st(stuId, d)) + 1) % ST_CYCLE.length]!;
+    const cur = st(stuId, d);
+    const next = cur === 'P' ? 'A' : ST_CYCLE[(ST_CYCLE.indexOf(cur) + 1) % ST_CYCLE.length]!;
     setDraft((x) => ({ ...x, [stuId]: { ...(x[stuId] ?? {}), [d]: next } }));
   };
   const save = async () => {
-    const ops = Object.entries(draft).map(([stuId, changes]) => {
-      const cur = rec(stuId);
-      const daysObj: Record<string, { st: string }> = { ...((cur?.days as Record<string, { st: string }>) ?? {}) };
-      for (const [d, v] of Object.entries(changes)) {
-        if (v) daysObj[d] = { ...(daysObj[d] ?? {}), st: v };
-        else delete daysObj[d];
-      }
-      const vals = Object.values(daysObj).map((x) => x.st);
-      const totals = { ausentes: vals.filter((v) => v === 'A' || v === 'J').length, atrasos: vals.filter((v) => v === 'T').length, justificados: vals.filter((v) => v === 'J').length };
-      return { table: 'attendance', op: 'upsert' as const, id: `att_${stuId}_${ym}`, expectedRev: cur?.rev ?? 0, data: { ...(cur ?? {}), course_id: courseId, student_id: stuId, month: ym, days: daysObj, totals } };
-    });
+    const ops = attendanceMonthOps(attendance, courseId, month, draft);
     if (ops.length === 0) return;
     const ok = await run(() => sync.mutate(ops), 'Asistencia guardada.');
     if (ok) setDraft({});
@@ -317,7 +308,7 @@ export function Asistencia({ courseId, students, attendance }: { courseId: strin
             Guardar cambios
           </button>
         ) : null}
-        <span className="muted small">A = ausente · T = atraso · J = justificado{editable ? ' · toque una celda para cambiarla' : ''}</span>
+        <span className="muted small">P = presente · A = ausente · T = atraso · J = justificado{editable ? ' · toque una celda para cambiarla' : ''}</span>
       </div>
       <div className="table-wrap">
         <table className="attendance">
@@ -348,7 +339,7 @@ export function Asistencia({ courseId, students, attendance }: { courseId: strin
                     </td>
                   );
                 })}
-                <td>{days.filter((d) => ['A', 'J'].includes(st(s.id, d))).length}</td>
+                <td>{monthAbsences(rec(s.id), draft[s.id])}</td>
               </tr>
             ))}
           </tbody>
