@@ -54,6 +54,9 @@ export { expect };
 const APP_OF: Record<string, string> = {
   Hoy: 'Actividades',
   Semana: 'Actividades',
+  'Parte diario': 'Actividades',
+  'Cursos sin clases': 'Actividades',
+  Personal: 'Actividades',
   Coberturas: 'Actividades',
   'Carta Gantt (PME)': 'Actividades',
   'Permisos y licencias': 'Actividades',

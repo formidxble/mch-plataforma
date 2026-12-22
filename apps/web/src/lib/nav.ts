@@ -46,8 +46,11 @@ const all = () => true;
 export const NAV: NavItem[] = [
   { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', visible: all },
   { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', visible: all },
+  { path: '/parte-diario', label: 'Parte diario', app: 'actividades', section: 'Operación diaria', icon: 'parte', keywords: 'ausencias coberturas resumen del día imprimir pdf correo', visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Organización académica', icon: 'coberturas', keywords: 'reemplazos ausencias', visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/sin-clases', label: 'Cursos sin clases', app: 'actividades', section: 'Organización académica', icon: 'sinclases', keywords: 'suspensión salida pedagógica jornada cierre', visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
+  { path: '/personal', label: 'Personal', app: 'actividades', section: 'Personas', icon: 'personal', keywords: 'funcionarios cargo horas contrato lectivas cumpleaños horario', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
   { path: '/permisos', label: 'Permisos y licencias', app: 'actividades', section: 'Trámites y espacios', icon: 'permisos', keywords: 'ausencia solicitud administrativo licencia material', visible: all },
   { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Trámites y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', visible: all },
   { path: '/libro', label: 'Inicio', app: 'libro', section: 'Inicio', icon: 'inicio', keywords: 'panel alertas indicadores agenda entrevistas enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },

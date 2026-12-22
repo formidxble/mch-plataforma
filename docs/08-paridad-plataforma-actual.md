@@ -72,11 +72,11 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 
 | Función actual | Estado | Nota |
 |---|---|---|
-| Actividades del día y semana con PDF | 🟡 | Hay «Mi día» y semana imprimible; falta el PDF con formato del colegio |
-| Cursos sin clases | 🟡 | Se migran; falta la pantalla de gestión |
+| Actividades del día y semana con PDF | ✅ | «Parte diario» (ausencias y coberturas, cursos sin clases, actividades, talleres y cumpleaños; imprimir o copiar texto) y «Hoja semanal» en carta apaisada con el formato del colegio |
+| Cursos sin clases | ✅ | Pantalla de gestión con validación en el servidor; se muestran en Hoy, Semana, el parte diario y la hoja semanal |
 | Ausencias, permisos y reemplazos | ✅ | Permisos con coberturas por bloque |
 | Espacios y reservas | ✅ | |
-| Personal: ficha, cargo, horas de contrato, lectivas y no lectivas, jornada, cumpleaños | 🟡 | Existe la lista de funcionarios en Administración; faltan horas y cumpleaños |
+| Personal: ficha, cargo, horas de contrato, lectivas y no lectivas, jornada, cumpleaños | ✅ | «Personal»: directorio, ficha con horario semanal y horas por tipo de bloque; horas de contrato (solo `core.users`) y cumpleaños editables en Usuarios y permisos; cumpleaños en Hoy y Semana |
 | Vista docente (horario propio) | 🟡 | Incluida en «Mi día» |
 
 ## 4. Planificación y dotación (horarios)
@@ -111,7 +111,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 1. **Marca y navegación** (§1). Sin cambios de servidor.
 2. ✅ **Catálogos oficiales:** OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC), en `apps/web/public/catalogo/oa-catalog.json`. Se generan con `scripts/catalogo/importar-catalogo.ts`. Habilita cobertura, estándares, trayectorias y el tablero de planificación. Falta Educación Parvularia (Pre-Kínder y Kínder): no venía en las planillas de origen.
 3. ✅ **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos. Requiere API_LIBRO 0.5.0 (validación de asistencia en el servidor).
-4. **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal.
+4. ✅ **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal. Requiere API_CORE 0.6.0 (validación de cursos sin clases, cumpleaños y horas).
 5. **Material:** vista previa, cesta, tablero, calendario de evaluaciones, cobertura y SIMCE.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.

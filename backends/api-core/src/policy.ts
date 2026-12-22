@@ -12,12 +12,14 @@
  * Escritura (`mutate`):
  * - `users` → `core.users`; `students` → `core.imports` o `libro.edit_fichas`; `courses`/`spaces`/`variables` → `core.admin`.
  * - Gestión → `core.gestion_edit`; `pme_*` → `core.pme_edit`.
+ * - `class_suspensions` y los datos del personal (`cumpleanos`, `horas`) se validan en `corePrepareOps`.
  * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
  *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
  */
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+import { normBirthday, normHours, prepareSuspension } from './gestion_rules';
 
 const ALL_STAFF_READ = new Set([
   'users',
@@ -158,3 +160,18 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   pme_projects: ['core.imports'],
   pme_tasks: ['core.imports'],
 };
+
+/** Normaliza y valida cursos sin clases y los datos del personal (cumpleaños `MM-DD`, horas de contrato). */
+export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[] {
+  return (ctx.ops ?? []).map((op) => {
+    if (op.op === 'delete' || !op.data) return op;
+    if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
+    if (op.table === 'users') {
+      const data: Record<string, unknown> = { ...op.data };
+      if ('cumpleanos' in data) data.cumpleanos = normBirthday(data.cumpleanos);
+      if ('horas' in data) data.horas = normHours(data.horas);
+      return { ...op, data };
+    }
+    return op;
+  });
+}

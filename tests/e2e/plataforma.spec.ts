@@ -209,6 +209,62 @@ test.describe('libro de uso diario', () => {
 });
 
 test.describe('gestión', () => {
+  test('cursos sin clases en el parte diario y la hoja semanal; cumpleaños en Hoy', async ({ page, login, backend }) => {
+    const { today, weekday } = todayParts();
+    const shift = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const monday = shift(today, 1 - weekday);
+    await login('utp');
+    await expect(page.getByText('Cumpleaños de hoy: Ulises Prueba')).toBeVisible();
+    await goTo(page, 'Cursos sin clases');
+    await page.getByRole('button', { name: 'Agregar' }).click();
+    await page.getByLabel('Desde').fill(monday);
+    await page.getByLabel('Hasta').fill(shift(monday, 6));
+    await page.getByLabel('Jornada').selectOption('tarde');
+    await page.getByLabel('Motivo').fill('Jornada de reflexión');
+    await page.getByLabel('1° Básico A').check();
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Guardado.')).toBeVisible();
+    expect(backend.rows('DB_GESTION', 'class_suspensions')[0]).toMatchObject({ date_from: monday, courses: ['crs_1a'], jornada: 'tarde', reason: 'Jornada de reflexión' });
+
+    await goTo(page, 'Parte diario');
+    const report = page.locator('.report-table');
+    await expect(report).toContainText('Cursos sin clases');
+    await expect(report).toContainText('1° Básico A');
+    await expect(report).toContainText('Jornada de reflexión');
+    await expect(report).toContainText('Ulises Prueba');
+
+    await goTo(page, 'Semana');
+    await page.getByRole('button', { name: 'Hoja semanal (PDF)' }).click();
+    await expect(page.getByRole('heading', { name: 'Hoja semanal' })).toBeVisible();
+    await expect(page.locator('.sheet .k-SIN_CLASES').first()).toContainText('Sin clases: 1° Básico A');
+    await expect(page.locator('.sheet .k-SIN_CLASES')).toHaveCount(5);
+  });
+
+  test('personal: ficha con horario cargado; admin registra horas y cumpleaños', async ({ page, login, backend }) => {
+    await login('utp');
+    await goTo(page, 'Personal');
+    await expect(page.getByRole('columnheader', { name: 'Contrato' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Daniela Prueba' }).click();
+    const ficha = page.getByRole('dialog', { name: 'Daniela Prueba' });
+    await expect(ficha.getByText('Horario cargado: 3:00 h semanales')).toBeVisible();
+    await expect(ficha.getByText('Profesor(a) jefe')).toBeVisible();
+    await ficha.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByRole('button', { name: 'Salir' }).click();
+
+    await login('admin');
+    await goTo(page, 'Usuarios y permisos');
+    await page.getByRole('row', { name: /Daniela Prueba/ }).getByRole('button', { name: 'Editar' }).click();
+    await page.getByLabel('Cumpleaños (MM-DD)').fill('3-14');
+    await page.getByLabel('Horas de contrato').fill('44');
+    await page.getByLabel('Horas lectivas').fill('28:30');
+    await page.getByLabel('Horas no lectivas').fill('15,5');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByText('Usuario guardado.')).toBeVisible();
+    expect(backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_docente')).toMatchObject({ cumpleanos: '03-14', horas: { contrato: 44, lectivas: 28.5, no_lectivas: 15.5 } });
+    await goTo(page, 'Personal');
+    await expect(page.getByRole('row', { name: /Daniela Prueba/ })).toContainText('44:00 h');
+  });
+
   test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Permisos y licencias');
