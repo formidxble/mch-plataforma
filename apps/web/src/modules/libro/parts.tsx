@@ -53,7 +53,11 @@ function EventItem({ scope, e, users }: { scope: Scope; e: Rec; users: Map<strin
         {flags.includes('requiere_seguimiento') ? <Badge tone="warn">Seguimiento</Badge> : null}
       </div>
       {e.restricted === true ? (
-        <p className="muted small">Existe un registro reservado de {kindLabel(scope, str(e.kind)).toLowerCase()}. Solo lo ven su autor, las personas indicadas y el equipo de protocolos.</p>
+        <p className="muted small">
+          {e.confidentiality === 'area'
+            ? `Existe un registro reservado del área ${areaLabel(str(e.area))} (${kindLabel(scope, str(e.kind)).toLowerCase()}). Solo lo ven su autor y esa área.`
+            : `Existe un registro reservado de ${kindLabel(scope, str(e.kind)).toLowerCase()}. Solo lo ven su autor, las personas indicadas y el equipo de protocolos.`}
+        </p>
       ) : (
         <>
           {e.summary ? <p className="pre">{str(e.summary)}</p> : null}
@@ -232,7 +236,7 @@ export function Evidencias({ scope, scopeId, courseId, studentId, evidences }: {
         head={['Documento', 'Tipo', '']}
         empty="Sin documentos."
         rows={list.map((e) => [
-          e.restricted === true ? 'Documento reservado' : str(e.title) || str(e.file_name),
+          e.restricted === true ? (e.confidentiality === 'area' ? `Documento reservado · ${areaLabel(str(e.area))}` : 'Documento reservado') : str(e.title) || str(e.file_name),
           e.external_url ? 'Enlace' : str(e.kind),
           e.restricted === true ? null : e.external_url ? (
             <ExternalLink href={e.external_url}>Abrir</ExternalLink>

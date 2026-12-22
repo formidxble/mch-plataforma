@@ -116,9 +116,15 @@ describe('API_LIBRO · lectura y confidencialidad', () => {
     expect(rows(session('usr_dir', 'admin', [], ['libro.protocolos']), 'student_events').find((r) => r.id === 'sev_protocolo')).toHaveProperty('summary');
   });
 
-  it('área: solo autor y misma área', () => {
-    expect(rows(DOC, 'student_events').map((r) => r.id)).not.toContain('sev_area_pie');
-    expect(rows(PIE, 'student_events').map((r) => r.id)).toContain('sev_area_pie');
+  it('área: completo para autor y misma área; reservado (redactado) para el resto con acceso al curso', () => {
+    const forDoc = rows(DOC, 'student_events').find((r) => r.id === 'sev_area_pie')!;
+    expect(forDoc).toMatchObject({ restricted: true, confidentiality: 'area', area: 'pie', kind: 'derivacion' });
+    expect(forDoc).not.toHaveProperty('summary');
+    expect(forDoc).not.toHaveProperty('author_id');
+    expect(rows(ADMIN, 'student_events').find((r) => r.id === 'sev_area_pie')).toMatchObject({ restricted: true });
+    expect(rows(PIE, 'student_events').find((r) => r.id === 'sev_area_pie')).toHaveProperty('summary');
+    // Registro rápido (enfermería) no ve historial de otras áreas, ni siquiera redactado.
+    expect(rows(ENF, 'student_events').map((r) => r.id)).not.toContain('sev_area_pie');
   });
 
   it('un reemplazo no hereda lo reservado del titular', () => {
@@ -285,6 +291,16 @@ describe('API_LIBRO · evidencias en Drive', () => {
     expect(code(post(DOC_B, 'files.get', { id: 'ev_r' }))).toBe('FORBIDDEN');
     expect(code(post(CONV, 'files.get', { id: 'ev_r' }))).toBe('OK');
     expect(code(post(DOC_2, 'files.get', { id: 'ev_r' }))).toBe('FORBIDDEN');
+  });
+
+  it('files.get: documento de área visible como reservado, pero solo la misma área lo descarga', () => {
+    const archivo = env.drive.seed({ parents: [CARPETA] });
+    seed('evidences', [{ id: 'ev_pie', scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', area: 'pie', kind: 'informe', title: 'Informe PIE', confidentiality: 'area', uploaded_by: 'usr_otro_pie', drive_id: archivo.id }]);
+    expect(rows(DOC, 'evidences').find((r) => r.id === 'ev_pie')).toMatchObject({ restricted: true, confidentiality: 'area' });
+    expect(rows(DOC, 'evidences').find((r) => r.id === 'ev_pie')).not.toHaveProperty('drive_id');
+    expect(code(post(DOC, 'files.get', { id: 'ev_pie' }))).toBe('FORBIDDEN');
+    expect(code(post(ADMIN, 'files.get', { id: 'ev_pie' }))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'files.get', { id: 'ev_pie' }))).toBe('OK');
   });
 
   it('mutate no puede redirigir drive_id a otro archivo', () => {
