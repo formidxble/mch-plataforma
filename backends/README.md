@@ -43,13 +43,15 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
    - `JWT_SECRET`: el mismo valor aleatorio (≥ 32 caracteres) en los 3 backends. Generarlo en el Mac con `openssl rand -base64 48 | pbcopy` y pegarlo; nunca guardarlo en el repo ni en chats.
    - `ACTIVE_YEAR` (opcional): año escolar activo; por defecto, el año actual en Chile.
    - `HEADLESS_FOLDER_ID` (opcional): carpeta restringida de Drive donde quedan los libros.
+   - `BACKUP_FOLDER_ID`: carpeta restringida de Drive para los respaldos diarios (los 3 backends). `BACKUP_RETENTION_DAYS` (opcional, 30).
    - Solo en `api-core`:
      - `GOOGLE_CLIENT_ID`: ID de cliente OAuth «Aplicación web» del proyecto de Google Cloud del colegio (lo usa el frontend con Google Identity Services y el backend para validar la audiencia).
      - `BOOTSTRAP_ADMIN_EMAIL`: correo institucional del primer administrador. Se crea en su primer ingreso y deja de tener efecto cuando existe un admin activo.
      - `ALLOWED_DOMAIN` (opcional): por defecto `andaliensur.cl`.
 3. Con la cuenta institucional, ejecutar `bootstrapSpreadsheets` desde el editor de Apps Script en `api-core`, `api-libro` y `api-material` (la primera vez Google pide autorizar Sheets, Drive y solicitudes externas). Cada uno crea sus libros y guarda los IDs en sus propiedades (`DB_CORE_ID`, `DB_LIBRO_<AAAA>_ID`, ...).
 4. Copiar la propiedad `DB_AUDIT_<AAAA>_ID` creada por `api-core` a `api-libro` y `api-material` para que también escriban la bitácora.
-5. Publicar como aplicación web **desde la cuenta institucional** (Implementar → Nueva implementación → Aplicación web; ejecutar como «Yo», acceso «Cualquier usuario»): la autorización la hace el JWT.
+5. En cada proyecto, ejecutar `instalarTriggers` una vez: deja la `tareaDiaria` a las 03:00 (respaldo en Drive; en `api-core` además alerta de cuota por correo a los admins).
+6. Publicar como aplicación web **desde la cuenta institucional** (Implementar → Nueva implementación → Aplicación web; ejecutar como «Yo», acceso «Cualquier usuario»): la autorización la hace el JWT.
 
 **Después de cada `push`:** las aplicaciones web publicadas siguen sirviendo la versión anterior hasta que, desde la cuenta institucional, se actualice cada implementación (Implementar → Gestionar implementaciones → lápiz → Versión: «Nueva versión» → Implementar). La URL `/exec` no cambia. No actualizar implementaciones con `clasp` desde la cuenta de desarrollo: la aplicación pasaría a ejecutarse con esa cuenta.
 
@@ -58,3 +60,9 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
 Permisos (`oauthScopes`): `spreadsheets`, `drive` y `script.external_request` (la descarga de archivos usa el endpoint REST de Drive API v3 con el token del propio script).
 
 > `api-core` aplica su política RBAC por tabla (`backends/api-core/src/policy.ts`). En `api-libro` y `api-material`, `sync` y `mutate` siguen aceptando solo administradores hasta implementar su RBAC por curso y confidencialidad (Fases 2–3).
+
+## Cierre de año
+
+1. Respaldo y cierre en cada backend con libros anuales: `admin.closeYear` con `{ "year": AAAA, "confirm": "CERRAR AAAA" }` en `api-core` (congela `DB_GESTION_AAAA`, crea `DB_GESTION_AAAA+1` y `DB_AUDIT_AAAA+1`) y en `api-libro` (congela `DB_LIBRO_AAAA`, crea `DB_LIBRO_AAAA+1`). En `api-material` solo cambia el año activo.
+2. Copiar la nueva propiedad `DB_AUDIT_<AAAA+1>_ID` de `api-core` a `api-libro` y `api-material`, y fijar `ACTIVE_YEAR` en `api-material`.
+3. Promover estudiantes con `admin.promoteStudents` en `api-core` (repetir hasta `remaining: 0`).

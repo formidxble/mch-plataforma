@@ -140,3 +140,15 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   }
   return true;
 }
+
+/** Tablas que admite `admin.importBatch` en API_CORE y el permiso que lo habilita (además de admin). */
+export const CORE_IMPORT_TABLES: Record<string, string[]> = {
+  users: ['core.users'],
+  students: ['core.imports'],
+  courses: ['core.imports'],
+  spaces: ['core.imports'],
+  school_weeks: ['core.imports'],
+  calendar_events: ['core.imports'],
+  weekly_matrix: ['core.imports'],
+  schedule_blocks: ['core.imports'],
+};

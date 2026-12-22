@@ -11,3 +11,5 @@ export const doGet = app.doGet;
 export const doPost = app.doPost;
 export const bootstrapSpreadsheets = app.bootstrapSpreadsheets;
 export const emitirTokenPrueba = app.emitirTokenPrueba;
+export const tareaDiaria = app.tareaDiaria;
+export const instalarTriggers = app.instalarTriggers;

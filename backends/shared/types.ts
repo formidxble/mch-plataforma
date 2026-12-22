@@ -94,6 +94,17 @@ export interface DriveApi {
   getQuota(): DriveQuota;
   /** Contenido binario del archivo en base64 estándar. */
   readFileBase64(fileId: string): string;
+  /** Crea un archivo de texto (p. ej. respaldos JSON). */
+  createTextFile(meta: { name: string; mimeType: string; parents: string[] }, text: string): DriveFileMeta;
+  /** Hijos directos (no en papelera) de una carpeta. */
+  listChildren(folderId: string): DriveFileMeta[];
+  trashFile(fileId: string): void;
+}
+
+/** Correo institucional (MailApp) con control de cuota diaria. */
+export interface MailSender {
+  send(to: string[], subject: string, body: string): void;
+  remainingQuota(): number;
 }
 
 /** Lo único que `bootstrapSpreadsheets()` necesita de Drive: mover el libro a su carpeta. */

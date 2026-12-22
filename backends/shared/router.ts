@@ -74,6 +74,8 @@ export interface RouterConfig {
   minSessionVer?: (sub: string) => number | null;
   /** Acciones propias del servicio, además de `health`, `sync`, `mutate` y `admin.diagnostico`. */
   actions?: Record<string, ActionDef>;
+  /** Acciones públicas por GET (p. ej. `public.webFeed`). Reciben los parámetros de la URL como `payload`. */
+  getActions?: Record<string, (ctx: ActionContext) => ApiSuccess>;
   logger?: { error(...args: unknown[]): void; warn(...args: unknown[]): void };
 }
 
@@ -106,6 +108,8 @@ export function createRouter(cfg: RouterConfig) {
     return respond(() => {
       const action = params.action ?? 'health';
       if (action === 'health') return health();
+      const getAction = cfg.getActions && Object.prototype.hasOwnProperty.call(cfg.getActions, action) ? cfg.getActions[action] : undefined;
+      if (getAction) return getAction(context({ ...params }, null));
       throw validation(`Acción GET desconocida: ${action}`);
     });
   }
@@ -275,8 +279,34 @@ export function createRouter(cfg: RouterConfig) {
     }
   }
 
-  return { handleGet, handlePost };
+  /**
+   * Ejecuta una acción propia desde el servidor (tareas programadas), con un usuario de sistema.
+   * Nunca se expone por HTTP.
+   */
+  function invoke(action: string, payload: Record<string, unknown>, user: SessionClaims): ApiResponse {
+    return respond(() => {
+      const def = Object.prototype.hasOwnProperty.call(actions, action) ? actions[action] : undefined;
+      if (!def) throw validation(`Acción desconocida: ${action}`);
+      return def.handler(context(payload, user));
+    });
+  }
+
+  return { handleGet, handlePost, invoke };
 }
+
+/** Usuario de sistema para tareas programadas (`tareaDiaria`). */
+export const SYSTEM_USER: SessionClaims = {
+  sub: 'usr_sistema',
+  email: '',
+  role: 'admin',
+  perms: ['core.admin'],
+  courses: ['*'],
+  replacesUserId: null,
+  sessionVer: 0,
+  iss: 'mch-plataforma',
+  iat: 0,
+  exp: 0,
+};
 
 /**
  * Año calendario en America/Santiago. El cambio de año siempre ocurre en horario de verano chileno

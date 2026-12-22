@@ -6,7 +6,7 @@ import { bootstrapSpreadsheets as runBootstrap, type BookReport } from './bootst
 import { relocateFile } from './drive_v3';
 import { signJwt } from './jwt_auth';
 import { gasCache, gasDrive, gasHmac, gasLock, gasProps, gasSheetsApi, systemClock } from './gas_adapters';
-import { createRouter, santiagoYear, type ApiResponse, type RouterConfig } from './router';
+import { createRouter, santiagoYear, SYSTEM_USER, type ApiResponse, type RouterConfig } from './router';
 import { loadSchema, type ServiceName } from './schema';
 
 export interface GasAppConfig {
@@ -16,6 +16,9 @@ export interface GasAppConfig {
   authorize?: RouterConfig['authorize'];
   recordFilter?: RouterConfig['recordFilter'];
   actions?: RouterConfig['actions'];
+  getActions?: RouterConfig['getActions'];
+  /** Acciones propias que ejecuta `tareaDiaria()` (03:00, America/Santiago) con el usuario de sistema. */
+  dailyActions?: string[];
 }
 
 interface GasEvent {
@@ -36,6 +39,7 @@ export function createGasApp(cfg: GasAppConfig) {
       ...(cfg.authorize ? { authorize: cfg.authorize } : {}),
       ...(cfg.recordFilter ? { recordFilter: cfg.recordFilter } : {}),
       ...(cfg.actions ? { actions: cfg.actions } : {}),
+      ...(cfg.getActions ? { getActions: cfg.getActions } : {}),
     });
   }
 
@@ -49,6 +53,25 @@ export function createGasApp(cfg: GasAppConfig) {
     },
     doPost(e: GasEvent) {
       return json(router().handlePost(e?.postData?.contents));
+    },
+    /** Ejecutada por el trigger diario. Cada acción es independiente: una falla no detiene las demás. */
+    tareaDiaria(): Record<string, ApiResponse> {
+      const out: Record<string, ApiResponse> = {};
+      const r = router();
+      for (const action of cfg.dailyActions ?? []) {
+        out[action] = r.invoke(action, {}, SYSTEM_USER);
+        if (!out[action].ok) console.error(`[${cfg.service}] tareaDiaria ${action}:`, JSON.stringify(out[action]));
+      }
+      console.log(JSON.stringify(out));
+      return out;
+    },
+    /** Solo desde el editor: (re)instala el trigger diario de las 03:00 (America/Santiago). Idempotente. */
+    instalarTriggers(): string {
+      for (const t of ScriptApp.getProjectTriggers()) if (t.getHandlerFunction() === 'tareaDiaria') ScriptApp.deleteTrigger(t);
+      ScriptApp.newTrigger('tareaDiaria').timeBased().everyDays(1).atHour(3).inTimezone('America/Santiago').create();
+      const msg = `Trigger diario instalado para ${cfg.service} (03:00, America/Santiago).`;
+      console.log(msg);
+      return msg;
     },
     /**
      * Solo desde el editor: token de administrador de prueba (10 min) firmado con `JWT_SECRET`, para verificar

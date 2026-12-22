@@ -19,7 +19,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 - Script `bootstrapSpreadsheets()` para aprovisionar automáticamente `DB_CORE`, `DB_GESTION_<AAAA>`, `DB_LIBRO_<AAAA>`, `DB_MATERIAL` y `DB_AUDIT_<AAAA>` a partir de `schemas/headless-tables.json`.
 
 ## Fase 1 · `API_CORE` (Gestión, Identidad y Mantenimiento)
-> **Estado:** implementados `auth.bootstrap`, `auth.loginGoogle` (con primer admin por `BOOTSTRAP_ADMIN_EMAIL`), `auth.refresh`, `auth.logout` y la política RBAC de `sync`/`mutate` sobre `DB_CORE` y `DB_GESTION` (`backends/api-core/src/policy.ts`). Pendientes: `leave.resolve`, cálculo de coberturas, `public.webFeed`, `admin.*`, `user_access_summary` y triggers.
+> **Estado:** implementados `auth.*` (con primer admin por `BOOTSTRAP_ADMIN_EMAIL`), RBAC de `sync`/`mutate` (`policy.ts`), `coverage.candidates`, `leave.resolve`, `public.webFeed`, `admin.importBatch`, `admin.backup` (+ retención), `admin.closeYear`, `admin.promoteStudents`, `admin.audit`, `admin.accessSummary`, `files.quota`, `user_access_summary` y la tarea diaria (respaldo + alerta de cuota) con `instalarTriggers()`. Pendientes: `admin.restore`, compactación semanal de *tombstones* y parte diario por correo.
 - Endpoints de autenticación (`auth.bootstrap`, `auth.loginGoogle`, `auth.refresh`, `auth.logout`).
 - CRUD y `sync`/`mutate` para `DB_CORE` (`users`, `courses`, `students`, `spaces`, `variables`) y `DB_GESTION_<AAAA>` (`school_weeks`, `calendar_events`, `weekly_matrix`, `schedule_blocks`, `absences`, `leave_requests`, `space_bookings`, `class_suspensions`, `pme_projects`, `pme_tasks`).
 - Lógica atómica `leave.resolve` y motor de cálculo de candidatos de cobertura.

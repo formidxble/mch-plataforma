@@ -206,6 +206,20 @@ export class HeadlessBook {
     return meta;
   }
 
+  /**
+   * Congela (o reabre) el libro: con `readonly`, toda mutación responde `READONLY_ARCHIVE`.
+   * Usado por el cierre de año. Bajo lock, escribe `_meta.readonly` e invalida la caché de `_meta`.
+   */
+  setReadonly(readonly: boolean): void {
+    this.deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => {
+      const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(META)]);
+      const meta = this.parseMeta(res[0]?.values);
+      if (!meta.entries.readonly) throw new ApiError('INTERNAL_ERROR', `El libro ${this.book.key} no tiene la clave readonly en _meta.`);
+      this.deps.sheets.batchUpdate(this.spreadsheetId, [this.metaUpdate(meta, 'readonly', readonly, this.deps.clock.now())]);
+      this.deps.cache.remove(this.metaCacheKey());
+    });
+  }
+
   /** Borra estado en caché (usar tras compactación, restauración o cambios estructurales). */
   invalidateCache(): void {
     this.deps.cache.remove(this.metaCacheKey());

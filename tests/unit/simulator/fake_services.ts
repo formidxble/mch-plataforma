@@ -3,7 +3,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { ApiError } from '../../../backends/shared/errors';
-import type { CacheStore, Clock, DriveApi, DriveFileMeta, DriveQuota, FolderMover, HmacSha256, LockProvider, PropertyStore } from '../../../backends/shared/types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, DriveQuota, FolderMover, HmacSha256, LockProvider, MailSender, PropertyStore } from '../../../backends/shared/types';
 
 export class FakeClock implements Clock {
   constructor(public t = Date.UTC(2026, 2, 2, 12, 0, 0)) {}
@@ -152,6 +152,25 @@ export class FakeDrive implements DriveApi, FolderMover {
     return f.dataBase64;
   }
 
+  createTextFile(meta: { name: string; mimeType: string; parents: string[] }, text: string): DriveFileMeta {
+    return this.createFile(meta, Buffer.from(text, 'utf8').toString('base64'));
+  }
+
+  listChildren(folderId: string): DriveFileMeta[] {
+    return [...this.files.values()].filter((f) => !f.trashed && f.parents.includes(folderId)).map(strip);
+  }
+
+  trashFile(fileId: string): void {
+    const f = this.files.get(fileId);
+    if (!f) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+    f.trashed = true;
+  }
+
+  /** Texto de un archivo creado con createTextFile. */
+  text(fileId: string): string {
+    return Buffer.from(this.files.get(fileId)?.dataBase64 ?? '', 'base64').toString('utf8');
+  }
+
   private nextId(): string {
     return `archivo_simulado_${String(++this.seq).padStart(4, '0')}`;
   }
@@ -159,6 +178,19 @@ export class FakeDrive implements DriveApi, FolderMover {
 
 function strip(f: DriveFileMeta & { dataBase64?: string }): DriveFileMeta {
   return { id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, parents: [...f.parents], trashed: f.trashed };
+}
+
+export class FakeMail implements MailSender {
+  readonly sent: { to: string[]; subject: string; body: string }[] = [];
+  quota = 100;
+  send(to: string[], subject: string, body: string): void {
+    if (to.length === 0) return;
+    this.quota--;
+    this.sent.push({ to, subject, body });
+  }
+  remainingQuota(): number {
+    return this.quota;
+  }
 }
 
 export const nodeHmac: HmacSha256 = (message, secret) => createHmac('sha256', secret).update(message, 'utf8').digest();

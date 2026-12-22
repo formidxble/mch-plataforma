@@ -14,6 +14,7 @@ import { courseScope, effectivePerms, isRole } from '../../shared/rbac';
 import type { ActionContext, ActionDef, ApiSuccess } from '../../shared/router';
 import type { HeadlessRecord } from '../../shared/sheets_engine';
 import type { GoogleTokenInfo } from '../../shared/types';
+import { recordAccess } from './admin_core';
 
 export const DEFAULT_DOMAIN = 'andaliensur.cl';
 export const FIRST_ADMIN_ID = 'usr_admin_inicial';
@@ -80,8 +81,9 @@ function issue(ctx: ActionContext, user: HeadlessRecord, users: HeadlessRecord[]
   return { ok: true, data: { token, expiresAt: (Math.floor(now / 1000) + JWT_MAX_TTL_SECONDS) * 1000, user: out } };
 }
 
-function denied(ctx: ActionContext, email: string, reason: string, message: string): never {
-  ctx.audit([{ user_id: '', email, role: '', action: 'auth.login_denied', table: 'users', record_id: '', summary: reason }]);
+function denied(ctx: ActionContext, email: string, reason: string, message: string, userId = ''): never {
+  ctx.audit([{ user_id: userId, email, role: '', action: 'auth.login_denied', table: 'users', record_id: userId, summary: reason }]);
+  if (userId) recordAccess(ctx, { userId, email, ok: false, reason });
   throw new ApiError('FORBIDDEN', message);
 }
 
@@ -152,8 +154,10 @@ export function coreAuthActions(verifier: () => GoogleTokenInfo): Record<string,
         let user = users.find((u) => str(u.email).toLowerCase() === identity.email) ?? null;
         if (!user) user = maybeCreateFirstAdmin(ctx, identity.email, identity.name, users);
         if (!user) denied(ctx, identity.email, 'no_registrado', 'Su cuenta no está habilitada en la plataforma. Contacte a administración.');
-        if (user.status !== 'active') denied(ctx, identity.email, `estado=${str(user.status)}`, 'Su cuenta no está activa. Contacte a administración.');
+        if (user.status !== 'active') denied(ctx, identity.email, `estado=${str(user.status)}`, 'Su cuenta no está activa. Contacte a administración.', user.id);
+        if (!isRole(user.role)) denied(ctx, identity.email, 'perfil_invalido', 'Su cuenta no tiene un perfil válido. Contacte a administración.', user.id);
         const res = issue(ctx, user, users);
+        recordAccess(ctx, { userId: user.id, email: identity.email, ok: true });
         ctx.audit([{ user_id: user.id, email: identity.email, role: str(user.role), action: 'auth.login', table: 'users', record_id: user.id, summary: 'google' }]);
         return res;
       },

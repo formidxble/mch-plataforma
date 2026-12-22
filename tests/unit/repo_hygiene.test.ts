@@ -69,7 +69,7 @@ describe('higiene del repositorio público', () => {
   });
 
   it('solo los adaptadores tocan globales de Apps Script', () => {
-    const globals = /\b(Sheets|Drive|CacheService|LockService|PropertiesService|Utilities|ContentService|UrlFetchApp|ScriptApp|DriveApp)\./;
+    const globals = /\b(Sheets|Drive|CacheService|LockService|PropertiesService|Utilities|ContentService|UrlFetchApp|ScriptApp|DriveApp|MailApp|GmailApp)\./;
     const allowed = new Set(['backends/shared/gas_adapters.ts', 'backends/shared/gas_app.ts']);
     const offenders = files.filter((f) => f.startsWith('backends/') && f.endsWith('.ts') && !f.endsWith('.d.ts') && !allowed.has(f) && globals.test(read(f)));
     expect(offenders).toEqual([]);

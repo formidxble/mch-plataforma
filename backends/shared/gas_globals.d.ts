@@ -40,6 +40,7 @@ declare const Drive: {
     get(fileId: string, optionalArgs?: object): GasDrive.File;
     create(resource: object, mediaData?: GasBlob, optionalArgs?: object): GasDrive.File;
     update(resource: object, fileId: string, mediaData: null, optionalArgs?: object): GasDrive.File;
+    list(optionalArgs: object): { files?: GasDrive.File[]; nextPageToken?: string };
   };
   About: {
     get(optionalArgs: object): { storageQuota?: { limit?: string | number | null; usage?: string | number } };
@@ -53,7 +54,13 @@ declare const UrlFetchApp: {
   fetch(url: string, params?: object): { getResponseCode(): number; getContent(): number[]; getContentText(): string };
 };
 
-declare const ScriptApp: { getOAuthToken(): string };
+declare const ScriptApp: {
+  getOAuthToken(): string;
+  getProjectTriggers(): GasTriggers.Trigger[];
+  deleteTrigger(t: GasTriggers.Trigger): void;
+  newTrigger(functionName: string): GasTriggers.Builder;
+  WeekDay: { SUNDAY: unknown };
+};
 
 declare namespace GasCache {
   interface Cache {
@@ -80,7 +87,7 @@ declare const Utilities: {
   computeHmacSha256Signature(value: string, key: string, charset?: unknown): number[];
   base64Decode(encoded: string): number[];
   base64Encode(data: number[]): string;
-  newBlob(data: number[], contentType: string, name: string): GasBlob;
+  newBlob(data: number[] | string, contentType: string, name: string): GasBlob;
   Charset: { UTF_8: unknown };
 };
 
@@ -88,3 +95,23 @@ declare const ContentService: {
   createTextOutput(content: string): { setMimeType(mimeType: unknown): unknown };
   MimeType: { JSON: unknown };
 };
+
+declare const MailApp: {
+  sendEmail(message: { to: string; subject: string; body: string; noReply?: boolean }): void;
+  getRemainingDailyQuota(): number;
+};
+
+declare namespace GasTriggers {
+  interface Trigger {
+    getHandlerFunction(): string;
+  }
+  interface Builder {
+    timeBased(): Builder;
+    everyDays(n: number): Builder;
+    everyWeeks(n: number): Builder;
+    onWeekDay(day: unknown): Builder;
+    atHour(h: number): Builder;
+    inTimezone(tz: string): Builder;
+    create(): Trigger;
+  }
+}

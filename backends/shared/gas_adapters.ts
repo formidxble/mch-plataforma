@@ -4,7 +4,7 @@
  * Prohibido usar SpreadsheetApp: todo pasa por el servicio avanzado `Sheets` (API v4) y `Drive` (API v3).
  */
 import { ApiError } from './errors';
-import type { CacheStore, Clock, DriveApi, DriveFileMeta, GoogleTokenInfo, HmacSha256, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, GoogleTokenInfo, HmacSha256, MailSender, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
 
 export function gasSheetsApi(): SheetsApi {
   return {
@@ -147,6 +147,42 @@ export function gasDrive(): DriveApi {
       if (code !== 200) throw new ApiError('UPSTREAM_ERROR', 'Drive no respondió correctamente. Reintente en unos minutos.');
       return Utilities.base64Encode(res.getContent());
     },
+    createTextFile(meta, text) {
+      const blob = Utilities.newBlob(text, meta.mimeType, meta.name);
+      return driveCall(() => toMeta(Drive.Files.create(meta, blob, { fields: DRIVE_FIELDS, supportsAllDrives: true })));
+    },
+    listChildren(folderId) {
+      const out: DriveFileMeta[] = [];
+      let pageToken: string | undefined;
+      do {
+        const res = driveCall(() =>
+          Drive.Files.list({
+            q: `'${folderId.replace(/[^A-Za-z0-9_-]/g, '')}' in parents and trashed = false`,
+            fields: `nextPageToken,files(${DRIVE_FIELDS})`,
+            pageSize: 1000,
+            supportsAllDrives: true,
+            includeItemsFromAllDrives: true,
+            ...(pageToken ? { pageToken } : {}),
+          }),
+        );
+        for (const f of res.files ?? []) out.push(toMeta(f));
+        pageToken = res.nextPageToken;
+      } while (pageToken);
+      return out;
+    },
+    trashFile(fileId) {
+      driveCall(() => Drive.Files.update({ trashed: true }, fileId, null, { fields: 'id', supportsAllDrives: true }));
+    },
+  };
+}
+
+export function gasMail(): MailSender {
+  return {
+    send(to, subject, body) {
+      if (to.length === 0) return;
+      MailApp.sendEmail({ to: to.join(','), subject, body, noReply: true });
+    },
+    remainingQuota: () => MailApp.getRemainingDailyQuota(),
   };
 }
 
