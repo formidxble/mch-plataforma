@@ -40,6 +40,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 - Integración del catálogo curricular MINEDUC + Estándares y Trayectorias SIMCE (JSON estático versionado en el repo) con `school_weeks` de `API_CORE`.
 
 ## Fase 4 · Frontend Unificado (`apps/web`)
+> **Estado:** implementado en `apps/web` (ver `apps/web/README.md`): shell con login Google, navegación por permisos, `Ctrl+K`, inactividad de 20 min y cliente `sync` con `IndexedDB`; módulos Gestión (Mi día, Semana imprimible, Permisos con material por bloque y resolución con coberturas, Coberturas, Espacios, PME), Libro, Material y Administración con carga diferida. Publicación automática en GitHub Pages (`.github/workflows/pages.yml`). Pendiente: vista previa embebida de Drive, cesta de clase, cobertura OA y Trayectorias SIMCE (dependen de cargar el catálogo oficial) y reportes PDF dedicados (hoy se usa la impresión del navegador).
 - Shell principal (Vite + TypeScript + React): login Google `@andaliensur.cl`, navegación adaptativa por rol, paleta de búsqueda rápida (`Ctrl+K`), cierre por inactividad (20 min) e `IndexedDB` + cliente `sync(sinceRev)`.
 - **Módulo Gestión:** Hoy, Semana (+ PDF carta), Calendario mensual, Horarios, Espacios, Licencias/Permisos, Vista Docente y Carta Gantt PME.
 - **Módulo Libro:**

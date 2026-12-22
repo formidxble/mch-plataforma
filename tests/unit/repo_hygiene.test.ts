@@ -68,6 +68,20 @@ describe('higiene del repositorio público', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('el frontend no inyecta HTML, no evalúa código y no persiste el token fuera de sessionStorage', () => {
+    const rules: [string, RegExp][] = [
+      ['HTML sin escapar', new RegExp(['dangerously', 'SetInnerHTML|\\.inner', 'HTML\\s*='].join(''))],
+      ['evaluación de código', new RegExp(['\\bev', 'al\\s*\\(|new\\s+Func', 'tion\\s*\\('].join(''))],
+      ['localStorage (usar sessionStorage + IndexedDB)', new RegExp(['local', 'Storage'].join(''))],
+    ];
+    const offenders: string[] = [];
+    for (const f of files.filter((x) => x.startsWith('apps/web/src/'))) {
+      const text = read(f);
+      for (const [rule, re] of rules) if (re.test(text)) offenders.push(`${f}: ${rule}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('solo los adaptadores tocan globales de Apps Script', () => {
     const globals = /\b(Sheets|Drive|CacheService|LockService|PropertiesService|Utilities|ContentService|UrlFetchApp|ScriptApp|DriveApp|MailApp|GmailApp)\./;
     const allowed = new Set(['backends/shared/gas_adapters.ts', 'backends/shared/gas_app.ts']);

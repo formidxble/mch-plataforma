@@ -183,6 +183,8 @@ export class HeadlessBook {
         }
         const visible = req.filter ? req.filter(table.name, record) : record;
         if (visible) out.upserts.push(visible);
+        // Un registro que dejó de ser visible para este usuario se informa como eliminado en el delta.
+        else if (!full) out.deletes.push(record.id);
       }
       changes[table.name] = out;
     });

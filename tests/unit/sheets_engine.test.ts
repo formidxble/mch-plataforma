@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '../../backends/shared/errors';
-import { chunkString, HeadlessBook, type MutateOp } from '../../backends/shared/sheets_engine';
+import { chunkString, HeadlessBook, type HeadlessRecord, type MutateOp } from '../../backends/shared/sheets_engine';
 import { createSimEnv, openBook, type SimEnv } from './simulator';
 
 const ADMIN = { userId: 'usr_admin' };
@@ -274,6 +274,14 @@ describe('delta sync(sinceRev) y CacheService', () => {
       filter: (_t, r) => (r.confidentiality === 'restricted' ? null : r),
     });
     expect(res.changes.student_events?.upserts.map((r) => r.id)).toEqual(['sev_a']);
+  });
+
+  it('delta: un registro que deja de ser visible llega como eliminado', () => {
+    const r1 = book.mutate([upsert('sev_a', 0)], ADMIN);
+    const hide = (_t: string, r: HeadlessRecord) => (r.confidentiality === 'restricted' ? null : r);
+    book.mutate([upsert('sev_a', 1, { confidentiality: 'restricted' })], ADMIN);
+    const res = book.sync({ sinceRev: r1.rev, tables: ['student_events'], filter: hide });
+    expect(res.changes.student_events).toEqual({ upserts: [], deletes: ['sev_a'] });
   });
 
   it('la segunda mutación reutiliza el índice id→fila en caché (lectura mínima)', () => {
