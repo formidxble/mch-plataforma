@@ -180,3 +180,24 @@ export function relocateFile(drive: DriveApi, fileId: unknown, toFolderId: unkno
   drive.setParents(id, add, remove);
   return true;
 }
+
+/**
+ * Copia dentro de `folderId` un archivo al que la cuenta del script tiene acceso (migración de documentos que
+ * pertenecen a otras cuentas). Idempotente: si el archivo ya está en la carpeta, lo devuelve sin copiar.
+ * No copia carpetas ni archivos en la papelera, y respeta el umbral crítico de almacenamiento.
+ */
+export function copyIntoFolder(
+  drive: DriveApi,
+  fileId: unknown,
+  folderId: unknown,
+  thresholds: StorageThresholds = DEFAULT_THRESHOLDS,
+): { meta: DriveFileMeta; copied: boolean } {
+  const id = assertDriveId(fileId);
+  const target = assertDriveId(folderId, 'folderId');
+  const src = drive.getFile(id);
+  if (src.trashed) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+  if (src.mimeType === 'application/vnd.google-apps.folder') throw validation('Las carpetas no se copian', { fileId: id });
+  if (src.parents.includes(target)) return { meta: src, copied: false };
+  assertUploadAllowed(drive, src.size, thresholds);
+  return { meta: drive.copyFile(id, { name: src.name || id, parents: [target] }), copied: true };
+}
