@@ -41,6 +41,7 @@ export function activeOn(list: Rec[], date: string, from = 'date_from', to = 'da
 
 export const LEAVE_KINDS = [
   { value: 'administrativo', label: 'Día administrativo' },
+  { value: 'admin_medio', label: 'Medio día administrativo' },
   { value: 'permiso', label: 'Permiso' },
   { value: 'licencia', label: 'Licencia médica' },
   { value: 'capacitacion', label: 'Capacitación / comisión' },

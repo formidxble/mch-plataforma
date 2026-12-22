@@ -4,10 +4,14 @@ import { APPS, appOf, appsFor, navFor, searchNav, type AppId, type NavItem } fro
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import { Coberturas } from '../modules/gestion/Coberturas';
 import { Espacios } from '../modules/gestion/Espacios';
+import { HojaSemanal } from '../modules/gestion/HojaSemanal';
 import { Hoy } from '../modules/gestion/Hoy';
+import { ParteDiario } from '../modules/gestion/ParteDiario';
 import { Permisos } from '../modules/gestion/Permisos';
+import { Personal } from '../modules/gestion/Personal';
 import { Pme } from '../modules/gestion/Pme';
 import { Semana } from '../modules/gestion/Semana';
+import { SinClases } from '../modules/gestion/SinClases';
 import { useApp } from './context';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal } from './kit';
@@ -31,6 +35,11 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   const allowed = (p: string) => items.some((i) => i.path === p);
   if (path === '/hoy') return <Hoy />;
   if (path === '/semana') return <Semana />;
+  const hoja = match('/semana/hoja/:lunes', path);
+  if (hoja) return <HojaSemanal lunes={hoja.lunes!} />;
+  if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;
+  if (path === '/sin-clases' && allowed('/sin-clases')) return <SinClases />;
+  if (path === '/personal' && allowed('/personal')) return <Personal />;
   if (path === '/permisos') return <Permisos />;
   if (path === '/espacios') return <Espacios />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;

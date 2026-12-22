@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { ALL_PERMS, ROLES } from '../../../../../backends/shared/rbac';
+import { declaredHours, fmtHours, parseHours } from '../../lib/gestionDiaria';
 import type { Service } from '../../lib/api';
 import { chunks, toRecords } from '../../lib/csv';
 import { formatDateTime } from '../../lib/dates';
@@ -57,6 +58,9 @@ function UserEditor({ record, users, courses, onClose }: { record: Rec | null; u
     nombres: str(record?.nombres),
     apellidos: str(record?.apellidos),
     cargo: str(record?.cargo),
+    estamento: str(record?.estamento),
+    departamento: str(record?.departamento),
+    cumpleanos: str(record?.cumpleanos),
     role: str(record?.role) || 'docente',
     status: str(record?.status) || 'active',
     assigned_courses: arr(record?.assigned_courses),
@@ -64,12 +68,16 @@ function UserEditor({ record, users, courses, onClose }: { record: Rec | null; u
     revoked_perms: arr(record?.revoked_perms),
     replaces_user_id: str(record?.replaces_user_id),
   });
+  const h = declaredHours(record ?? undefined);
+  const [horas, setHoras] = useState({ contrato: h?.contrato ? fmtHours(h.contrato) : '', lectivas: h?.lectivas ? fmtHours(h.lectivas) : '', no_lectivas: h?.no_lectivas ? fmtHours(h.no_lectivas) : '' });
+  const hoursOk = Object.values(horas).every((v) => v.trim() === '' || Number.isFinite(parseHours(v.trim())));
+  const birthdayOk = f.cumpleanos.trim() === '' || /^\d{1,2}-\d{1,2}$/.test(f.cumpleanos.trim());
   const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const toggle = (k: 'assigned_courses' | 'perms' | 'revoked_perms', id: string, on: boolean) => set(k)(on ? [...f[k], id] : f[k].filter((x) => x !== id));
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim());
 
   const save = async (bumpSession = false) => {
-    const data = { ...(record ?? {}), ...f, email: f.email.trim().toLowerCase(), ...(bumpSession ? { session_ver: Number(record?.session_ver ?? 0) + 1 } : {}) };
+    const data = { ...(record ?? {}), ...f, horas, cumpleanos: f.cumpleanos.trim(), email: f.email.trim().toLowerCase(), ...(bumpSession ? { session_ver: Number(record?.session_ver ?? 0) + 1 } : {}) };
     const ok = await run(() => sync.mutate([{ table: 'users', op: 'upsert', id: record?.id ?? newId('usr_'), expectedRev: record?.rev ?? 0, data }]), bumpSession ? 'Sesiones revocadas.' : 'Usuario guardado.');
     if (ok) onClose();
   };
@@ -86,12 +94,23 @@ function UserEditor({ record, users, courses, onClose }: { record: Rec | null; u
           <TextInput label="Cargo" value={f.cargo} onChange={set('cargo')} />
         </div>
         <div className="row wrap">
+          <Select label="Estamento" value={f.estamento} onChange={set('estamento')} placeholder="—" options={['Docente', 'Asistente', 'Gestión', 'Docente,Gestión'].map((v) => ({ value: v, label: v.replace(',', ' y ') }))} />
+          <TextInput label="Departamento" value={f.departamento} onChange={set('departamento')} />
+          <TextInput label="Cumpleaños (MM-DD)" value={f.cumpleanos} onChange={set('cumpleanos')} placeholder="03-14" error={birthdayOk ? undefined : 'Use MM-DD'} />
+        </div>
+        <div className="row wrap">
+          <TextInput label="Horas de contrato" value={horas.contrato} onChange={(v) => setHoras((x) => ({ ...x, contrato: v }))} placeholder="44" hint="Semanales; acepta 37,5 o 37:30" />
+          <TextInput label="Horas lectivas" value={horas.lectivas} onChange={(v) => setHoras((x) => ({ ...x, lectivas: v }))} placeholder="28:30" />
+          <TextInput label="Horas no lectivas" value={horas.no_lectivas} onChange={(v) => setHoras((x) => ({ ...x, no_lectivas: v }))} placeholder="15:30" />
+        </div>
+        {!hoursOk ? <div className="alert error">Revise las horas: use números como 44, 37,5 o 28:30.</div> : null}
+        <div className="row wrap">
           <Select label="Perfil" value={f.role} onChange={set('role')} options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r }))} />
           <Select label="Estado" value={f.status} onChange={set('status')} options={[{ value: 'active', label: 'Activo' }, { value: 'inactive', label: 'Inactivo' }]} />
           <Select label="Reemplaza a" value={f.replaces_user_id} onChange={set('replaces_user_id')} placeholder="—" options={users.filter((u) => u.id !== record?.id).map((u) => ({ value: u.id, label: personName(u) }))} />
         </div>
         <fieldset className="chips">
-          <legend>Cursos asignados (vacío = todo el colegio solo para Administración, UTP y Convivencia)</legend>
+          <legend>Cursos asignados (vacío = todo el colegio solo para Administración, UTP, Convivencia y Paradocente)</legend>
           {courses
             .slice()
             .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))
@@ -117,7 +136,7 @@ function UserEditor({ record, users, courses, onClose }: { record: Rec | null; u
               Revocar sesiones
             </button>
           ) : null}
-          <button onClick={() => void save()} disabled={!emailOk}>
+          <button onClick={() => void save()} disabled={!emailOk || !hoursOk || !birthdayOk}>
             Guardar
           </button>
         </div>

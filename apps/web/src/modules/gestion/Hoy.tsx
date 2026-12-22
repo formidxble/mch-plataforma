@@ -1,7 +1,9 @@
+import { Cake } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, formatDate, inRange, longDate, sameWeekday, shortDay, todayIso } from '../../lib/dates';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Empty, ExternalLink, Page, Status } from '../../ui/kit';
+import { birthdaysBetween, courseNames, jornadaLabel } from '../../lib/gestionDiaria';
 import { activeOn, blocksFor, byStart, CORE_TABLES, coveragesOf } from './common';
 
 export function Hoy() {
@@ -26,6 +28,7 @@ export function Hoy() {
     .filter((m) => !Array.isArray(m.participant_ids) || (m.participant_ids as string[]).length === 0 || (m.participant_ids as string[]).includes(user.id))
     .sort(byStart);
   const suspensions = activeOn(g.data.class_suspensions ?? [], date);
+  const birthdays = birthdaysBetween(core.data.users ?? [], date, date);
   const pending = (g.data.leave_requests ?? []).filter((r) => r.user_id === user.id && r.status === 'pendiente').length;
 
   return (
@@ -51,9 +54,14 @@ export function Hoy() {
       ))}
       {suspensions.map((s) => (
         <div key={s.id} className="alert warn">
-          Sin clases: {(Array.isArray(s.courses) ? (s.courses as string[]) : []).map((c) => str(courses.get(c)?.name) || c).join(', ') || 'cursos indicados'} — {str(s.reason)}
+          Sin clases ({jornadaLabel(s.jornada).toLowerCase()}): {courseNames(s.courses, courses) || 'cursos indicados'} — {str(s.reason)}
         </div>
       ))}
+      {birthdays.length ? (
+        <div className="alert ok">
+          <Cake size={16} aria-hidden="true" /> Cumpleaños {date === todayIso() ? 'de hoy' : 'del día'}: {birthdays.map((b) => personName(b.user)).join(', ')}
+        </div>
+      ) : null}
       <div className="grid two">
         <Card title="Mi horario">
           {blocks.length === 0 ? (

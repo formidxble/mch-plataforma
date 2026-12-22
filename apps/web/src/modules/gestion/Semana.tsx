@@ -4,7 +4,9 @@ import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Check, Empty, Modal, Page, Select, Status, TextArea, TextInput } from '../../ui/kit';
-import { blocksFor, SECTIONS } from './common';
+import { birthdaysBetween, courseNames, jornadaLabel, personName } from '../../lib/gestionDiaria';
+import { navigate } from '../../ui/router';
+import { activeOn, blocksFor, SECTIONS } from './common';
 
 const SECTION_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info'> = { UTP: 'info', PIE: 'warn', ESTUDIANTES: 'ok', EXTERNA: 'danger' };
 
@@ -14,8 +16,9 @@ export function Semana() {
   const [section, setSection] = useState('');
   const [mine, setMine] = useState(false);
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
-  const core = useTables(['courses']);
-  const g = useTables(['calendar_events', 'schedule_blocks', 'school_weeks']);
+  const core = useTables(['courses', 'users']);
+  const g = useTables(['calendar_events', 'schedule_blocks', 'school_weeks', 'class_suspensions']);
+  const birthdays = birthdaysBetween(core.data.users ?? [], monday, addDays(monday, 6));
   const courses = byId(core.data.courses ?? []);
   const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
   const week = (g.data.school_weeks ?? []).find((w) => str(w.inicio) <= monday && monday <= str(w.fin));
@@ -37,8 +40,8 @@ export function Semana() {
           <button className="ghost" onClick={() => setMonday(addDays(monday, 7))} aria-label="Semana siguiente">
             ›
           </button>
-          <button className="ghost" onClick={() => window.print()}>
-            Imprimir
+          <button className="ghost" onClick={() => navigate(`/semana/hoja/${monday}`)}>
+            Hoja semanal (PDF)
           </button>
           {editable ? <button onClick={() => setEditing('new')}>Nueva actividad</button> : null}
         </div>
@@ -53,16 +56,30 @@ export function Semana() {
         {days.map((d) => {
           const evs = (g.data.calendar_events ?? []).filter((e) => e.date === d && (!section || e.section === section)).sort((a, b) => str(a.time).localeCompare(str(b.time)));
           const blocks = mine ? blocksFor(g.data.schedule_blocks ?? [], myIds, d) : [];
+          const sus = !section ? activeOn(g.data.class_suspensions ?? [], d) : [];
+          const cum = !section ? birthdays.filter((b) => b.date === d || (d === days[4] && b.date > d)) : [];
           return (
             <Card key={d} title={formatDate(d, true)} className={d === todayIso() ? 'today' : ''}>
-              {evs.length === 0 && blocks.length === 0 ? <Empty>Sin actividades.</Empty> : null}
+              {evs.length === 0 && blocks.length === 0 && sus.length === 0 && cum.length === 0 ? <Empty>Sin actividades.</Empty> : null}
               <ul className="plain">
+                {sus.map((x) => (
+                  <li key={x.id} className="day-note warn">
+                    Sin clases ({jornadaLabel(x.jornada).toLowerCase()}): {courseNames(x.courses, courses)}
+                    {x.reason ? <span className="muted small"> · {str(x.reason)}</span> : null}
+                  </li>
+                ))}
                 {evs.map((e) => (
                   <li key={e.id}>
                     <button className="item" disabled={!editable} onClick={() => setEditing(e)}>
                       <span className="time">{str(e.time)}</span> {str(e.title)} <Badge tone={SECTION_TONE[str(e.section)] ?? 'neutral'}>{str(e.section)}</Badge>
                       {Array.isArray(e.courses) && e.courses.length ? <span className="muted small"> · {(e.courses as string[]).map((c) => str(courses.get(c)?.name) || c).join(', ')}</span> : null}
                     </button>
+                  </li>
+                ))}
+                {cum.map((b) => (
+                  <li key={`${b.user.id}-${b.date}`} className="day-note cake">
+                    Cumpleaños: {personName(b.user)}
+                    {b.date !== d ? <span className="muted small"> · fin de semana</span> : null}
                   </li>
                 ))}
                 {blocks.map((b) => (

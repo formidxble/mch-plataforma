@@ -84,7 +84,7 @@ export function seedSchool(b: Backend, today: string, weekday: number) {
   ]);
   b.seed('DB_CORE', 'users', [
     user('usr_admin', 'admin', 'Adela'),
-    user('usr_utp', 'directivo_utp', 'Ulises'),
+    user('usr_utp', 'directivo_utp', 'Ulises', { cumpleanos: today.slice(5) }),
     user('usr_docente', 'docente', 'Daniela', { assigned_courses: ['crs_1a'] }),
     user('usr_conv', 'convivencia', 'Camilo'),
     user('usr_pie', 'pie', 'Paula', { assigned_courses: ['crs_1a'] }),
