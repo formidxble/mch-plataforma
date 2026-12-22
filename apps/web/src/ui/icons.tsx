@@ -1,0 +1,57 @@
+/** Íconos de línea (lucide, licencia ISC) con nombres propios de la plataforma. */
+import {
+  BookOpen,
+  Building2,
+  CalendarDays,
+  ChartGantt,
+  Columns3,
+  Database,
+  GraduationCap,
+  House,
+  Inbox,
+  Library,
+  ListChecks,
+  NotebookPen,
+  Replace,
+  School,
+  ScrollText,
+  Settings,
+  Upload,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { AppId } from '../lib/nav';
+
+const NAV_ICONS: Record<string, LucideIcon> = {
+  hoy: House,
+  semana: Columns3,
+  coberturas: Replace,
+  pme: ChartGantt,
+  permisos: Inbox,
+  espacios: Building2,
+  cursos: School,
+  acuerdos: ListChecks,
+  planificador: NotebookPen,
+  banco: Library,
+  usuarios: Users,
+  importar: Upload,
+  bitacora: ScrollText,
+  sistema: Database,
+};
+
+const APP_ICONS: Record<AppId, LucideIcon> = {
+  actividades: CalendarDays,
+  material: BookOpen,
+  libro: GraduationCap,
+  admin: Settings,
+};
+
+export function NavIcon({ name, size = 18 }: { name: string; size?: number }) {
+  const Icon = NAV_ICONS[name] ?? House;
+  return <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
+}
+
+export function AppIcon({ app, size = 17 }: { app: AppId; size?: number }) {
+  const Icon = APP_ICONS[app];
+  return <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
+}

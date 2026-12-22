@@ -50,9 +50,39 @@ export const test = base.extend<{ backend: Backend; login: (who: string) => Prom
 
 export { expect };
 
-/** Abre una sección desde el menú (en móvil, desplegándolo primero). */
+/** Aplicación de la barra superior a la que pertenece cada sección del menú. */
+const APP_OF: Record<string, string> = {
+  'Mi día': 'Actividades',
+  Semana: 'Actividades',
+  Coberturas: 'Actividades',
+  'Carta Gantt (PME)': 'Actividades',
+  'Permisos y licencias': 'Actividades',
+  Espacios: 'Actividades',
+  Cursos: 'Libro de Clases',
+  Acuerdos: 'Libro de Clases',
+  Planificador: 'Clases y Material',
+  'Banco de material': 'Clases y Material',
+  'Usuarios y permisos': 'Administración',
+  'Cargas masivas': 'Administración',
+  Bitácora: 'Administración',
+  'Sistema y respaldos': 'Administración',
+};
+
+/**
+ * Abre una sección: en escritorio elige la aplicación en la barra superior y luego la sección del menú
+ * lateral; en móvil despliega el menú, elige la aplicación y luego la sección.
+ */
 export async function goTo(page: Page, label: string) {
+  const app = APP_OF[label];
+  if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
   const toggle = page.getByRole('button', { name: 'Menú' });
-  if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: label, exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  if (await toggle.isVisible()) {
+    await toggle.click();
+    const switcher = nav.getByRole('button', { name: app, exact: true });
+    if (await switcher.count()) await switcher.click();
+  } else {
+    await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true }).click();
+  }
+  await nav.getByRole('link', { name: label, exact: true }).click();
 }
