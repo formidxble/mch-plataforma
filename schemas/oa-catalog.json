@@ -1,26 +1,68 @@
 {
-  "$comment": "Catálogo curricular estático y versionado (docs/02 §5, oa_catalog). Solo estructura: los Objetivos de Aprendizaje y Estándares SIMCE se cargan desde las Bases Curriculares oficiales del MINEDUC con un script de importación; no se inventan ni se copian textos de terceros sin licencia.",
-  "catalog_version": "0.0.0-estructura",
-  "fuente": "Pendiente: Bases Curriculares MINEDUC vigentes",
-  "actualizado": null,
+  "$comment": "Catálogo curricular estático y versionado (docs/02 §5, oa_catalog). Este archivo describe la estructura y lleva la versión y los conteos; los datos viven en apps/web/public/catalogo/oa-catalog.json, generado con scripts/catalogo/importar-catalogo.ts desde las Bases Curriculares, Programas de Estudio MINEDUC y Estándares de Aprendizaje oficiales. No se inventan textos ni se copian orientaciones redactadas a mano.",
+  "archivo": "apps/web/public/catalogo/oa-catalog.json",
+  "catalog_version": "2026.1",
+  "fuente": "Bases Curriculares y Programas de Estudio MINEDUC (incl. Plan Diferenciado HC) y Estándares de Aprendizaje de la Agencia de Calidad de la Educación",
+  "actualizado": "2026-12-22",
   "formato": {
+    "curso": {
+      "id": "1b…8b, 1m…4m, 3m4m (Formación General común de 3° y 4° medio) o hc (electivos del Plan Diferenciado HC)",
+      "nombre": "Nombre visible",
+      "niveles": [
+        "Niveles del colegio a los que aplica, p. ej. 3m y 4m"
+      ]
+    },
+    "asignatura": {
+      "id": "Nombre oficial en minúsculas, sin tildes y con guiones",
+      "nombre": "Nombre oficial"
+    },
+    "unidad": {
+      "curso": "id de curso",
+      "asignatura": "id de asignatura",
+      "unidad": "1…7, transversal o general",
+      "nombre": "Título de la unidad del programa de estudio (opcional)"
+    },
     "oa": {
-      "id": "oa_<curso>_<asignatura>_<codigo> (minúsculas, sin espacios)",
-      "codigo": "Código oficial del OA, p. ej. OA 3",
-      "curso": "Identificador de nivel, p. ej. 1b, 2m",
-      "asignatura": "Identificador de asignatura",
-      "unidad": "Número o nombre corto de la unidad sugerida (opcional)",
-      "eje": "Eje temático",
+      "id": "oa_<curso>_<asignatura>_<número>",
+      "codigo": "Código oficial, p. ej. OA 3",
+      "numero": "Número del OA",
+      "curso": "id de curso",
+      "asignatura": "id de asignatura",
+      "eje": "Eje de las Bases Curriculares",
       "descripcion": "Texto oficial del objetivo",
-      "estandares_simce": ["id de estándar SIMCE vinculado"]
+      "unidades": [
+        "Unidades del programa en que se trabaja"
+      ],
+      "estandares_simce": [
+        {
+          "id": "id de estándar",
+          "vinculo": "directo | progresion | indirecto"
+        }
+      ]
     },
     "estandar_simce": {
-      "id": "sim_<asignatura>_<nivel>_<codigo>",
-      "asignatura": "Identificador de asignatura",
-      "nivel": "Nivel evaluado",
-      "descripcion": "Texto oficial del estándar"
+      "id": "sim_<código en minúsculas>",
+      "codigo": "Código del indicador, p. ej. L2-LOC-01",
+      "documento": "Documento de Estándares de Aprendizaje",
+      "asignatura": "Prueba SIMCE (Lectura, Matemática, Historia…)",
+      "curso": "Curso evaluado (id de curso)",
+      "tramo": "Contenidos que cubre",
+      "eje": "Eje o habilidad SIMCE",
+      "tema": "Tema del indicador",
+      "nivel_minimo": "Elemental o Adecuado",
+      "puntaje_elemental": "Rango de puntaje",
+      "puntaje_adecuado": "Rango de puntaje",
+      "descriptor_elemental": "Texto oficial",
+      "descriptor_adecuado": "Texto oficial",
+      "descriptor_sobre_adecuado": "Texto oficial (puede venir vacío)"
     }
   },
-  "oas": [],
-  "estandares_simce": []
+  "conteos": {
+    "cursos": 14,
+    "asignaturas": 50,
+    "unidades": 518,
+    "oas": 1603,
+    "estandares_simce": 155,
+    "vinculos_oa_estandar": 871
+  }
 }

@@ -5,5 +5,5 @@
     "types": ["node"],
     "lib": ["ES2022"]
   },
-  "include": ["migracion/**/*.ts"]
+  "include": ["migracion/**/*.ts", "catalogo/**/*.ts"]
 }

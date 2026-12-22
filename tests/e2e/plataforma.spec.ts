@@ -186,4 +186,37 @@ test.describe('material', () => {
     await expect(page.getByText('Material actualizado.')).toBeVisible();
     expect(backend.rows('DB_MATERIAL', 'materials').find((m) => m.id === pending!.id)!.status).toBe('activo');
   });
+
+  test('currículo oficial: OA por unidad y estándares SIMCE vinculados', async ({ page, login }) => {
+    await login('docente');
+    await goTo(page, 'Currículo y SIMCE');
+    await expect(page.getByRole('heading', { name: 'Currículo y estándares SIMCE' })).toBeVisible();
+    await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
+    await page.getByLabel('Asignatura', { exact: true }).selectOption({ label: 'Lenguaje y Comunicación' });
+    await page.getByLabel('Unidad', { exact: true }).selectOption('1');
+    await expect(page.getByText('Reconocer que los textos escritos transmiten mensajes')).toBeVisible();
+    await page.getByRole('button', { name: 'SIMCE L2-INT-01' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Estándar L2-INT-01' });
+    await expect(dialog.getByText('Nivel Adecuado')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByRole('tab', { name: 'Estándares SIMCE' }).click();
+    await expect(page.getByRole('button', { name: 'L2-LOC-01' })).toBeVisible();
+  });
+
+  test('planificador: OA del catálogo y estándares SIMCE quedan en la unidad', async ({ page, login, backend }) => {
+    await login('docente');
+    await goTo(page, 'Planificador');
+    await page.getByRole('button', { name: 'Nueva unidad' }).click();
+    await page.getByLabel('Título de la unidad').fill('Leer para comprender');
+    await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
+    await page.getByLabel('Asignatura', { exact: true }).selectOption({ label: 'Lenguaje y Comunicación' });
+    await page.getByLabel('Unidad', { exact: true }).selectOption('1');
+    await page.getByRole('checkbox', { name: /^OA 1: Reconocer que los textos/ }).check();
+    await expect(page.getByText('Estándares SIMCE vinculados:')).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar planificación' }).click();
+    await expect(page.getByText('Planificación guardada.')).toBeVisible();
+    const [plan] = backend.rows('DB_MATERIAL', 'unit_plannings');
+    expect(plan).toMatchObject({ author_id: 'usr_docente', curso: '1b', asignatura: 'lenguaje-y-comunicacion', unidad: '1', oas: ['oa_1b_lenguaje-y-comunicacion_1'] });
+    expect(plan!.standards_simce).toEqual(expect.arrayContaining(['sim_l2-int-01']));
+  });
 });

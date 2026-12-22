@@ -1,26 +1,19 @@
-/** Módulo Material (carga diferida): banco en Drive, revisión UTP y planificador de unidades. */
+/** Módulo Material (carga diferida): banco en Drive, revisión UTP, planificador de unidades y currículo oficial. */
 import { useMemo, useState } from 'react';
-import catalog from '../../../../../schemas/oa-catalog.json' with { type: 'json' };
 import { anonymize } from '../../lib/anonymize';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Check, downloadBase64, Empty, fileToBase64, MAX_UPLOAD_BYTES, Modal, Page, Select, Status, Table, Tabs, TextArea, TextInput } from '../../ui/kit';
 import { match, navigate } from '../../ui/router';
-
-interface OaItem {
-  id: string;
-  codigo?: string;
-  curso?: string;
-  asignatura?: string;
-  descripcion?: string;
-}
-const OAS = (catalog as { oas: OaItem[] }).oas;
+import { Curriculo } from './Curriculo';
+import { useCatalog, type CatalogIndex } from './useCatalog';
 
 export default function Material({ path }: { path: string }) {
   const plan = match('/planificador/:id', path);
   if (plan) return <PlanEditor id={plan.id!} />;
   if (path === '/planificador') return <Planificador />;
+  if (path === '/curriculo') return <Curriculo />;
   return <Banco />;
 }
 
@@ -221,6 +214,7 @@ function Relocate({ material, onClose }: { material: Rec; onClose: () => void })
 function Planificador() {
   const { user } = useApp();
   const t = useTables(['unit_plannings']);
+  const { index } = useCatalog();
   const [mine, setMine] = useState(true);
   const list = (t.data.unit_plannings ?? []).filter((p) => !mine || p.author_id === user.id).sort((a, b) => str(a.curso).localeCompare(str(b.curso)) || str(a.unidad).localeCompare(str(b.unidad)));
   return (
@@ -232,8 +226,8 @@ function Planificador() {
         empty="Aún no hay planificaciones."
         rows={list.map((p) => [
           <a href={`#/planificador/${encodeURIComponent(p.id)}`}>{str(p.title) || 'Sin título'}</a>,
-          str(p.curso),
-          str(p.asignatura),
+          index ? index.cursoName(str(p.curso)) : str(p.curso),
+          index ? index.asigName(str(p.asignatura)) : str(p.asignatura),
           String(Array.isArray(p.lessons) ? p.lessons.length : 0),
           <Badge tone={p.status === 'revisada' ? 'ok' : 'neutral'}>{str(p.status) || 'borrador'}</Badge>,
         ])}
@@ -256,7 +250,8 @@ function PlanEditor({ id }: { id: string }) {
   const t = useTables(['unit_plannings', 'materials']);
   const record = (t.data.unit_plannings ?? []).find((p) => p.id === id);
   const editable = !record || record.author_id === user.id || can(user, 'material.relocate');
-  const [f, setF] = useState<{ title: string; curso: string; asignatura: string; unidad: string; anio: number; oas: string; observations: string; status: string; lessons: Lesson[] } | null>(null);
+  const { index, error: catError } = useCatalog();
+  const [f, setF] = useState<{ title: string; curso: string; asignatura: string; unidad: string; anio: number; oas: string[]; observations: string; status: string; lessons: Lesson[] } | null>(null);
   const [aiConsent, setAiConsent] = useState(false);
   const form = useMemo(
     () =>
@@ -266,7 +261,7 @@ function PlanEditor({ id }: { id: string }) {
         asignatura: str(record?.asignatura),
         unidad: str(record?.unidad),
         anio: Number(record?.anio) || new Date().getFullYear(),
-        oas: (Array.isArray(record?.oas) ? (record!.oas as string[]) : []).join(', '),
+        oas: Array.isArray(record?.oas) ? (record!.oas as string[]) : [],
         observations: str(record?.observations),
         status: str(record?.status) || 'borrador',
         lessons: Array.isArray(record?.lessons) ? (record!.lessons as Lesson[]) : [],
@@ -275,17 +270,21 @@ function PlanEditor({ id }: { id: string }) {
   );
   const set = (patch: Partial<typeof form>) => setF({ ...form, ...patch });
   const setLesson = (i: number, patch: Partial<Lesson>) => set({ lessons: form.lessons.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
-  const oaSuggestions = OAS.filter((o) => (!form.curso || o.curso === form.curso) && (!form.asignatura || o.asignatura === form.asignatura)).slice(0, 30);
+  const cursoLabel = index ? index.cursoName(form.curso) : form.curso;
+  const asigLabel = index ? index.asigName(form.asignatura) : form.asignatura;
+  const oaLabels = form.oas.map((id) => index?.oa.get(id)?.codigo ?? id);
+  /** Estándares SIMCE de los OA elegidos (se recalculan al guardar). */
+  const standards = index ? [...new Set(form.oas.flatMap((id) => index.oa.get(id)?.estandares_simce.map((e) => e.id) ?? []))].sort() : ((record?.standards_simce as string[] | undefined) ?? []);
 
   const save = async () => {
-    const data = { ...(record ?? {}), title: form.title.trim(), curso: form.curso.trim(), asignatura: form.asignatura.trim(), unidad: form.unidad.trim(), anio: form.anio, oas: form.oas.split(/[,\s]+/).filter(Boolean), observations: form.observations, status: form.status, lessons: form.lessons.map((l, i) => ({ ...l, numero: i + 1 })), school_week_ids: record?.school_week_ids ?? [], standards_simce: record?.standards_simce ?? [] };
+    const data = { ...(record ?? {}), title: form.title.trim(), curso: form.curso.trim(), asignatura: form.asignatura.trim(), unidad: form.unidad.trim(), anio: form.anio, oas: form.oas, observations: form.observations, status: form.status, lessons: form.lessons.map((l, i) => ({ ...l, numero: i + 1 })), school_week_ids: record?.school_week_ids ?? [], standards_simce: standards };
     const ok = await run(() => sync.mutate([{ table: 'unit_plannings', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Planificación guardada.');
     if (ok) setF(null);
   };
 
   const suggest = async () => {
     const prompt = anonymize(
-      `Propón una secuencia de ${Math.max(form.lessons.length, 4)} clases para la unidad "${form.title}" de ${form.asignatura} en ${form.curso}, alineada a los OA ${form.oas || '(sin indicar)'}. Para cada clase: objetivo, actividades (inicio, desarrollo, cierre) y evaluación formativa. Formato breve en viñetas.`,
+      `Propón una secuencia de ${Math.max(form.lessons.length, 4)} clases para la unidad "${form.title}" de ${asigLabel} en ${cursoLabel}, alineada a los OA ${form.oas.map((id) => { const o = index?.oa.get(id); return o ? `${o.codigo} (${o.descripcion})` : id; }).join('; ') || '(sin indicar)'}. Para cada clase: objetivo, actividades (inicio, desarrollo, cierre) y evaluación formativa. Formato breve en viñetas.`,
       [],
     );
     const res = await run(() => call<{ text: string }>('API_MATERIAL', 'ai.complete', { prompt, anonymized: true, purpose: 'planificacion' }));
@@ -300,24 +299,27 @@ function PlanEditor({ id }: { id: string }) {
         <div className="form">
           <TextInput label="Título de la unidad" value={form.title} onChange={(v) => set({ title: v })} />
           <div className="row wrap">
-            <TextInput label="Curso" value={form.curso} onChange={(v) => set({ curso: v })} />
-            <TextInput label="Asignatura" value={form.asignatura} onChange={(v) => set({ asignatura: v })} />
-            <TextInput label="Unidad N°" value={form.unidad} onChange={(v) => set({ unidad: v })} />
+            <CurriculoFields index={index} curso={form.curso} asignatura={form.asignatura} unidad={form.unidad} onChange={(patch) => set(patch)} />
             {can(user, 'material.relocate') ? (
               <Select label="Estado" value={form.status} onChange={(v) => set({ status: v })} options={[{ value: 'borrador', label: 'Borrador' }, { value: 'revisada', label: 'Revisada por UTP' }]} />
             ) : null}
           </div>
-          <TextInput label="OA (códigos separados por coma)" value={form.oas} onChange={(v) => set({ oas: v })} hint={OAS.length === 0 ? 'El catálogo oficial de OA aún no está cargado.' : undefined} />
-          {oaSuggestions.length ? (
-            <div className="chips-row">
-              {oaSuggestions.map((o) => (
-                <button key={o.id} className="chip" title={o.descripcion} onClick={() => set({ oas: form.oas ? `${form.oas}, ${o.id}` : o.id })}>
-                  {o.codigo ?? o.id}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          {catError ? <div className="alert warn">{catError}</div> : null}
         </div>
+      </Card>
+      <Card title={`Objetivos de Aprendizaje (${form.oas.length})`}>
+        <OaPicker index={index} curso={form.curso} asignatura={form.asignatura} unidad={form.unidad} value={form.oas} onChange={(oas) => set({ oas })} disabled={!editable} />
+        {form.oas.length ? <p className="small muted">Seleccionados: {oaLabels.join(', ')}</p> : null}
+        {standards.length ? (
+          <div className="oa-tags">
+            <span className="small muted">Estándares SIMCE vinculados:</span>
+            {standards.map((sid) => (
+              <span key={sid} className="simce-chip static" title={index?.std.get(sid)?.tema}>
+                {index?.std.get(sid)?.codigo ?? sid}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </Card>
       <Card title={`Clases (${form.lessons.length})`} actions={editable ? <button className="ghost" onClick={() => set({ lessons: [...form.lessons, { numero: form.lessons.length + 1, fecha_estimada: '', objetivo: '', actividades: '', evaluacion: '', material_ids: [] }] })}>+ Clase</button> : null}>
         {form.lessons.length === 0 ? <Empty>Agregue las clases de la unidad.</Empty> : null}
@@ -342,7 +344,7 @@ function PlanEditor({ id }: { id: string }) {
               value=""
               onChange={(v) => v && setLesson(i, { material_ids: [...new Set([...(l.material_ids ?? []), v])] })}
               placeholder="Agregar material…"
-              options={(t.data.materials ?? []).filter((m) => m.status === 'activo' && (!form.curso || m.curso === form.curso)).map((m) => ({ value: m.id, label: str(m.name) }))}
+              options={(t.data.materials ?? []).filter((m) => m.status === 'activo').map((m) => ({ value: m.id, label: str(m.name) }))}
             />
             {(l.material_ids ?? []).length ? <p className="small muted">Material: {(l.material_ids ?? []).map((mid) => str((t.data.materials ?? []).find((m) => m.id === mid)?.name) || mid).join(', ')}</p> : null}
           </div>
@@ -365,5 +367,52 @@ function PlanEditor({ id }: { id: string }) {
         </div>
       ) : null}
     </Page>
+  );
+}
+
+/** Curso, asignatura y unidad desde el catálogo oficial (conserva valores antiguos que no estén en él). */
+function CurriculoFields({ index, curso, asignatura, unidad, onChange }: { index: CatalogIndex | null; curso: string; asignatura: string; unidad: string; onChange: (p: { curso?: string; asignatura?: string; unidad?: string }) => void }) {
+  if (!index) {
+    return (
+      <>
+        <TextInput label="Curso" value={curso} onChange={(v) => onChange({ curso: v })} />
+        <TextInput label="Asignatura" value={asignatura} onChange={(v) => onChange({ asignatura: v })} />
+        <TextInput label="Unidad" value={unidad} onChange={(v) => onChange({ unidad: v })} />
+      </>
+    );
+  }
+  const withCurrent = (opts: { value: string; label: string }[], v: string) => (v && !opts.some((o) => o.value === v) ? [{ value: v, label: v }, ...opts] : opts);
+  return (
+    <>
+      <Select label="Curso" value={curso} placeholder="Elegir curso…" onChange={(v) => onChange({ curso: v, asignatura: '', unidad: '' })} options={withCurrent(index.cat.cursos.map((c) => ({ value: c.id, label: c.nombre })), curso)} />
+      <Select label="Asignatura" value={asignatura} placeholder="Elegir asignatura…" onChange={(v) => onChange({ asignatura: v, unidad: '' })} options={withCurrent(index.asignaturasDe(curso).map((a) => ({ value: a.id, label: a.nombre })), asignatura)} />
+      <Select label="Unidad" value={unidad} placeholder="Elegir unidad…" onChange={(v) => onChange({ unidad: v })} options={withCurrent(index.unidadesDe(curso, asignatura), unidad)} />
+    </>
+  );
+}
+
+function OaPicker({ index, curso, asignatura, unidad, value, onChange, disabled }: { index: CatalogIndex | null; curso: string; asignatura: string; unidad: string; value: string[]; onChange: (v: string[]) => void; disabled: boolean }) {
+  const [all, setAll] = useState(false);
+  if (!index) return <p className="muted">Cargando catálogo curricular…</p>;
+  if (!curso || !asignatura) return <Empty>Elija curso y asignatura para ver sus Objetivos de Aprendizaje.</Empty>;
+  const list = index.cat.oas.filter((o) => o.curso === curso && o.asignatura === asignatura && (all || !unidad || o.unidades.includes(unidad) || value.includes(o.id)));
+  const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
+  return (
+    <>
+      {unidad ? <Check label="Mostrar todos los OA de la asignatura" checked={all} onChange={setAll} /> : null}
+      <div className="oa-pick" role="group" aria-label="Objetivos de Aprendizaje">
+        {list.map((o) => (
+          <label key={o.id}>
+            <input type="checkbox" checked={value.includes(o.id)} disabled={disabled} onChange={(e) => toggle(o.id, e.target.checked)} aria-label={`${o.codigo}: ${o.descripcion}`} />
+            <span className="oa-code">{o.codigo}</span>
+            <span>
+              {o.descripcion}
+              {o.estandares_simce.length ? <span className="muted small"> · SIMCE {o.estandares_simce.map((e) => index.std.get(e.id)?.codigo ?? e.id).join(', ')}</span> : null}
+            </span>
+          </label>
+        ))}
+        {list.length === 0 ? <p className="muted">Sin OA para esta selección.</p> : null}
+      </div>
+    </>
   );
 }
