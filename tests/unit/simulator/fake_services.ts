@@ -101,7 +101,7 @@ export class FakeDrive implements DriveApi, FolderMover {
   readonly moves: { fileId: string; folderId: string }[] = [];
   readonly files = new Map<string, DriveFileMeta & { dataBase64: string }>();
   quota: DriveQuota = { limit: 100 * 1024 * 1024, usage: 0 };
-  readonly calls = { getFile: 0, createFile: 0, setParents: 0, getQuota: 0, readFileBase64: 0 };
+  readonly calls = { getFile: 0, createFile: 0, setParents: 0, getQuota: 0, readFileBase64: 0, copyFile: 0 };
   private seq = 0;
 
   /** Usado por bootstrapSpreadsheets(). */
@@ -130,6 +130,16 @@ export class FakeDrive implements DriveApi, FolderMover {
     const file = { id: this.nextId(), ...meta, parents: [...meta.parents], size, trashed: false, dataBase64 };
     this.files.set(file.id, file);
     this.quota = { ...this.quota, usage: this.quota.usage + size };
+    return strip(file);
+  }
+
+  copyFile(fileId: string, meta: { name: string; parents: string[] }): DriveFileMeta {
+    this.calls.copyFile++;
+    const src = this.files.get(fileId);
+    if (!src || src.trashed) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+    const file = { ...src, id: this.nextId(), name: meta.name, parents: [...meta.parents] };
+    this.files.set(file.id, file);
+    this.quota = { ...this.quota, usage: this.quota.usage + src.size };
     return strip(file);
   }
 

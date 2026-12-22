@@ -40,6 +40,7 @@ declare const Drive: {
     get(fileId: string, optionalArgs?: object): GasDrive.File;
     create(resource: object, mediaData?: GasBlob, optionalArgs?: object): GasDrive.File;
     update(resource: object, fileId: string, mediaData: null, optionalArgs?: object): GasDrive.File;
+    copy(resource: object, fileId: string, optionalArgs?: object): GasDrive.File;
     list(optionalArgs: object): { files?: GasDrive.File[]; nextPageToken?: string };
   };
   About: {

@@ -91,6 +91,8 @@ export interface DriveApi {
   getFile(fileId: string): DriveFileMeta;
   createFile(meta: { name: string; mimeType: string; parents: string[] }, dataBase64: string): DriveFileMeta;
   setParents(fileId: string, add: string[], remove: string[]): void;
+  /** Copia un archivo (al que la cuenta tiene acceso) con nuevo nombre y carpetas; la copia pertenece a la cuenta del script. */
+  copyFile(fileId: string, meta: { name: string; parents: string[] }): DriveFileMeta;
   getQuota(): DriveQuota;
   /** Contenido binario del archivo en base64 estándar. */
   readFileBase64(fileId: string): string;

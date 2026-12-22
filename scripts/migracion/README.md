@@ -49,3 +49,16 @@ node scripts/migracion/importar.ts --tabla student_events --anio 2026 --conteo
 
 Comparar los conteos por curso con la fuente original y revisar en la plataforma, con una cuenta de cada perfil,
 que cada persona ve lo que corresponde (docente, PIE, convivencia, enfermería, UTP, admin).
+
+## Documentos de otras cuentas (evidencias)
+
+Los archivos del sistema anterior que pertenecen a otras cuentas del colegio no se pueden mover a la carpeta
+restringida. `copiar-archivos.ts` los **copia** a `LIBRO_EVIDENCIAS_FOLDER_ID` con `admin.copyLegacyFiles` (solo
+admin, lotes de 20) y guarda `datos/mapa-drive.json` (id original → copia), que se usa para armar `evidences`:
+
+```bash
+node scripts/migracion/copiar-archivos.ts --archivo datos/drive-ids.json
+```
+
+Si el token vence a mitad de camino, se emite otro y se vuelve a ejecutar: retoma donde quedó. Los originales no
+se modifican; revisar después con sus dueños si se archivan o se dejan de compartir.

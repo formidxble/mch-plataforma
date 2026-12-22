@@ -151,4 +151,10 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   calendar_events: ['core.imports'],
   weekly_matrix: ['core.imports'],
   schedule_blocks: ['core.imports'],
+  absences: ['core.imports'],
+  leave_requests: ['core.imports'],
+  space_bookings: ['core.imports'],
+  class_suspensions: ['core.imports'],
+  pme_projects: ['core.imports'],
+  pme_tasks: ['core.imports'],
 };

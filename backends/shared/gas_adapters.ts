@@ -123,6 +123,9 @@ export function gasDrive(): DriveApi {
       const blob = Utilities.newBlob(Utilities.base64Decode(dataBase64), meta.mimeType, meta.name);
       return driveCall(() => toMeta(Drive.Files.create(meta, blob, { fields: DRIVE_FIELDS, supportsAllDrives: true })));
     },
+    copyFile(fileId, meta) {
+      return driveCall(() => toMeta(Drive.Files.copy({ name: meta.name, parents: meta.parents }, fileId, { fields: DRIVE_FIELDS, supportsAllDrives: true })));
+    },
     setParents(fileId, add, remove) {
       driveCall(() =>
         Drive.Files.update({}, fileId, null, {
