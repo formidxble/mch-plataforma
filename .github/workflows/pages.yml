@@ -1,0 +1,50 @@
+name: Publicar frontend (GitHub Pages)
+
+# Construye apps/web con las URLs /exec de los 3 Web Apps definidas como variables del repositorio
+# (Settings → Secrets and variables → Actions → Variables): VITE_API_CORE_URL, VITE_API_LIBRO_URL,
+# VITE_API_MATERIAL_URL. No contienen secretos: la seguridad la dan Google + JWT en cada backend.
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**', 'schemas/**', 'backends/shared/rbac.ts', 'package.json', 'package-lock.json', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+        env:
+          VITE_API_CORE_URL: ${{ vars.VITE_API_CORE_URL }}
+          VITE_API_LIBRO_URL: ${{ vars.VITE_API_LIBRO_URL }}
+          VITE_API_MATERIAL_URL: ${{ vars.VITE_API_MATERIAL_URL }}
+      - run: cp apps/web/dist/index.html apps/web/dist/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -51,4 +51,6 @@ Un solo portal web con ingreso único Google (`@andaliensur.cl`) que reemplaza y
 | [`docs/07-roadmap-construccion.md`](./docs/07-roadmap-construccion.md) | Plan ejecutable por fases desde el motor headless compartido hasta el corte productivo. |
 | [`schemas/headless-tables.json`](./schemas/headless-tables.json) | Definición estructurada (*machine-readable*) de todas las tablas y columnas headless. |
 | [`schemas/event-catalog.json`](./schemas/event-catalog.json) | Catálogo declarativo inicial de áreas, tipos y flags de eventos de estudiante y de curso. |
+| [`apps/web/README.md`](./apps/web/README.md) | Frontend unificado: estructura, desarrollo local y publicación en GitHub Pages. |
+| [`backends/README.md`](./backends/README.md) | Backends Apps Script: núcleo compartido, propiedades, despliegue con `clasp`, triggers y cierre de año. |
 | [`estructura-objetivo/README.md`](./estructura-objetivo/README.md) | Estructura objetivo de monorepo (`apps/web` + `backends/` con `clasp`). |

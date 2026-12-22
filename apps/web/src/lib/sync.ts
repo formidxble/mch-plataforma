@@ -1,0 +1,226 @@
+/**
+ * Cliente de sincronización incremental (docs/01, docs/03 §2.2):
+ * - Pinta desde la caché local (`IndexedDB`) y pide solo el delta con `sync({ sinceRev })`.
+ * - Un `rev` por tabla dentro de cada libro: al pedir varias tablas se usa el menor, así una tabla
+ *   agregada después recibe todo lo que le falta.
+ * - `mutate` con `expectedRev`; ante `CONFLICT` se resincroniza para mostrar el dato vigente.
+ */
+import schemaJson from '../../../../schemas/headless-tables.json';
+import { ApiError, type ApiClient, type Service } from './api';
+import type { KvStore } from './store';
+
+export type Rec = Record<string, unknown> & { id: string; rev: number };
+
+interface SchemaBook {
+  ownerService: Service;
+  sharding: 'singleton' | 'yearly';
+  tables: Record<string, unknown>;
+}
+const BOOKS = (schemaJson as unknown as { books: Record<string, SchemaBook> }).books;
+
+export interface TableLocation {
+  service: Service;
+  book: string;
+  yearly: boolean;
+}
+
+export function locateTable(table: string): TableLocation {
+  for (const [book, def] of Object.entries(BOOKS)) {
+    if (table in def.tables && table !== '_meta') return { service: def.ownerService, book, yearly: def.sharding === 'yearly' };
+  }
+  throw new Error(`Tabla desconocida: ${table}`);
+}
+
+export interface BookState {
+  rev: Record<string, number>;
+  tables: Record<string, Record<string, Rec>>;
+}
+
+export interface SyncResponse {
+  unchanged: boolean;
+  full: boolean;
+  rev: number;
+  changes: Record<string, { upserts: Rec[]; deletes: string[] }>;
+}
+
+export const emptyState = (): BookState => ({ rev: {}, tables: {} });
+
+/** `sinceRev` para un conjunto de tablas: el menor conocido (0 si alguna nunca se sincronizó). */
+export function sinceRevFor(state: BookState, tables: string[]): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (const t of tables) min = Math.min(min, state.rev[t] ?? 0);
+  return Number.isFinite(min) ? min : 0;
+}
+
+/** Aplica una respuesta de `sync` (función pura). */
+export function applySync(state: BookState, tables: string[], res: SyncResponse): BookState {
+  const next: BookState = { rev: { ...state.rev }, tables: { ...state.tables } };
+  if (!res.unchanged) {
+    for (const t of tables) {
+      const ch = res.changes[t];
+      if (res.full) {
+        const fresh: Record<string, Rec> = {};
+        for (const r of ch?.upserts ?? []) fresh[r.id] = r;
+        next.tables[t] = fresh;
+        continue;
+      }
+      if (!ch) continue;
+      const tbl = { ...(next.tables[t] ?? {}) };
+      for (const r of ch.upserts) {
+        const cur = tbl[r.id];
+        if (!cur || r.rev >= cur.rev) tbl[r.id] = r;
+      }
+      for (const id of ch.deletes) delete tbl[id];
+      next.tables[t] = tbl;
+    }
+  }
+  for (const t of tables) next.rev[t] = res.rev;
+  return next;
+}
+
+export interface MutateOp {
+  table: string;
+  op: 'upsert' | 'delete';
+  id: string;
+  expectedRev: number;
+  data?: Record<string, unknown>;
+}
+
+export interface MutateResultItem {
+  table: string;
+  id: string;
+  op: 'upsert' | 'delete';
+  status: 'applied' | 'noop';
+  rev: number;
+  record?: Rec;
+}
+
+/** Aplica el resultado de `mutate` sin mover el `rev` de sincronización (otros cambios pueden faltar). */
+export function applyMutation(state: BookState, results: MutateResultItem[]): BookState {
+  const next: BookState = { rev: { ...state.rev }, tables: { ...state.tables } };
+  for (const r of results) {
+    const tbl = { ...(next.tables[r.table] ?? {}) };
+    if (r.op === 'delete') delete tbl[r.id];
+    else if (r.record) tbl[r.id] = r.record;
+    next.tables[r.table] = tbl;
+  }
+  return next;
+}
+
+export function newId(prefix: string): string {
+  const uuid = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}${uuid.replace(/-/g, '')}`;
+}
+
+type Listener = () => void;
+
+export class SyncClient {
+  private readonly states = new Map<string, BookState>();
+  private readonly loaded = new Map<string, Promise<void>>();
+  private readonly inflight = new Map<string, Promise<void>>();
+  private readonly listeners = new Set<Listener>();
+  private version = 0;
+
+  constructor(
+    private readonly api: ApiClient,
+    private readonly store: KvStore,
+    private readonly activeYear: () => number,
+  ) {}
+
+  private key(book: string, year: number | null): string {
+    return year === null ? `sync:${book}` : `sync:${book}:${year}`;
+  }
+
+  private resolve(tables: string[], year?: number): { loc: TableLocation; key: string; year: number | null } {
+    const locs = tables.map(locateTable);
+    const loc = locs[0]!;
+    if (locs.some((l) => l.book !== loc.book)) throw new Error('Las tablas de una solicitud deben pertenecer a un mismo libro.');
+    const y = loc.yearly ? (year ?? this.activeYear()) : null;
+    return { loc, key: this.key(loc.book, y), year: y };
+  }
+
+  private async ensureLoaded(key: string): Promise<void> {
+    let p = this.loaded.get(key);
+    if (!p) {
+      p = this.store.get<BookState>(key).then((s) => {
+        if (s && !this.states.has(key)) this.states.set(key, s);
+      });
+      this.loaded.set(key, p);
+    }
+    await p;
+  }
+
+  private commit(key: string, state: BookState): void {
+    this.states.set(key, state);
+    this.version++;
+    void this.store.set(key, state);
+    for (const l of this.listeners) l();
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** Cambia con cada actualización (para `useSyncExternalStore`). */
+  getVersion(): number {
+    return this.version;
+  }
+
+  /** Registros vigentes de una tabla desde la memoria local. */
+  select(table: string, year?: number): Rec[] {
+    const { key } = this.resolve([table], year);
+    return Object.values(this.states.get(key)?.tables[table] ?? {});
+  }
+
+  get(table: string, id: string, year?: number): Rec | undefined {
+    const { key } = this.resolve([table], year);
+    return this.states.get(key)?.tables[table]?.[id];
+  }
+
+  /** Carga la caché local (pinta de inmediato) y luego pide el delta al servidor. */
+  async sync(tables: string[], opts: { year?: number } = {}): Promise<void> {
+    const { loc, key, year } = this.resolve(tables, opts.year);
+    await this.ensureLoaded(key);
+    const flightKey = `${key}|${[...tables].sort().join(',')}`;
+    const running = this.inflight.get(flightKey);
+    if (running) return running;
+    const p = (async () => {
+      const state = this.states.get(key) ?? emptyState();
+      if (this.states.get(key) === undefined) this.commit(key, state);
+      const sinceRev = sinceRevFor(state, tables);
+      const { data } = await this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) });
+      this.commit(key, applySync(this.states.get(key) ?? emptyState(), tables, data));
+    })().finally(() => this.inflight.delete(flightKey));
+    this.inflight.set(flightKey, p);
+    return p;
+  }
+
+  /** Solo la caché local, sin red (para pintar al instante). */
+  async warm(tables: string[], opts: { year?: number } = {}): Promise<void> {
+    const { key } = this.resolve(tables, opts.year);
+    await this.ensureLoaded(key);
+    this.version++;
+    for (const l of this.listeners) l();
+  }
+
+  async mutate(ops: MutateOp[], opts: { year?: number } = {}): Promise<MutateResultItem[]> {
+    const tables = [...new Set(ops.map((o) => o.table))];
+    const { loc, key, year } = this.resolve(tables, opts.year);
+    await this.ensureLoaded(key);
+    try {
+      const { data } = await this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) });
+      this.commit(key, applyMutation(this.states.get(key) ?? emptyState(), data.results));
+      return data.results;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'CONFLICT') await this.sync(tables, opts).catch(() => {});
+      throw err;
+    }
+  }
+
+  /** Incorpora registros devueltos por acciones propias (p. ej. `files.upload`, `leave.resolve`). */
+  absorb(table: string, records: Rec[], year?: number): void {
+    const { key } = this.resolve([table], year);
+    this.commit(key, applyMutation(this.states.get(key) ?? emptyState(), records.map((r) => ({ table, id: r.id, op: 'upsert', status: 'applied', rev: r.rev, record: r }))));
+  }
+}

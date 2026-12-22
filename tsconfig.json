@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["backends/shared/**/*.ts", "backends/*/src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
+  "include": ["backends/shared/**/*.ts", "backends/*/src/**/*.ts", "tests/unit/**/*.ts", "vitest.config.ts"]
 }
