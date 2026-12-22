@@ -43,7 +43,7 @@ export const test = base.extend<{ backend: Backend; login: (who: string) => Prom
       await page.addInitScript((token) => ((window as unknown as { __e2eToken: string }).__e2eToken = token), idTokenFor(`${who}@example.cl`));
       await page.goto('/');
       await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-      await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
     });
   },
 });
@@ -52,7 +52,7 @@ export { expect };
 
 /** Aplicación de la barra superior a la que pertenece cada sección del menú. */
 const APP_OF: Record<string, string> = {
-  'Mi día': 'Actividades',
+  Hoy: 'Actividades',
   Semana: 'Actividades',
   Coberturas: 'Actividades',
   'Carta Gantt (PME)': 'Actividades',
@@ -62,22 +62,27 @@ const APP_OF: Record<string, string> = {
   Acuerdos: 'Libro de Clases',
   Planificador: 'Clases y Material',
   'Banco de material': 'Clases y Material',
-  'Usuarios y permisos': 'Administración',
-  'Cargas masivas': 'Administración',
-  Bitácora: 'Administración',
-  'Sistema y respaldos': 'Administración',
+  'Usuarios y permisos': 'Mantenimiento',
+  'Cargas masivas': 'Mantenimiento',
+  Bitácora: 'Mantenimiento',
+  'Sistema y respaldos': 'Mantenimiento',
 };
 
 /**
- * Abre una sección: elige la aplicación en el menú lateral y luego la sección (en móvil, desplegando
- * primero el menú).
+ * Abre una sección: en escritorio elige la aplicación en la barra superior y luego la sección del menú
+ * lateral; en móvil despliega el menú, elige la aplicación y luego la sección.
  */
 export async function goTo(page: Page, label: string) {
   const app = APP_OF[label];
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
-  const toggle = page.getByRole('button', { name: 'Menú', exact: true });
-  if (await toggle.isVisible()) await toggle.click();
-  const apps = page.getByRole('navigation', { name: 'Aplicaciones' });
-  if (await apps.count()) await apps.getByRole('link', { name: app, exact: true }).click();
-  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: label, exact: true }).click();
+  const toggle = page.getByRole('button', { name: 'Menú' });
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  if (await toggle.isVisible()) {
+    await toggle.click();
+    const switcher = nav.getByRole('button', { name: app, exact: true });
+    if (await switcher.count()) await switcher.click();
+  } else {
+    await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true }).click();
+  }
+  await nav.getByRole('link', { name: label, exact: true }).click();
 }

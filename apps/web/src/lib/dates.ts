@@ -45,6 +45,22 @@ export function formatDate(iso: unknown, withDay = false): string {
   return withDay ? `${dayName(iso.slice(0, 10))} ${base}` : base;
 }
 
+const MONTH_NAMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «Martes 22 de diciembre de 2026». */
+export function longDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(iso)) return '';
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const day = dayName(iso.slice(0, 10));
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${d} de ${MONTH_NAMES[(m ?? 1) - 1]} de ${y}`;
+}
+
+/** «Miércoles 23» (título corto de un día que no es hoy). */
+export function shortDay(iso: string): string {
+  const day = dayName(iso.slice(0, 10));
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${Number(iso.slice(8, 10))}`;
+}
+
 export function formatDateTime(ms: unknown): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
   return new Intl.DateTimeFormat('es-CL', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms));

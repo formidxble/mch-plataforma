@@ -6,17 +6,18 @@ import { idTokenFor } from './backend';
 import { expect, goTo, test } from './fixtures';
 
 test.describe('ingreso y sesión', () => {
-  test('docente: Mi día con horario y actividades; sin administración', async ({ page, login }) => {
+  test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
     await login('docente');
     await expect(page.getByText('Lenguaje')).toBeVisible();
     await expect(page.getByText('Consejo de profesores')).toBeVisible();
-    const toggle = page.getByRole('button', { name: 'Menú', exact: true });
-    if (await toggle.isVisible()) await toggle.click();
+    const toggle = page.getByRole('button', { name: 'Menú' });
+    const mobile = await toggle.isVisible();
+    if (mobile) await toggle.click();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+    const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
     await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
-    await expect(apps.filter({ hasText: 'Administración' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Mi día' })).toBeVisible();
+    await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Hoy', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
   });
 
@@ -26,7 +27,7 @@ test.describe('ingreso y sesión', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Mi día' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toHaveCount(0);
   });
 
   test('salir borra token, sessionStorage e IndexedDB', async ({ page, login }) => {
@@ -57,7 +58,7 @@ test.describe('ingreso y sesión', () => {
     await expect(page.getByText('Sesión cerrada por inactividad.')).toBeVisible();
   });
 
-  test('búsqueda rápida Ctrl+K y carga diferida de Administración', async ({ page, login, isMobile }) => {
+  test('búsqueda rápida Ctrl+K y carga diferida de Mantenimiento', async ({ page, login, isMobile }) => {
     test.skip(isMobile, 'Atajo de teclado solo en escritorio');
     await login('admin');
     await page.keyboard.press('Control+k');
@@ -132,7 +133,7 @@ test.describe('gestión', () => {
     await page.getByRole('button', { name: 'Salir' }).click();
     await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
     await goTo(page, 'Permisos y licencias');
     await page.getByRole('button', { name: 'Resolver' }).click();
     const selects = page.getByRole('combobox', { name: /Cobertura/ });
@@ -177,7 +178,7 @@ test.describe('material', () => {
     await page.getByRole('button', { name: 'Salir' }).click();
     await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
     await goTo(page, 'Banco de material');
     await page.getByRole('tab', { name: /Por revisar/ }).click();
     await page.getByRole('button', { name: 'Mover' }).click();

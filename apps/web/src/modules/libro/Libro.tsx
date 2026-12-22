@@ -30,6 +30,16 @@ function inScope(courses: string[], id: string) {
   return courses.includes('*') || courses.includes(id);
 }
 
+/** Color de las tarjetas por ciclo, como en Trayectoria Escolar. */
+function cicloTone(ciclo: string): string {
+  const c = ciclo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (c.includes('pre') || c.includes('parvul')) return 'rosa';
+  if (c.includes('primer')) return 'amarillo';
+  if (c.includes('segundo')) return 'verde';
+  if (c.includes('media')) return 'azul';
+  return '';
+}
+
 function Cursos() {
   const { user } = useApp();
   const core = useTables(['courses']);
@@ -50,7 +60,7 @@ function Cursos() {
             {list
               .filter((c) => (str(c.ciclo) || 'Cursos') === ci)
               .map((c) => (
-                <a key={c.id} className="course-card" href={`#/cursos/${encodeURIComponent(c.id)}`}>
+                <a key={c.id} className={`course-card ${cicloTone(ci)}`} href={`#/cursos/${encodeURIComponent(c.id)}`}>
                   <strong>{str(c.name) || c.id}</strong>
                   <span className="muted small">{str(c.jornada)}</span>
                 </a>
