@@ -43,6 +43,8 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
    - Solo el autor, los usuarios explícitamente listados en `shared_with[]` y quienes tengan `libro.protocolos` reciben el contenido.
    - Para el resto de usuarios con acceso al estudiante, el servidor redacta el contenido antes de enviarlo (solo entrega `{ id, date, area, kind, restricted: true }` o lo omite según política).
 
+**Implementación (`backends/api-libro/src/policy.ts`):** el redactado entrega solo `{ id, rev, date, area, kind, student_id, course_id, status, restricted: true }`. Las áreas de cada perfil están en `ROLE_AREAS` (`backends/shared/rbac.ts`). Los perfiles `libro.quick_only` solo ven registros `normal` de su área y los propios, y solo registran `atencion` del área `enfermeria`. Acuerdos, planes y evidencias de un estudiante deben llevar `course_id` para aplicar el alcance.
+
 ### Reemplazos docentes (`replaces_user_id`)
 - Cuando un funcionario reemplaza a un titular con licencia médica:
   - En `API_CORE`: hereda el horario (`schedule_blocks`) del titular para cálculos de disponibilidad y coberturas.

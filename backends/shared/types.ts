@@ -122,3 +122,8 @@ export type HmacSha256 = (message: string, secret: string) => ArrayLike<number>;
 export interface GoogleTokenInfo {
   fetch(idToken: string): Record<string, unknown>;
 }
+
+/** Cliente HTTP saliente (UrlFetchApp) para APIs externas como Groq. */
+export interface HttpClient {
+  request(url: string, opts: { method: 'get' | 'post'; headers?: Record<string, string>; json?: unknown }): { status: number; body: string };
+}

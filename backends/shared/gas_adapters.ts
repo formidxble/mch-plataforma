@@ -4,7 +4,7 @@
  * Prohibido usar SpreadsheetApp: todo pasa por el servicio avanzado `Sheets` (API v4) y `Drive` (API v3).
  */
 import { ApiError } from './errors';
-import type { CacheStore, Clock, DriveApi, DriveFileMeta, GoogleTokenInfo, HmacSha256, MailSender, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, GoogleTokenInfo, HmacSha256, HttpClient, MailSender, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
 
 export function gasSheetsApi(): SheetsApi {
   return {
@@ -203,6 +203,20 @@ export function gasGoogleTokenInfo(): GoogleTokenInfo {
       } catch {
         throw new ApiError('UPSTREAM_ERROR', 'Respuesta inesperada de Google.');
       }
+    },
+  };
+}
+
+export function gasHttp(): HttpClient {
+  return {
+    request(url, opts) {
+      const res = UrlFetchApp.fetch(url, {
+        method: opts.method,
+        headers: opts.headers ?? {},
+        muteHttpExceptions: true,
+        ...(opts.json !== undefined ? { contentType: 'application/json', payload: JSON.stringify(opts.json) } : {}),
+      });
+      return { status: res.getResponseCode(), body: res.getContentText() };
     },
   };
 }

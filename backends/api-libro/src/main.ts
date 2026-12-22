@@ -1,11 +1,32 @@
 /**
- * API_LIBRO · Cursos y estudiantes (DB_LIBRO_<AAAA>, sharding anual).
- * Fase 0: health, sync y mutate (solo administradores) + bootstrapSpreadsheets() y emitirTokenPrueba() (solo editor).
- * Requiere además la propiedad DB_AUDIT_<AAAA>_ID (creada por API_CORE) para la bitácora.
+ * API_LIBRO · Cursos y estudiantes (DB_LIBRO_<AAAA>).
+ * RBAC por curso y confidencialidad, PIN de asistencia, años cerrados, IA anonimizada, correo y administración.
+ * Solo desde el editor: bootstrapSpreadsheets(), emitirTokenPrueba() e instalarTriggers().
  */
+import { adminActions } from '../../shared/admin';
+import { aiActions, mailActions } from '../../shared/ai_mail';
+import { gasDrive, gasHttp, gasMail } from '../../shared/gas_adapters';
 import { createGasApp } from '../../shared/gas_app';
+import { libroActions } from './actions';
+import { libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
 
-const app = createGasApp({ service: 'API_LIBRO', version: '0.1.0', servedBooks: ['DB_LIBRO'] });
+const served = ['DB_LIBRO'];
+
+const app = createGasApp({
+  service: 'API_LIBRO',
+  version: '0.2.0',
+  servedBooks: served,
+  authorize: libroAuthorize,
+  recordFilter: libroRecordFilter,
+  prepareOps: libroPrepareOps,
+  actions: {
+    ...libroActions(),
+    ...aiActions({ perms: ['libro.create_events', 'libro.course_events'], http: gasHttp }),
+    ...mailActions({ perms: ['libro.create_events'], mail: gasMail }),
+    ...adminActions(served, { importTables: { grades: ['core.imports'], attendance: ['core.imports'] }, drive: gasDrive }),
+  },
+  dailyActions: ['admin.backup'],
+});
 
 export const doGet = app.doGet;
 export const doPost = app.doPost;

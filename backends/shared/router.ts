@@ -69,6 +69,11 @@ export interface RouterConfig {
   deps: EngineDeps & { props: PropertyStore; hmac: HmacSha256 };
   /** Política de acceso por acción/libro/tablas. Por defecto: solo administradores. */
   authorize?: (user: SessionClaims, ctx: AccessContext) => boolean;
+  /**
+   * Ajusta las operaciones ya autorizadas antes de escribir (sellar autor, forzar confidencialidad,
+   * convertir un PIN en hash). Puede lanzar `VALIDATION_ERROR`.
+   */
+  prepareOps?: (user: SessionClaims, ctx: AccessContext) => MutateOp[];
   /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
   recordFilter?: (user: SessionClaims) => RecordFilter | undefined;
   minSessionVer?: (sub: string) => number | null;
@@ -191,8 +196,10 @@ export function createRouter(cfg: RouterConfig) {
     if (!tables.every((t) => typeof t === 'string')) throw validation('Cada operación debe indicar su tabla');
     const book = resolveBook(tables as string[]);
     const hb = openBook(book, payload.year);
-    guard(user, { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[], current: currentReader(hb) });
-    const result = hb.mutate(ops as MutateOp[], { userId: user.sub });
+    const access: AccessContext = { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[], current: currentReader(hb) };
+    guard(user, access);
+    const finalOps = cfg.prepareOps ? cfg.prepareOps(user, access) : (ops as MutateOp[]);
+    const result = hb.mutate(finalOps, { userId: user.sub });
     audit(user, result);
     return { ok: true, rev: result.rev, data: { results: result.results } };
   }

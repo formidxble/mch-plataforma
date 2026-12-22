@@ -28,6 +28,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 - Triggers automáticos (respaldo diario, alerta de cuota y compactación semanal).
 
 ## Fase 2 · `API_LIBRO` (Cursos y Estudiantes)
+> **Estado:** implementados la política por curso y confidencialidad con redacción de reservados (`backends/api-libro/src/policy.ts`), sellado de autor y confidencialidad forzada, `course.setPin`/`course.checkInPin`, `archive.read`, `ai.complete` (pool Groq, anonimización obligatoria) y `mail.send` (solo dominio institucional), importación de notas/asistencia, respaldo y cierre de año. `libro.protocolos` nunca es implícito por ser admin.
 - `sync`/`mutate` sobre `DB_LIBRO_<AAAA>`: `student_events`, `course_events`, `agreements`, `attendance`, `grades`, `plans`, `evidences`.
 - Enforcement estricto server-side de confidencialidad (`normal` / `area` / `restricted`) y reemplazos (`replaces_user_id`).
 - `course.checkInPin`, `archive.read` (consulta bajo demanda de años cerrados), `ai.complete` (pool multi-clave Groq con anonimización) y `mail.send`.
