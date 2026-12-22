@@ -7,7 +7,9 @@
  *
  * Confidencialidad (`student_events`, `evidences`):
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
- * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`.
+ * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`. El resto con acceso al
+ *   curso recibe el mismo redactado que `restricted` (marcado `confidentiality: 'area'`), para saber que
+ *   existe un registro reservado de otra área sin ver su contenido.
  * - `restricted`: autor, `shared_with[]` y `libro.protocolos`. El resto con acceso al curso recibe solo
  *   `{ id, rev, date, area, kind, student_id, course_id, restricted: true }`. Forzado con `kind = 'protocolo'`
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
@@ -57,13 +59,14 @@ function confidentialAccess(u: SessionClaims, r: Record<string, unknown>): 'full
   if (author || protocolos(u)) return 'full';
   if (quick(u)) return level === 'normal' && roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
   if (level === 'normal') return 'full';
-  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
+  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'redacted';
   if (sharedWith(r).includes(u.sub)) return 'full';
   return 'redacted';
 }
 
 function redact(r: HeadlessRecord): HeadlessRecord {
-  const out: Record<string, unknown> = { restricted: true, confidentiality: 'restricted' };
+  const confidentiality = str(r.confidentiality) === 'area' ? 'area' : 'restricted';
+  const out: Record<string, unknown> = { restricted: true, confidentiality };
   for (const f of REDACTED_FIELDS) if (r[f] !== undefined) out[f] = r[f];
   return out as HeadlessRecord;
 }

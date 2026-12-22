@@ -37,7 +37,7 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 
 ### Niveles de confidencialidad en `student_events` y `evidences`
 1. **`normal`:** visible para todo funcionario autorizado a ver ese estudiante/curso (excepto perfiles `libro.quick_only`).
-2. **`area`:** visible solo para el autor, administradores con permiso explícito y funcionarios de la misma área (ej. notas internas de orientación o salud).
+2. **`area`:** contenido visible solo para el autor, quienes tienen `libro.protocolos` y funcionarios de la misma área (ej. notas internas de orientación, PIE o salud). El resto con acceso al curso lo ve como **«reservado»** (mismo redactado que `restricted`, con `confidentiality: 'area'`): sabe que existe y de qué área es, pero no ve el contenido ni descarga el archivo. Los perfiles `libro.quick_only` no lo ven.
 3. **`restricted` (Protocolos y casos reservados):**
    - Forzado automáticamente en servidor cuando `kind === 'protocolo'`.
    - Solo el autor, los usuarios explícitamente listados en `shared_with[]` y quienes tengan `libro.protocolos` reciben el contenido.
