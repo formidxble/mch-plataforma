@@ -62,6 +62,7 @@ const APP_OF: Record<string, string> = {
   Acuerdos: 'Libro de Clases',
   Planificador: 'Clases y Material',
   'Banco de material': 'Clases y Material',
+  'Currículo y SIMCE': 'Clases y Material',
   'Usuarios y permisos': 'Mantenimiento',
   'Cargas masivas': 'Mantenimiento',
   Bitácora: 'Mantenimiento',

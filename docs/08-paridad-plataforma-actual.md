@@ -98,8 +98,10 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Cesta de clase | ❌ | |
 | Tablero de planificación (tipo hoja de cálculo, colores SR/SEP/PIE) | 🟡 | Hay planificaciones por autor; falta el tablero |
 | Calendario de evaluaciones | ❌ | |
-| Cobertura de OA y preparación | ❌ | Requiere el catálogo oficial de OA |
-| Estándares SIMCE y trayectorias (mapa, escalera, simulador) | ❌ | Requiere la matriz de estándares SIMCE |
+| Catálogo de OA por unidad y ejes (Bases Curriculares, incl. electivos HC) | ✅ | «Currículo y SIMCE» y selección de OA en el Planificador (catálogo 2026.1) |
+| Cobertura de OA y preparación | ❌ | El catálogo ya está; falta cruzarlo con el material del banco |
+| Estándares SIMCE: descriptores y vínculo con los OA | ✅ | Pestaña «Estándares SIMCE»; el Planificador guarda los estándares de los OA elegidos |
+| Trayectorias SIMCE (mapa, escalera, simulador) | ❌ | Se pueden construir sobre el catálogo |
 | Revisión de material por docente (auditoría UTP) | 🟡 | Hay aprobar o rechazar propuestas |
 | Impresión y copias | ❌ | |
 | Reubicación en Drive | ✅ | Incluye cuarentena por datos personales |
@@ -107,7 +109,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 ## 6. Orden de trabajo
 
 1. **Marca y navegación** (§1). Sin cambios de servidor.
-2. **Catálogos oficiales:** importar OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC). Habilita cobertura, estándares, trayectorias y el tablero de planificación.
+2. ✅ **Catálogos oficiales:** OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC), en `apps/web/public/catalogo/oa-catalog.json`. Se generan con `scripts/catalogo/importar-catalogo.ts`. Habilita cobertura, estándares, trayectorias y el tablero de planificación. Falta Educación Parvularia (Pre-Kínder y Kínder): no venía en las planillas de origen.
 3. **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos.
 4. **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal.
 5. **Material:** vista previa, cesta, tablero, calendario de evaluaciones, cobertura y SIMCE.

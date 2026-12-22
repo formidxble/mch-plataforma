@@ -1048,6 +1048,119 @@ legend {
   gap: 0.4rem;
 }
 
+/* Currículo: Objetivos de Aprendizaje y Estándares SIMCE */
+.oa-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.oa-item {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+.oa-item:first-child {
+  border-top: 0;
+}
+.oa-item p {
+  margin: 0 0 0.35rem;
+}
+.oa-code {
+  align-self: start;
+  justify-self: start;
+  padding: 0.15rem 0.5rem;
+  border-radius: 7px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.oa-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.simce-chip {
+  min-height: 0;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  box-shadow: none;
+  border: 1px solid var(--info-bd);
+  background: var(--info-bg);
+  color: var(--info);
+}
+.simce-chip.progresion {
+  border-color: var(--warn-bd);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.simce-chip.indirecto {
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--muted);
+}
+.simce-chip:hover:not(:disabled) {
+  filter: brightness(0.96);
+  background: var(--info-bg);
+}
+.simce-chip.static {
+  display: inline-block;
+}
+.std-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0 1rem;
+}
+.std-level {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  padding: 0.75rem;
+  border-radius: var(--r-ctl);
+  border: 1px solid var(--warn-bd);
+  background: var(--warn-bg);
+}
+.std-level.ok {
+  border-color: var(--ok-bd);
+  background: var(--ok-bg);
+}
+.std-level.info {
+  border-color: var(--info-bd);
+  background: var(--info-bg);
+}
+.std-level p {
+  margin: 0.2rem 0 0;
+}
+.oa-pick {
+  max-height: 22rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: 0.25rem 0.75rem;
+  background: #fff;
+}
+.oa-pick label {
+  display: grid;
+  grid-template-columns: auto 3.6rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.oa-pick label:first-child {
+  border-top: 0;
+}
+.oa-pick input {
+  margin-top: 0.2rem;
+}
+
 /* Tables */
 .table-wrap {
   overflow-x: auto;

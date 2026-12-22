@@ -54,6 +54,7 @@ export const NAV: NavItem[] = [
   { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Seguimiento', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/planificador', label: 'Planificador', app: 'material', section: 'Planificación de clases', icon: 'planificador', keywords: 'unidades clases oa planificación', visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
   { path: '/banco', label: 'Banco de material', app: 'material', section: 'Banco docente', icon: 'banco', keywords: 'guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
+  { path: '/curriculo', label: 'Currículo y SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'curriculo', keywords: 'oa objetivos aprendizaje bases curriculares estándares simce unidades ejes', visible: (u) => can(u, 'material.view') },
   { path: '/admin/usuarios', label: 'Usuarios y permisos', app: 'admin', section: 'Personas', icon: 'usuarios', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
   { path: '/admin/importar', label: 'Cargas masivas', app: 'admin', section: 'Datos', icon: 'importar', keywords: 'sige importar csv notas horarios', visible: (u) => can(u, 'core.imports') },
   { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Datos', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
