@@ -19,10 +19,13 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 | --- | --- | --- | --- |
 | **`admin`** | Total (incluye lazy-load de Administración, cargas masivas, cierre de año, RBAC, auditoría, respaldos) | Total (incluye confidenciales si tiene permiso `libro.protocolos`) | Total (incluye reubicación Drive y cuarentena PII) |
 | **`directivo_utp`** | Lectura y edición de calendario, coberturas, horarios, espacios, PME | Fichas, eventos de estudiante/curso, notas, planes, reportes | Total + auditoría de cobertura y reubicaciones |
-| **`convivencia`** | Vista docente + lectura calendario/horarios | Total convivencia, entrevistas, acuerdos, planes y **`libro.protocolos`** (confidenciales) | Solo lectura |
+| **`convivencia`** | Vista docente + lectura calendario/horarios | Total convivencia, entrevistas, acuerdos, planes, **asistencia** y **`libro.protocolos`** (confidenciales) | Solo lectura |
 | **`pie`** | Vista docente + lectura calendario/horarios | Fichas de sus cursos/estudiantes PIE, eventos área PIE, planes PIE, respaldos | Lectura + planificación |
 | **`docente`** | **Vista docente** (Mi día, Mi semana, Pedir espacio, Permisos con material) | Sus cursos asignados (`assigned_courses`): registro de eventos, acuerdos, paneo de curso, asistencia/notas lectura | Banco de material + Planificación de unidades y clases |
 | **`asistente_enfermeria`** | Vista docente | Registro rápido (`anotacion`, `enfermeria` + Seguro ISL, asistencia/atrasos) **sin acceso a historial confidencial ni fichas sensibles** | Sin acceso o solo lectura básica |
+| **`paradocente`** | Vista docente | Solo **toma y corrección de asistencia** (`libro.attendance_edit`) de todo el colegio, o de sus cursos si tiene `assigned_courses`. Ve la lista de estudiantes sin RUN ni dirección; **no ve fichas, registros, acuerdos ni planes** | Sin acceso |
+
+> **Asistencia (decisión del colegio, diciembre de 2026):** la marcan y corrigen el equipo directivo (`admin`, `directivo_utp`, `convivencia`) y los paradocentes (`paradocente`). Los docentes solo la consultan.
 
 > **Implementación:** los permisos por defecto de cada perfil están en `backends/shared/rbac.ts` (`ROLE_PERMS`) y la política de lectura/escritura de `API_CORE` en `backends/api-core/src/policy.ts`. Son una traducción de esta tabla y **deben validarse con el colegio**. `libro.protocolos` nunca viene por defecto con `admin`: se otorga explícitamente.
 

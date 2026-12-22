@@ -31,7 +31,7 @@ export const ALL_PERMS = [
 
 export type Perm = (typeof ALL_PERMS)[number];
 
-export const ROLES = ['admin', 'directivo_utp', 'convivencia', 'pie', 'docente', 'asistente_enfermeria'] as const;
+export const ROLES = ['admin', 'directivo_utp', 'convivencia', 'pie', 'docente', 'asistente_enfermeria', 'paradocente'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** `libro.protocolos` no es parte del perfil admin: se otorga explícitamente (docs/05 §2). */
@@ -51,14 +51,16 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
     'material.plan_edit',
     'material.relocate',
   ],
-  convivencia: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'libro.protocolos', 'libro.reports', 'material.view'],
+  convivencia: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'libro.protocolos', 'libro.attendance_edit', 'libro.reports', 'material.view'],
   pie: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],
   docente: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],
   asistente_enfermeria: ['libro.create_events', 'libro.quick_only'],
+  /** Paradocentes (inspectoría): toman y corrigen la asistencia; no ven fichas ni registros. */
+  paradocente: ['libro.attendance_edit'],
 };
 
 /** Perfiles para los que `assigned_courses` vacío significa todo el establecimiento. */
-const SCHOOL_WIDE: ReadonlySet<Role> = new Set<Role>(['admin', 'directivo_utp', 'convivencia']);
+const SCHOOL_WIDE: ReadonlySet<Role> = new Set<Role>(['admin', 'directivo_utp', 'convivencia', 'paradocente']);
 
 export function isRole(v: unknown): v is Role {
   return typeof v === 'string' && (ROLES as readonly string[]).includes(v);
@@ -96,6 +98,7 @@ export const ROLE_AREAS: Record<Role, readonly string[]> = {
   pie: ['pie'],
   docente: ['docente'],
   asistente_enfermeria: ['enfermeria'],
+  paradocente: ['inspectoria'],
 };
 
 export function roleAreas(role: string): readonly string[] {

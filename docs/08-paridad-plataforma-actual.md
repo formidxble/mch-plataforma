@@ -51,7 +51,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Panel general, «Mis acciones», buscador de estudiantes | ✅ | «Inicio»: indicadores, alertas preventivas, próximos días y mis registros recientes |
 | Ficha del estudiante (línea de tiempo, documentos, planes, notas) | 🟡 | Falta la ficha de matrícula y el historial de años anteriores en la misma vista |
 | Registro rápido (anotación, atención) | ✅ | «Registrar → Registro rápido»: anotación positiva, negativa u observación para varios estudiantes del curso a la vez |
-| Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Toma del día (P/A/T/J) y grilla mensual; el servidor calcula los totales y conserva los migrados. Faltan el respaldo de la justificación y el control por curso |
+| Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Toma del día (P/A/T/J) y grilla mensual; el servidor calcula los totales y conserva los migrados. La marcan el equipo directivo y los paradocentes; los docentes la consultan. Faltan el respaldo de la justificación y el control por curso |
 | Enfermería: atención rápida, panel, estadísticas, seguro escolar (ISL), salud | 🟡 | Panel con estadísticas del día y del mes, atención desde la búsqueda y hoja imprimible del seguro escolar. Falta la ficha de salud |
 | Entrevistas: agenda, calendario, registro, firmadas, previas, informe, metas | 🟡 | Agenda de entrevistas (acuerdo con fecha y hora) con próximas y pasadas sin cerrar; faltan la firma y el informe |
 | Cartas con formatos y plantillas de correo | ❌ | |

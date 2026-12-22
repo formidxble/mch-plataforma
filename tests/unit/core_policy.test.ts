@@ -93,6 +93,13 @@ describe('API_CORE · lectura', () => {
     expect(rows(ENF, 'students').map((s) => s.id)).toEqual(['stu_1']);
   });
 
+  it('paradocente ve la lista de todo el colegio para la asistencia, sin RUT ni dirección', () => {
+    const para = rows(session('usr_para', 'paradocente'), 'students');
+    expect(para.map((s) => s.id)).toEqual(['stu_1', 'stu_2']);
+    expect(para[0]).not.toHaveProperty('rut');
+    expect(para[0]).not.toHaveProperty('direccion');
+  });
+
   it('PME requiere core.pme_view', () => {
     expect(code(post(DOC, 'sync', { tables: ['pme_projects'] }))).toBe('FORBIDDEN');
     expect(code(post(UTP, 'sync', { tables: ['pme_projects', 'pme_tasks'] }))).toBe('OK');

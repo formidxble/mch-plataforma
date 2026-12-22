@@ -70,6 +70,8 @@ describe('registro rápido por lista', () => {
     expect(registrarTabs(u('docente')).map((t) => t.id)).toEqual(['rapido', 'asistencia']);
     expect(registrarTabs(u('directivo_utp')).map((t) => t.id)).toEqual(['rapido', 'asistencia', 'enfermeria']);
     expect(registrarTabs(u('asistente_enfermeria')).map((t) => t.id)).toEqual(['enfermeria']);
+    expect(registrarTabs(u('paradocente')).map((t) => t.id)).toEqual(['asistencia']);
+    expect(registrarTabs(u('convivencia')).map((t) => t.id)).toEqual(['rapido', 'asistencia']);
   });
 });
 

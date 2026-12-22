@@ -24,6 +24,7 @@ const ROLE_LABELS: Record<string, string> = {
   pie: 'PIE',
   docente: 'Docente',
   asistente_enfermeria: 'Enfermería',
+  paradocente: 'Paradocente / Inspectoría',
 };
 
 function routeView(path: string, items: NavItem[]): ReactNode {
