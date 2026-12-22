@@ -11,6 +11,8 @@ Tres proyectos `clasp` independientes (`api-core`, `api-libro`, `api-material`) 
 | `google_auth.ts` | Validación del ID token de Google (audiencia, emisor, correo verificado, dominio `hd`). |
 | `jwt_auth.ts` | Firma y verificación JWT HS256 (algoritmo fijo, comparación en tiempo constante, `exp` ≤ 6 h, emisor, revocación por `sessionVer`) y RBAC básico (`hasPerm`, `canAccessCourse`). |
 | `drive_v3.ts` | Archivos sobre Drive API v3: subida validada (nombre, tipo permitido, ≤ 10 MiB, base64 canónico) con bloqueo `QUOTA_BLOCKED` al 95 %, lectura autorizada por carpeta, reubicación idempotente y nivel de cuota (`ok`/`warn`/`blocked`). |
+| `files_actions.ts` | `files.upload` / `files.get` reutilizables: valida antes de subir, registra metadatos (nunca base64 en celdas), papelera si el registro falla y lectura solo con el registro visible. |
+| `admin.ts`, `ai_mail.ts` | `admin.importBatch`, `admin.backup`, `admin.closeYear`; `ai.complete` (Groq, anonimizado) y `mail.send`. |
 | `bootstrap.ts` | `bootstrapSpreadsheets()`: crea o repara los libros del servicio desde `schemas/headless-tables.json`. |
 | `audit.ts` | Bitácora append-only en `DB_AUDIT_<AAAA>.audit_log` (sin contenido de registros). |
 | `router.ts` | Contrato HTTP/JSON (`health`, `sync`, `mutate`, `admin.diagnostico`) con errores tipados. |
@@ -48,7 +50,9 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
      - `GOOGLE_CLIENT_ID`: ID de cliente OAuth «Aplicación web» del proyecto de Google Cloud del colegio (lo usa el frontend con Google Identity Services y el backend para validar la audiencia).
      - `BOOTSTRAP_ADMIN_EMAIL`: correo institucional del primer administrador. Se crea en su primer ingreso y deja de tener efecto cuando existe un admin activo.
      - `ALLOWED_DOMAIN` (opcional): por defecto `andaliensur.cl`.
-   - Solo en `api-libro` (y `api-material` si usa IA): `GROQ_KEYS` (claves Groq separadas por coma) y `GROQ_MODEL` (opcional). `ALLOWED_DOMAIN` también limita `mail.send`.
+   - En `api-libro` y `api-material`: `GROQ_KEYS` (claves Groq separadas por coma) y `GROQ_MODEL` (opcional). En `api-libro`, `ALLOWED_DOMAIN` también limita `mail.send`.
+   - Solo en `api-libro`: `LIBRO_EVIDENCIAS_FOLDER_ID` (carpeta restringida de evidencias).
+   - Solo en `api-material`: `MATERIAL_ENTRADA_FOLDER_ID` (subidas pendientes de revisión), `MATERIAL_BANCO_FOLDER_ID`, `MATERIAL_ARCHIVO_FOLDER_ID` y `MATERIAL_CUARENTENA_FOLDER_ID` (restringida: solo administración).
 3. Con la cuenta institucional, ejecutar `bootstrapSpreadsheets` desde el editor de Apps Script en `api-core`, `api-libro` y `api-material` (la primera vez Google pide autorizar Sheets, Drive y solicitudes externas). Cada uno crea sus libros y guarda los IDs en sus propiedades (`DB_CORE_ID`, `DB_LIBRO_<AAAA>_ID`, ...).
 4. Copiar la propiedad `DB_AUDIT_<AAAA>_ID` creada por `api-core` a `api-libro` y `api-material` para que también escriban la bitácora.
 5. En cada proyecto, ejecutar `instalarTriggers` una vez: deja la `tareaDiaria` a las 03:00 (respaldo en Drive; en `api-core` además alerta de cuota por correo a los admins).
@@ -60,7 +64,7 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
 
 Permisos (`oauthScopes`): `spreadsheets`, `drive` y `script.external_request` (la descarga de archivos usa el endpoint REST de Drive API v3 con el token del propio script).
 
-> `api-core` aplica su política RBAC por tabla (`backends/api-core/src/policy.ts`). En `api-libro` y `api-material`, `sync` y `mutate` siguen aceptando solo administradores hasta implementar su RBAC por curso y confidencialidad (Fases 2–3).
+> Cada backend aplica su política RBAC: `api-core/src/policy.ts` (por tabla), `api-libro/src/policy.ts` (por curso y confidencialidad) y `api-material/src/policy.ts` (banco, planificaciones y cuarentena PII).
 
 ## Cierre de año
 

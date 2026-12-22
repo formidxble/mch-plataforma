@@ -34,6 +34,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 - `course.checkInPin`, `archive.read` (consulta bajo demanda de años cerrados), `ai.complete` (pool multi-clave Groq con anonimización) y `mail.send`.
 
 ## Fase 3 · `API_MATERIAL` (Banco de Material y Planificación)
+> **Estado:** implementados la política de material (`backends/api-material/src/policy.ts`): banco visible con `material.view`, propuestas docentes `pendiente`, planificaciones por autor con UTP/admin como revisores y `pii_quarantine` solo para admin con `material.quarantine_admin`; `files.upload`/`files.get` (compartidos con `evidences` de API_LIBRO), `files.relocate` atómico con reversión del movimiento en Drive ante `409`, `ai.complete` para planificar, importación y respaldo diario. El catálogo curricular tiene su estructura en `schemas/oa-catalog.json`; falta cargar los OA y estándares oficiales del MINEDUC con un script de importación (no se inventan contenidos).
 - `sync`/`mutate` sobre `DB_MATERIAL`: `materials`, `unit_plannings`, `pii_quarantine` (solo admin).
 - `files.relocate` autenticado con JWT + RBAC vía Drive API v3.
 - Integración del catálogo curricular MINEDUC + Estándares y Trayectorias SIMCE (JSON estático versionado en el repo) con `school_weeks` de `API_CORE`.

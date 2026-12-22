@@ -169,7 +169,11 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       if (def?.lockConfidentiality || str(data.kind) === 'protocolo' || flags.confidencial === true) level = 'restricted';
       data.confidentiality = level;
     }
-    if (op.table === 'evidences' && !['normal', 'area', 'restricted'].includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');
+    if (op.table === 'evidences') {
+      if (!['normal', 'area', 'restricted'].includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');
+      // El archivo en Drive solo lo fija files.upload (o una importación): no se puede apuntar a otro archivo.
+      for (const f of ['drive_id', 'file_name', 'mime_type', 'size']) data[f] = cur ? (cur[f] ?? null) : null;
+    }
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
       // El hash del PIN y la asistencia por PIN solo los escribe el servidor (course.setPin / course.checkInPin).

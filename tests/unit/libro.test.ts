@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { libroActions } from '../../backends/api-libro/src/actions';
+import { EVIDENCE_FOLDER_PROP, libroFileActions } from '../../backends/api-libro/src/files';
 import { libroAuthorize, libroPrepareOps, libroRecordFilter } from '../../backends/api-libro/src/policy';
 import { aiActions, mailActions, piiFindings } from '../../backends/shared/ai_mail';
 import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
@@ -47,6 +48,7 @@ function router() {
     prepareOps: libroPrepareOps,
     actions: {
       ...libroActions(),
+      ...libroFileActions(() => env.drive),
       ...aiActions({ perms: ['libro.create_events'], http: () => http }),
       ...mailActions({ perms: ['libro.create_events'], mail: () => mail }),
     },
@@ -253,5 +255,43 @@ describe('IA y correo', () => {
     expect(code(post(DOC, 'mail.send', { to: ['jefe@example.cl'], subject: 'Aviso', body: 'Hola' }))).toBe('RATE_LIMIT');
     mail.quota = 100;
     expect(code(post(ENF, 'mail.send', { to: ['jefe@example.cl'], subject: 'Aviso', body: 'Hola' }))).toBe('OK');
+  });
+});
+
+describe('API_LIBRO · evidencias en Drive', () => {
+  const CARPETA = 'carpeta_evidencias_01';
+  const b64 = Buffer.alloc(32, 1).toString('base64');
+  const up = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: 'certificado.pdf', mimeType: 'application/pdf', dataBase64: b64, scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', kind: 'certificado', title: 'Certificado', ...extra });
+  beforeEach(() => env.props.set(EVIDENCE_FOLDER_PROP, CARPETA));
+
+  it('sube con autor sellado; nada de base64 en la planilla', () => {
+    const r = post(DOC, 'files.upload', up('ev_1', { uploaded_by: 'usr_otro' }));
+    expect(code(r)).toBe('OK');
+    const rec = data<{ record: HeadlessRecord }>(r).record;
+    expect(rec).toMatchObject({ uploaded_by: 'usr_doc', file_name: 'certificado.pdf', course_id: 'crs_1a' });
+    expect(env.drive.files.get(rec.drive_id as string)!.parents).toEqual([CARPETA]);
+    expect(JSON.stringify(rec)).not.toContain(b64);
+  });
+
+  it('fuera del curso o sin permiso: FORBIDDEN antes de subir', () => {
+    expect(code(post(DOC_2, 'files.upload', up('ev_2')))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'files.upload', up('ev_3', { confidentiality: 'secreta' })))).toBe('VALIDATION_ERROR');
+    expect(env.drive.calls.createFile).toBe(0);
+  });
+
+  it('files.get: reservado solo para quien ve el registro completo', () => {
+    expect(code(post(DOC, 'files.upload', up('ev_r', { confidentiality: 'restricted' })))).toBe('OK');
+    expect(code(post(DOC, 'files.get', { id: 'ev_r' }))).toBe('OK');
+    expect(code(post(DOC_B, 'files.get', { id: 'ev_r' }))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'files.get', { id: 'ev_r' }))).toBe('OK');
+    expect(code(post(DOC_2, 'files.get', { id: 'ev_r' }))).toBe('FORBIDDEN');
+  });
+
+  it('mutate no puede redirigir drive_id a otro archivo', () => {
+    expect(code(post(DOC, 'files.upload', up('ev_a')))).toBe('OK');
+    const ajeno = env.drive.seed({ parents: [CARPETA] });
+    const op = { table: 'evidences', op: 'upsert', id: 'ev_b', expectedRev: 0, data: { scope_type: 'student', student_id: 'stu_1', course_id: 'crs_1a', kind: 'otro', drive_id: ajeno.id } };
+    expect(code(post(DOC, 'mutate', { ops: [op] }))).toBe('OK');
+    expect(code(post(DOC, 'files.get', { id: 'ev_b' }))).toBe('FORBIDDEN');
   });
 });

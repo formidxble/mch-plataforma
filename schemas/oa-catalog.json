@@ -1,0 +1,26 @@
+{
+  "$comment": "Catálogo curricular estático y versionado (docs/02 §5, oa_catalog). Solo estructura: los Objetivos de Aprendizaje y Estándares SIMCE se cargan desde las Bases Curriculares oficiales del MINEDUC con un script de importación; no se inventan ni se copian textos de terceros sin licencia.",
+  "catalog_version": "0.0.0-estructura",
+  "fuente": "Pendiente: Bases Curriculares MINEDUC vigentes",
+  "actualizado": null,
+  "formato": {
+    "oa": {
+      "id": "oa_<curso>_<asignatura>_<codigo> (minúsculas, sin espacios)",
+      "codigo": "Código oficial del OA, p. ej. OA 3",
+      "curso": "Identificador de nivel, p. ej. 1b, 2m",
+      "asignatura": "Identificador de asignatura",
+      "unidad": "Número o nombre corto de la unidad sugerida (opcional)",
+      "eje": "Eje temático",
+      "descripcion": "Texto oficial del objetivo",
+      "estandares_simce": ["id de estándar SIMCE vinculado"]
+    },
+    "estandar_simce": {
+      "id": "sim_<asignatura>_<nivel>_<codigo>",
+      "asignatura": "Identificador de asignatura",
+      "nivel": "Nivel evaluado",
+      "descripcion": "Texto oficial del estándar"
+    }
+  },
+  "oas": [],
+  "estandares_simce": []
+}

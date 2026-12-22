@@ -149,6 +149,8 @@ Reemplaza `save`, `batch`, `remove` y decenas de endpoints ad-hoc.
 - `files.upload`: verifica cuota (`QUOTA_BLOCKED`), sube archivo binario vía Drive API v3 a la carpeta estructurada correspondiente y registra metadatos en `evidences` (o `materials` en `API_MATERIAL`).
 - `files.get`: valida permisos de acceso al registro padre (incluyendo confidencialidad) y retorna stream base64 o enlace autorizado.
 - `files.relocate` *(solo `API_MATERIAL`)*: mueve/archiva/envía a cuarentena PII un recurso en Drive + actualiza `DB_MATERIAL.materials` de forma atómica con validación JWT + rol UTP/Admin.
+- **Implementación:** `files.upload` recibe `{ id, name, mimeType, dataBase64, ...metadatos }` con `id` generado por el cliente (`mat_…` o `ev_…`). Valida permisos y metadatos **antes** de subir; si el registro falla, el archivo va a la papelera. En `API_MATERIAL` todo entra a la carpeta de entrada como `pendiente`; en `API_LIBRO` se aplican las mismas reglas que `mutate` (curso, autor sellado, confidencialidad). `drive_id` y los datos del archivo no se pueden cambiar por `mutate`. `files.get { id }` responde `FORBIDDEN` sin distinguir inexistencia de falta de acceso y nunca lee la carpeta de cuarentena.
+- **`files.relocate { id, expectedRev, destino: "banco" | "archivo" | "cuarentena", reason? }`:** `banco` → `status: activo`, `archivo` → `archivado`, `cuarentena` → `cuarentena` (exige `reason` y crea/actualiza `pii_quarantine` `qrn_<sufijo>`). Sacar de cuarentena exige admin con `material.quarantine_admin`. Si la escritura responde `409`, el archivo vuelve a sus carpetas originales.
 - `files.quota` *(solo `API_CORE` admin)*: consulta `Drive.About.get({ fields: 'storageQuota' })`.
 
 ### 2.6 Acciones de dominio especializadas (mínimas y acotadas)
