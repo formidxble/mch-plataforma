@@ -156,4 +156,5 @@ Solo para flujos que requieren lógica atómica de servidor más allá de `mutat
 - `admin.closeYear`: respaldo completo + congelación de `DB_GESTION_<AAAA>` y `DB_LIBRO_<AAAA>` + creación de libros del año siguiente + promoción de estudiantes en `DB_CORE.students`.
 - `admin.backup` / `admin.restore`: snapshot completo y restauración segura (no toca años cerrados).
 - `admin.audit` / `admin.accessSummary`: lectura paginada de `DB_AUDIT_<AAAA>` y tabla O(1) `user_access_summary`.
+- `admin.diagnostico` *(los 3 backends, desde Fase 0)*: solo administradores. Informa `service`, `version`, `activeYear`, qué libros atendidos tienen su ID configurado (`books`), si la bitácora del año está configurada (`audit`) y `jwt: true` (el token se verificó con el `JWT_SECRET` de ese backend). Nunca devuelve IDs ni secretos.
 - `admin.aiKeys`: gestión del pool de API Keys Groq en `PropertiesService` (nunca expone las claves completas).

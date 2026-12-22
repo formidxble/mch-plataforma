@@ -2,7 +2,7 @@
  * Enrutador unificado del contrato HTTP/JSON (docs/03). Lógica pura: recibe el cuerpo/parámetros y
  * devuelve el objeto de respuesta; `gas_app.ts` lo envuelve en `doGet`/`doPost` de Apps Script.
  *
- * Fase 0: expone `health`, `sync` y `mutate`. Hasta que cada servicio implemente sus políticas RBAC por
+ * Fase 0: expone `health`, `sync`, `mutate` y `admin.diagnostico`. Hasta que cada servicio implemente sus políticas RBAC por
  * tabla, curso y confidencialidad (Fases 1-3), la política por defecto solo permite `sync`/`mutate`
  * a administradores (seguro por defecto).
  */
@@ -48,7 +48,8 @@ export interface RouterConfig {
   logger?: { error(...args: unknown[]): void; warn(...args: unknown[]): void };
 }
 
-const MAX_BODY_CHARS = 5_000_000;
+/** Cabe un archivo de 10 MiB en base64 (~13,98 M caracteres) más el sobre JSON. */
+const MAX_BODY_CHARS = 14_500_000;
 
 export function createRouter(cfg: RouterConfig) {
   const logger = cfg.logger ?? console;
@@ -87,6 +88,8 @@ export function createRouter(cfg: RouterConfig) {
           return doSync(user, payload);
         case 'mutate':
           return doMutate(user, payload);
+        case 'admin.diagnostico':
+          return diagnostico(user);
         default:
           throw validation(`Acción desconocida: ${String(req.action)}`);
       }
@@ -95,6 +98,23 @@ export function createRouter(cfg: RouterConfig) {
 
   function health(): ApiSuccess {
     return { ok: true, data: { service: cfg.service, version: cfg.version, time: cfg.deps.clock.now() } };
+  }
+
+  /**
+   * Solo administradores: qué libros y bitácora tiene configurados este backend (solo presencia, nunca IDs ni secretos).
+   * Si el token se verificó, `JWT_SECRET` coincide con el de quien lo firmó.
+   */
+  function diagnostico(user: SessionClaims): ApiSuccess {
+    if (!isAdmin(user)) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
+    const year = resolveYear(undefined);
+    const books: Record<string, boolean> = {};
+    for (const key of cfg.servedBooks) {
+      const book = cfg.schema.books[key];
+      if (book) books[key] = cfg.deps.props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined)) !== null;
+    }
+    const auditBook = cfg.schema.books.DB_AUDIT;
+    const audit = auditBook ? cfg.deps.props.get(bookPropertyKey(auditBook, santiagoYear(cfg.deps.clock.now()))) !== null : false;
+    return { ok: true, data: { service: cfg.service, version: cfg.version, activeYear: year, books, audit, jwt: true } };
   }
 
   function doSync(user: SessionClaims, payload: Record<string, unknown>): ApiSuccess {

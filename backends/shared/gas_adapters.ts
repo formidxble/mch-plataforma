@@ -4,7 +4,7 @@
  * Prohibido usar SpreadsheetApp: todo pasa por el servicio avanzado `Sheets` (API v4) y `Drive` (API v3).
  */
 import { ApiError } from './errors';
-import type { CacheStore, Clock, DriveApi, HmacSha256, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
+import type { CacheStore, Clock, DriveApi, DriveFileMeta, HmacSha256, LockProvider, PropertyStore, SheetInfo, SheetSpec, SheetsApi } from './types';
 
 export function gasSheetsApi(): SheetsApi {
   return {
@@ -90,15 +90,62 @@ export function gasProps(): PropertyStore {
   return { get: (k) => p.getProperty(k), set: (k, v) => void p.setProperty(k, v) };
 }
 
+const DRIVE_FIELDS = 'id,name,mimeType,size,parents,trashed';
+
+function toMeta(f: GasDrive.File): DriveFileMeta {
+  return {
+    id: f.id ?? '',
+    name: f.name ?? '',
+    mimeType: f.mimeType ?? '',
+    size: Number(f.size ?? 0) || 0,
+    parents: f.parents ?? [],
+    trashed: f.trashed === true,
+  };
+}
+
+/** 404 o sin permiso → FORBIDDEN (no revela si el archivo existe); el resto → UPSTREAM_ERROR. */
+function driveCall<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e);
+    if (/not ?found|404|403|insufficient|permission/i.test(msg)) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+    throw new ApiError('UPSTREAM_ERROR', 'Drive no respondió correctamente. Reintente en unos minutos.');
+  }
+}
+
 export function gasDrive(): DriveApi {
   return {
-    moveToFolder(fileId, folderId) {
-      const file = Drive.Files.get(fileId, { fields: 'parents', supportsAllDrives: true });
-      Drive.Files.update({}, fileId, null, {
-        addParents: folderId,
-        removeParents: (file.parents ?? []).join(','),
-        supportsAllDrives: true,
-      });
+    getFile(fileId) {
+      return driveCall(() => toMeta(Drive.Files.get(fileId, { fields: DRIVE_FIELDS, supportsAllDrives: true })));
+    },
+    createFile(meta, dataBase64) {
+      const blob = Utilities.newBlob(Utilities.base64Decode(dataBase64), meta.mimeType, meta.name);
+      return driveCall(() => toMeta(Drive.Files.create(meta, blob, { fields: DRIVE_FIELDS, supportsAllDrives: true })));
+    },
+    setParents(fileId, add, remove) {
+      driveCall(() =>
+        Drive.Files.update({}, fileId, null, {
+          addParents: add.join(','),
+          removeParents: remove.join(','),
+          fields: 'id',
+          supportsAllDrives: true,
+        }),
+      );
+    },
+    getQuota() {
+      const q = driveCall(() => Drive.About.get({ fields: 'storageQuota(limit,usage)' })).storageQuota ?? {};
+      const limit = q.limit === undefined || q.limit === null || q.limit === '' ? null : Number(q.limit);
+      return { limit: limit !== null && Number.isFinite(limit) ? limit : null, usage: Number(q.usage ?? 0) || 0 };
+    },
+    readFileBase64(fileId) {
+      // El servicio avanzado no expone `alt=media` de forma fiable: se usa el endpoint REST v3 con el token del script.
+      const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
+      const res = UrlFetchApp.fetch(url, { headers: { Authorization: `Bearer ${ScriptApp.getOAuthToken()}` }, muteHttpExceptions: true });
+      const code = res.getResponseCode();
+      if (code === 404 || code === 403) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
+      if (code !== 200) throw new ApiError('UPSTREAM_ERROR', 'Drive no respondió correctamente. Reintente en unos minutos.');
+      return Utilities.base64Encode(res.getContent());
     },
   };
 }

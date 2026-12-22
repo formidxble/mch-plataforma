@@ -65,7 +65,39 @@ export interface Clock {
   now(): number;
 }
 
+/** Metadatos mínimos de un archivo en Drive (API v3). */
+export interface DriveFileMeta {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Bytes. Los documentos nativos de Google no informan tamaño: 0. */
+  size: number;
+  parents: string[];
+  trashed: boolean;
+}
+
+export interface DriveQuota {
+  /** Límite en bytes; `null` si la cuenta no informa límite (almacenamiento ilimitado o agrupado). */
+  limit: number | null;
+  usage: number;
+}
+
+/**
+ * Operaciones de bajo nivel sobre Drive API v3 (con `supportsAllDrives`).
+ * Las reglas (cuota, tipos permitidos, carpetas autorizadas) viven en `drive_v3.ts`.
+ */
 export interface DriveApi {
+  /** Lanza `ApiError('FORBIDDEN')` si el archivo no existe o la cuenta no tiene acceso. */
+  getFile(fileId: string): DriveFileMeta;
+  createFile(meta: { name: string; mimeType: string; parents: string[] }, dataBase64: string): DriveFileMeta;
+  setParents(fileId: string, add: string[], remove: string[]): void;
+  getQuota(): DriveQuota;
+  /** Contenido binario del archivo en base64 estándar. */
+  readFileBase64(fileId: string): string;
+}
+
+/** Lo único que `bootstrapSpreadsheets()` necesita de Drive: mover el libro a su carpeta. */
+export interface FolderMover {
   moveToFolder(fileId: string, folderId: string): void;
 }
 

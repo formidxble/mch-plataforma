@@ -7,7 +7,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 ## Fase 0 · Cimientos y Motor Headless Compartido (`backends/shared`)
 **Objetivo:** construir y probar localmente el motor reutilizable por los 3 backends Apps Script.
 
-> **Estado:** implementados el motor (`sheets_engine.ts`), JWT HS256 + RBAC básico (`jwt_auth.ts`), `bootstrap.ts`, `audit.ts` (append), `router.ts` (`health`, `sync`, `mutate`; solo admin hasta definir políticas por servicio), simulador local y suite Vitest. Pendientes: `drive_v3.ts` y la estructura de `apps/web` (Fase 4). Ver [`backends/README.md`](../backends/README.md).
+> **Estado:** implementados el motor (`sheets_engine.ts`), JWT HS256 + RBAC básico (`jwt_auth.ts`), `bootstrap.ts`, `audit.ts` (append), `router.ts` (`health`, `sync`, `mutate`; solo admin hasta definir políticas por servicio), simulador local y suite Vitest. `drive_v3.ts` (subida, lectura autorizada, reubicación y cuota) y proyectos `clasp` creados con el código subido. Pendientes: ejecutar `bootstrapSpreadsheets` en Google y la estructura de `apps/web` (Fase 4). Ver [`backends/README.md`](../backends/README.md).
 - Configurar estructura de monorepo (`apps/web`, `backends/shared`, `backends/api-core`, `backends/api-libro`, `backends/api-material`) con `clasp` y `appsscript.json` habilitando **Sheets API v4** y **Drive API v3**.
 - Implementar `backends/shared/`:
   - `sheets_engine.gs`: `batchGet`, `batchUpdate` (`RAW`), `append`, chunking >45k chars, manejo de `rev`, `expectedRev` (`409 CONFLICT`), soft-delete (`deleted_at`) e índices en `CacheService`.
