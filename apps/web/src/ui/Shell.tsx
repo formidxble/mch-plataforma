@@ -34,6 +34,8 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   if (path === '/espacios') return <Espacios />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
   if (path === '/pme' && allowed('/pme')) return <Pme />;
+  if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
+  if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path) || match('/estudiantes/:id', path) || path === '/acuerdos') && allowed('/cursos')) return <Libro path={path} />;
   if (path === '/banco' && allowed('/banco')) return <Material path={path} />;
   if (path === '/curriculo' && allowed('/curriculo')) return <Material path={path} />;

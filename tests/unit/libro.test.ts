@@ -311,3 +311,47 @@ describe('API_LIBRO · evidencias en Drive', () => {
     expect(code(post(DOC, 'files.get', { id: 'ev_b' }))).toBe('FORBIDDEN');
   });
 });
+
+describe('API_LIBRO · asistencia diaria', () => {
+  const att = (id: string, data: Record<string, unknown>, expectedRev = 0) => ({ table: 'attendance', op: 'upsert', id, expectedRev, data: { course_id: 'crs_1a', student_id: 'stu_1', month: '2026-03', ...data } });
+
+  it('el servidor calcula los totales y normaliza el mes', () => {
+    const r = post(UTP, 'mutate', { ops: [att('att_stu_1_202603', { month: '202603', days: { '02': { st: 'P' }, '03': { st: 'A' }, '04': { st: 'T' }, '05': { st: 'J', note: 'Certificado médico' } }, totals: { ausentes: 99 }, totals_base: { ausentes: 50 } })] });
+    expect(code(r)).toBe('OK');
+    const [rec] = rows(UTP, 'attendance');
+    expect(rec).toMatchObject({ month: '2026-03', totals: { ausentes: 2, atrasos: 1, justificados: 1, presentes: 2, registrados: 4 } });
+    expect(rec!.totals_base).toBeUndefined();
+    expect((rec!.days as Record<string, unknown>)['05']).toEqual({ st: 'J', note: 'Certificado médico' });
+  });
+
+  it('conserva los totales migrados sin detalle diario al marcar el primer día', () => {
+    seed('attendance', [{ id: 'att_migrado_202603', course_id: 'crs_1a', student_id: 'stu_1', month: '2026-03', days: {}, totals: { ausentes: 7 }, source: 'migracion_prototipo' }]);
+    const cur = rows(UTP, 'attendance')[0]!;
+    expect(code(post(UTP, 'mutate', { ops: [att('att_migrado_202603', { ...cur, days: { '20': { st: 'A' } } }, cur.rev)] }))).toBe('OK');
+    let rec = rows(UTP, 'attendance')[0]!;
+    expect(rec.totals_base).toMatchObject({ ausentes: 7 });
+    expect(rec.totals).toMatchObject({ ausentes: 8, registrados: 1 });
+    // Una segunda edición sigue sumando sobre la misma base (no la duplica).
+    expect(code(post(UTP, 'mutate', { ops: [att('att_migrado_202603', { ...rec, days: { '20': { st: 'P' }, '21': { st: 'A' } } }, rec.rev)] }))).toBe('OK');
+    rec = rows(UTP, 'attendance')[0]!;
+    expect(rec.totals).toMatchObject({ ausentes: 8, presentes: 1, registrados: 2 });
+  });
+
+  it('rechaza días, estados o meses inválidos y cambios de estudiante', () => {
+    expect(code(post(UTP, 'mutate', { ops: [att('att_stu_1_202602', { month: '2026-02', days: { '30': { st: 'A' } } })] }))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', { ops: [att('att_stu_1_202603', { days: { '03': { st: 'X' } } })] }))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', { ops: [att('att_stu_1_202613', { month: '2026-13' })] }))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', { ops: [att('att_stu_1_202603', { days: { '03': { st: 'A', note: 'x'.repeat(201) } } })] }))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', { ops: [att('att_stu_1_202603', { days: { '03': { st: 'A' } } })] }))).toBe('OK');
+    const cur = rows(UTP, 'attendance')[0]!;
+    expect(code(post(UTP, 'mutate', { ops: [att('att_stu_1_202603', { ...cur, student_id: 'stu_2' }, cur.rev)] }))).toBe('VALIDATION_ERROR');
+  });
+
+  it('solo quien tiene libro.attendance_edit marca asistencia, y dentro de sus cursos', () => {
+    expect(code(post(DOC, 'mutate', { ops: [att('att_stu_1_202603', { days: { '03': { st: 'A' } } })] }))).toBe('FORBIDDEN');
+    expect(code(post(ENF, 'mutate', { ops: [att('att_stu_1_202603', { days: { '03': { st: 'A' } } })] }))).toBe('FORBIDDEN');
+    const DOC_ASIST = session('usr_doc', 'docente', ['crs_1a'], ['libro.attendance_edit']);
+    expect(code(post(DOC_ASIST, 'mutate', { ops: [att('att_stu_1_202603', { days: { '03': { st: 'A' } } })] }))).toBe('OK');
+    expect(code(post(DOC_ASIST, 'mutate', { ops: [att('att_stu_3_202603', { course_id: 'crs_2a', student_id: 'stu_3', days: { '03': { st: 'A' } } })] }))).toBe('FORBIDDEN');
+  });
+});

@@ -8,6 +8,8 @@ import { Badge, Card, Empty, Page, Plan, Status, Tabs } from './ui';
 import { EventForm } from './EventForm';
 import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts';
 import { match } from '../../ui/router';
+import { AgendarEntrevista, Inicio } from './Inicio';
+import { Registrar } from './Registrar';
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 
@@ -20,6 +22,8 @@ function visibleTables(u: { role: string; perms: string[] }): string[] {
 export default function Libro({ path }: { path: string }) {
   const course = match('/cursos/:id', path);
   const student = match('/estudiantes/:id', path);
+  if (path === '/libro') return <Inicio />;
+  if (path === '/registro' || path.startsWith('/registro/')) return <Registrar path={path} />;
   if (course) return <Curso id={course.id!} />;
   if (student) return <Estudiante id={student.id!} />;
   if (path === '/acuerdos') return <Acuerdos />;
@@ -171,6 +175,7 @@ function Estudiante({ id }: { id: string }) {
   const libro = useTables(tables);
   const [tab, setTab] = useState('registro');
   const [adding, setAdding] = useState(false);
+  const [agendar, setAgendar] = useState(false);
   const [archive, setArchive] = useState<{ year: number; data: Record<string, Rec[]> } | null>(null);
   const s = byId(studentsT.data.students ?? []).get(id);
   const users = byId(core.data.users ?? []);
@@ -202,12 +207,20 @@ function Estudiante({ id }: { id: string }) {
         </>
       }
       actions={
-        <a href={`#/cursos/${encodeURIComponent(str(s?.course_id))}`} className="button-like ghost">
-          Ver curso
-        </a>
+        <div className="row">
+          {!quick && can(user, 'libro.create_events') ? (
+            <button className="ghost" onClick={() => setAgendar(true)}>
+              Agendar entrevista
+            </button>
+          ) : null}
+          <a href={`#/cursos/${encodeURIComponent(str(s?.course_id))}`} className="button-like ghost">
+            Ver curso
+          </a>
+        </div>
       }
     >
       <Status loading={libro.loading} error={libro.error} onRetry={() => void libro.refresh()} />
+      {agendar ? <AgendarEntrevista studentId={id} onClose={() => setAgendar(false)} /> : null}
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'registro' ? (
         <>

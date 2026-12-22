@@ -5,6 +5,8 @@
  * solo se ve y se escribe dentro de los cursos del JWT (`'*'` = todo el colegio). En `agreements`, `plans`
  * y `evidences` de un estudiante, el cliente debe enviar también `course_id`.
  *
+ * Asistencia: el servidor valida los días y calcula los totales (`shared/attendance.ts`).
+ *
  * Confidencialidad (`student_events`, `evidences`):
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
  * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`. El resto con acceso al
@@ -15,6 +17,7 @@
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
  */
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
+import { prepareAttendance } from '../../shared/attendance';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -177,6 +180,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       // El archivo en Drive solo lo fija files.upload (o una importación): no se puede apuntar a otro archivo.
       for (const f of ['drive_id', 'file_name', 'mime_type', 'size']) data[f] = cur ? (cur[f] ?? null) : null;
     }
+    if (op.table === 'attendance') return { ...op, data: prepareAttendance(data, cur) };
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
       // El hash del PIN y la asistencia por PIN solo los escribe el servidor (course.setPin / course.checkInPin).

@@ -3,7 +3,7 @@
  * sobre el simulador del motor headless.
  */
 import { idTokenFor } from './backend';
-import { expect, goTo, test } from './fixtures';
+import { expect, goTo, test, todayParts } from './fixtures';
 
 test.describe('ingreso y sesión', () => {
   test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
@@ -110,6 +110,80 @@ test.describe('libro', () => {
     await page.getByRole('button', { name: 'Guardar registro' }).click();
     await expect(page.getByText('Registro guardado.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'student_events')[0]).toMatchObject({ area: 'enfermeria', kind: 'atencion', flags: { seguro_escolar: true } });
+  });
+});
+
+test.describe('libro de uso diario', () => {
+  test('UTP toma asistencia del día; suma a las inasistencias migradas y alerta en el panel', async ({ page, login, backend }) => {
+    const { today } = todayParts();
+    const month = today.slice(0, 7);
+    backend.seed('DB_LIBRO', 'attendance', [{ id: `att_${'f'.repeat(32)}_${month.replace('-', '')}`, student_id: 'stu_1', course_id: 'crs_1a', month, days: {}, totals: { ausentes: 3 } }]);
+    await login('utp');
+    await goTo(page, 'Registrar');
+    await page.getByRole('tab', { name: 'Asistencia', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Asistencia del día' })).toBeVisible();
+    await page.getByLabel('Curso').selectOption('crs_1a');
+    await page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true }).click();
+    await page.getByRole('button', { name: 'Marcar el resto presente' }).click();
+    await page.getByRole('button', { name: 'Guardar asistencia' }).click();
+    await expect(page.getByText('Asistencia guardada.')).toBeVisible();
+    const rows = backend.rows('DB_LIBRO', 'attendance');
+    const day = today.slice(8, 10);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.student_id === 'stu_1')).toMatchObject({ month, days: { [day]: { st: 'A' } }, totals: { ausentes: 4, registrados: 1 } });
+    expect(rows.find((r) => r.student_id === 'stu_2')).toMatchObject({ month, days: { [day]: { st: 'P' } }, totals: { ausentes: 0, presentes: 1 } });
+    await goTo(page, 'Inicio');
+    const group = page.locator('.alert-group', { hasText: 'Inasistencias reiteradas este mes' });
+    await expect(group).toContainText('Ana Ficticia Uno');
+    await expect(group.locator('.badge')).toHaveText('4');
+  });
+
+  test('docente: registro rápido para todo el curso y entrevista agendada en la agenda', async ({ page, login, backend }) => {
+    await login('docente');
+    await goTo(page, 'Registrar');
+    await expect(page.getByRole('heading', { name: 'Registro rápido' })).toBeVisible();
+    await page.getByRole('button', { name: 'Seleccionar todos' }).click();
+    await page.getByLabel('Resumen').fill('Trabajo colaborativo destacado en la feria científica.');
+    await page.getByRole('button', { name: 'Registrar para 2 estudiantes' }).click();
+    await expect(page.getByText('2 registros guardados.')).toBeVisible();
+    const saved = backend.rows('DB_LIBRO', 'student_events');
+    expect(saved.map((r) => r.student_id).sort()).toEqual(['stu_1', 'stu_2']);
+    expect(saved[0]).toMatchObject({ kind: 'anotacion', area: 'docente', author_id: 'usr_docente', details: { polaridad: 'positiva', origen: 'registro_rapido' } });
+
+    await page.goto('/#/estudiantes/stu_2');
+    await page.getByRole('button', { name: 'Agendar entrevista' }).click();
+    await page.getByLabel('Hora').fill('15:30');
+    await page.getByLabel('Motivo').fill('Revisar compromisos de lectura');
+    await page.getByRole('button', { name: 'Agendar', exact: true }).click();
+    await expect(page.getByText('Entrevista agendada.')).toBeVisible();
+    expect(backend.rows('DB_LIBRO', 'agreements')[0]).toMatchObject({ scope_id: 'stu_2', kind: 'entrevista', time: '15:30', status: 'pendiente', responsible_id: 'usr_docente' });
+    await goTo(page, 'Inicio');
+    await page.getByRole('tab', { name: 'Agenda de entrevistas (1)' }).click();
+    await expect(page.getByText('Revisar compromisos de lectura')).toBeVisible();
+  });
+
+  test('enfermería: panel del día, atención desde la búsqueda y hoja del seguro escolar', async ({ page, login, backend }) => {
+    const { today } = todayParts();
+    backend.seed('DB_LIBRO', 'student_events', [
+      { id: 'sev_isl', student_id: 'stu_3', course_id: 'crs_2a', date: today, area: 'enfermeria', kind: 'atencion', author_id: 'usr_enf', confidentiality: 'normal', status: 'registrado', flags: { seguro_escolar: true }, details: { motivo: 'Golpe en la rodilla', intervencion: 'Hielo y reposo', hora_accidente: '10:15', lugar_accidente: 'Patio central', tipo_accidente: 'escolar', circunstancias: 'Tropezó jugando' } },
+    ]);
+    await login('enf');
+    await goTo(page, 'Inicio');
+    await expect(page.getByRole('heading', { name: 'Enfermería' })).toBeVisible();
+    await expect(page.getByText('Golpe en la rodilla')).toBeVisible();
+    await page.getByLabel('Buscar estudiante para la atención').fill('bruno');
+    await page.getByRole('button', { name: /Bruno Ficticio Dos/ }).click();
+    await page.getByLabel('Motivo').fill('Dolor de cabeza');
+    await page.getByLabel('Intervención realizada').fill('Reposo y control');
+    await page.getByRole('button', { name: 'Guardar registro' }).click();
+    await expect(page.getByText('Registro guardado.')).toBeVisible();
+    expect(backend.rows('DB_LIBRO', 'student_events').find((r) => r.student_id === 'stu_2')).toMatchObject({ area: 'enfermeria', kind: 'atencion' });
+
+    await page.getByRole('link', { name: 'Seguro escolar' }).click();
+    await expect(page.getByRole('heading', { name: 'Seguro escolar' })).toBeVisible();
+    await expect(page.getByText('Patio central')).toBeVisible();
+    await expect(page.getByText('En el establecimiento')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
   });
 });
 
