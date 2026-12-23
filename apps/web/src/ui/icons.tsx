@@ -2,6 +2,7 @@
 import {
   BookOpen,
   Building2,
+  CalendarCheck,
   CalendarDays,
   CalendarOff,
   ClipboardList,
@@ -45,6 +46,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   cursos: School,
   acuerdos: ListChecks,
   planificador: NotebookPen,
+  evaluaciones: CalendarCheck,
   banco: Library,
   curriculo: Target,
   cobertura: ChartColumn,

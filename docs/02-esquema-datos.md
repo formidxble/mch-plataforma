@@ -78,6 +78,7 @@ Todo lo relacionado con cursos y estudiantes del año escolar. Al ejecutar el ci
 | `grades` | `grd_<stuId>_<period>` | `id`, `rev`, `course_id`, `student_id`, `period`, `updated_at`, `deleted_at`, `schema_v` | Notas cargadas desde plataforma (`period`: `S1`, `S2`, `FINAL`): `promedio_general`, `asignaturas[]` (`nombre`, `notas[]`, `final`), `updated_source`. |
 | `plans` | `pln_<uuid>` | `id`, `rev`, `scope_type`, `scope_id`, `area`, `status`, `updated_at`, `deleted_at`, `schema_v` | Planes de apoyo unificados (individuales, PIE y de curso): `type`, `objective`, `strategies[]`, `evaluation[]`, `evidence_ids[]`. |
 | `evidences` | `ev_<uuid>` | `id`, `rev`, `scope_type`, `scope_id`, `event_id`, `kind`, `drive_id`, `updated_at`, `deleted_at`, `schema_v` | Archivos en Drive y visores externos: `title`, `file_name`, `mime_type`, `external_url` (para Google Sites / informes DIA), `cert_dates` (`inicio`, `termino`, `dias_habiles` si es certificado médico), `confidentiality`, `uploaded_by`. |
+| `evaluations` | `evl_<uuid>` | `id`, `rev`, `date`, `course_id`, `asignatura`, `author_id`, `updated_at`, `updated_by`, `deleted_at`, `schema_v` | Calendario de evaluaciones por curso: `tipo` (`prueba`, `trabajo`, `disertacion`, `control`, `formativa`, `otra`), `titulo`, `notas` (sin datos de estudiantes), `oas` (≤30 OA del catálogo), `plan_id` opcional. Escriben quienes registran eventos del curso; cada autor edita lo suyo y UTP todo. Se advierte sobre 2 sumativas por curso y día. |
 
 ---
 

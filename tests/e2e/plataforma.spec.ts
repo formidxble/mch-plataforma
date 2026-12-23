@@ -427,6 +427,46 @@ test.describe('material', () => {
   });
 });
 
+test.describe('calendario de evaluaciones', () => {
+  test('el docente agenda una evaluación con OA y se advierte la carga del día', async ({ page, login, backend }) => {
+    const { today } = todayParts();
+    // Primer día hábil del mes en curso (la cuadrícula es de lunes a viernes).
+    const day = [...Array(7).keys()].map((i) => i + 1).find((d) => {
+      const wd = new Date(`${today.slice(0, 8)}${String(d).padStart(2, '0')}T12:00:00Z`).getUTCDay();
+      return wd >= 1 && wd <= 5;
+    })!;
+    const date = `${today.slice(0, 8)}${String(day).padStart(2, '0')}`;
+    backend.seed('DB_LIBRO', 'evaluations', [
+      { id: 'evl_lenguaje', date, course_id: 'crs_1a', asignatura: 'lenguaje-y-comunicacion', tipo: 'prueba', titulo: 'Comprensión lectora', author_id: 'usr_utp' },
+      { id: 'evl_ciencias', date, course_id: 'crs_1a', asignatura: 'ciencias-naturales', tipo: 'trabajo', titulo: 'Maqueta de animales', author_id: 'usr_utp' },
+    ]);
+    await login('docente');
+    await goTo(page, 'Calendario de evaluaciones');
+    await expect(page.getByRole('cell', { name: `${day}: 2 evaluaciones` })).toBeVisible();
+    await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toHaveCount(0);
+
+    await page.getByRole('button', { name: `Agregar evaluación el ${day}`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nueva evaluación' });
+    await expect(dialog.getByText('Ese día el curso ya tiene 2 evaluaciones sumativas. Considere otra fecha.')).toBeVisible();
+    await dialog.getByLabel('Asignatura', { exact: true }).selectOption({ label: 'Matemática' });
+    await dialog.getByLabel('Título', { exact: true }).fill('Prueba de números');
+    await dialog.getByRole('checkbox').first().check();
+    await dialog.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Evaluación guardada.')).toBeVisible();
+    await expect(page.getByRole('cell', { name: `${day}: 3 evaluaciones` })).toBeVisible();
+    await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toBeVisible();
+    const saved = backend.rows('DB_LIBRO', 'evaluations').find((e) => e.titulo === 'Prueba de números');
+    expect(saved).toMatchObject({ date, course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', author_id: 'usr_docente' });
+    expect(saved!.oas).toHaveLength(1);
+
+    // La evaluación de otra persona se ve sin poder editarla.
+    await page.getByRole('button', { name: 'Maqueta de animales', exact: true }).click();
+    const ajena = page.getByRole('dialog', { name: 'Maqueta de animales' });
+    await expect(ajena.getByText('Trabajo / proyecto')).toBeVisible();
+    await expect(ajena.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+  });
+});
+
 test.describe('dotación', () => {
   test('docentes y carga: estado SR/SEP, filtro, horas por docente y edición', async ({ page, login, backend }) => {
     await login('utp');

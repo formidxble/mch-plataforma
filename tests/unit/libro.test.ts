@@ -368,3 +368,36 @@ describe('API_LIBRO · asistencia diaria', () => {
     expect(code(post(PARA, 'mutate', { ops: [ev] }))).toBe('FORBIDDEN');
   });
 });
+
+describe('API_LIBRO · calendario de evaluaciones', () => {
+  const evl = (id: string, extra: Record<string, unknown> = {}, expectedRev = 0) => ({ table: 'evaluations', op: 'upsert', id, expectedRev, data: { date: '2026-05-12', course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', titulo: 'Prueba de fracciones', ...extra } });
+
+  it('el docente registra en sus cursos; el servidor sella el autor y normaliza', () => {
+    expect(code(post(DOC, 'mutate', { ops: [evl('evl_1', { author_id: 'usr_otro', titulo: '  Prueba de fracciones ', oas: ['oa_1b_matematica_5', 'oa_1b_matematica_5'], extra: 'x' })] }))).toBe('OK');
+    const [r] = rows(DOC_B, 'evaluations');
+    expect(r).toMatchObject({ author_id: 'usr_doc', titulo: 'Prueba de fracciones', oas: ['oa_1b_matematica_5'], tipo: 'prueba', notas: '', plan_id: '' });
+    expect(r).not.toHaveProperty('extra');
+    // Fuera de su curso: ni lo ve ni lo registra.
+    expect(rows(DOC_2, 'evaluations')).toHaveLength(0);
+    expect(code(post(DOC_2, 'mutate', { ops: [evl('evl_2', { course_id: 'crs_1a' })] }))).toBe('FORBIDDEN');
+  });
+
+  it('cada autor edita las suyas; UTP y admin, todas', () => {
+    post(DOC, 'mutate', { ops: [evl('evl_1')] });
+    const [r] = rows(DOC, 'evaluations');
+    expect(code(post(DOC_B, 'mutate', { ops: [evl('evl_1', { titulo: 'Cambio ajeno' }, r!.rev)] }))).toBe('FORBIDDEN');
+    expect(code(post(UTP, 'mutate', { ops: [evl('evl_1', { date: '2026-05-13' }, r!.rev)] }))).toBe('OK');
+    const [r2] = rows(DOC, 'evaluations');
+    expect(r2).toMatchObject({ date: '2026-05-13', author_id: 'usr_doc' });
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'evaluations', op: 'delete', id: 'evl_1', expectedRev: r2!.rev }] }))).toBe('OK');
+    expect(rows(ADMIN, 'evaluations')).toHaveLength(0);
+  });
+
+  it('rechaza fecha, curso, asignatura, tipo, título u OA inválidos; enfermería no accede', () => {
+    expect(code(post(UTP, 'mutate', { ops: [evl('evl_x', { course_id: '1a' })] }))).toBe('VALIDATION_ERROR');
+    for (const bad of [{ date: '2026-02-30' }, { asignatura: 'Matemática' }, { tipo: 'examen' }, { titulo: '' }, { oas: ['con espacio'] }, { plan_id: 'x' }]) {
+      expect(code(post(DOC, 'mutate', { ops: [evl('evl_x', bad)] }))).toBe('VALIDATION_ERROR');
+    }
+    expect(code(post(ENF, 'sync', { tables: ['evaluations'] }))).toBe('FORBIDDEN');
+  });
+});

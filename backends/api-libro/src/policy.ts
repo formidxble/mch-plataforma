@@ -7,6 +7,10 @@
  *
  * Asistencia: el servidor valida los días y calcula los totales (`shared/attendance.ts`).
  *
+ * Calendario de evaluaciones (`evaluations`): lo ven quienes ven el curso (`libro.course_events` o
+ * `libro.view_fichas`); lo registran quienes tienen `libro.course_events`, y cada autor edita las suyas
+ * (UTP con `libro.edit_fichas` y admin, todas).
+ *
  * Confidencialidad (`student_events`, `evidences`):
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
  * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`. El resto con acceso al
@@ -18,6 +22,7 @@
  */
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { prepareAttendance } from '../../shared/attendance';
+import { prepareEvaluation } from './evaluation_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -87,6 +92,7 @@ function canReadTable(u: SessionClaims, table: string): boolean {
     case 'evidences':
       return hasPerm(u, 'libro.view_fichas');
     case 'course_events':
+    case 'evaluations':
       return hasPerm(u, 'libro.course_events') || hasPerm(u, 'libro.view_fichas');
     default:
       return false;
@@ -115,6 +121,7 @@ function writePerm(u: SessionClaims, table: string): boolean {
     case 'evidences':
       return hasPerm(u, 'libro.create_events');
     case 'course_events':
+    case 'evaluations':
       return hasPerm(u, 'libro.course_events');
     case 'attendance':
       return hasPerm(u, 'libro.attendance_edit');
@@ -140,7 +147,7 @@ function areaAllowed(u: SessionClaims, table: string, area: string, kind: string
 }
 
 /** Campo de autoría por tabla (solo el autor o quien tenga `libro.edit_fichas` edita lo ajeno). */
-const AUTHOR_FIELD: Record<string, string> = { student_events: 'author_id', course_events: 'author_id', evidences: 'uploaded_by' };
+const AUTHOR_FIELD: Record<string, string> = { student_events: 'author_id', course_events: 'author_id', evaluations: 'author_id', evidences: 'uploaded_by' };
 
 export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') return ctx.tables.every((t) => canReadTable(u, t));
@@ -182,6 +189,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       for (const f of ['drive_id', 'file_name', 'mime_type', 'size']) data[f] = cur ? (cur[f] ?? null) : null;
     }
     if (op.table === 'attendance') return { ...op, data: prepareAttendance(data, cur) };
+    if (op.table === 'evaluations') return { ...op, data: prepareEvaluation(data) };
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
       // El hash del PIN y la asistencia por PIN solo los escribe el servidor (course.setPin / course.checkInPin).

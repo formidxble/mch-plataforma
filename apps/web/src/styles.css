@@ -2827,3 +2827,196 @@ button.cell-btn {
 button.cell-btn {
   justify-content: flex-end;
 }
+
+/* Calendario de evaluaciones */
+.eva-bar {
+  align-items: flex-end;
+}
+.eva-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: var(--h-input);
+}
+.eva-month strong {
+  min-width: 9.5rem;
+  text-align: center;
+}
+.eva-grid {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+.eva-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.eva-head > div {
+  padding: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+.eva-day {
+  min-height: 6.5rem;
+  padding: 0.35rem 0.4rem 0.45rem;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.eva-row > .eva-day:last-child {
+  border-right: 0;
+}
+.eva-day.out {
+  background: #fafbfd;
+}
+.eva-day.out .eva-num {
+  color: var(--line-strong);
+}
+.eva-day.today .eva-num {
+  background: var(--navy);
+  color: #fff;
+}
+.eva-day.overloaded {
+  background: var(--warn-bg);
+}
+.eva-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.eva-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+button.eva-add {
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  opacity: 0;
+  font-weight: 700;
+}
+.eva-day:hover button.eva-add,
+button.eva-add:focus-visible {
+  opacity: 1;
+}
+button.eva-chip {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0.2rem 0.4rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  box-shadow: none;
+  text-align: left;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.eva-chip-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+.eva-prueba {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe !important;
+}
+.eva-trabajo {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0 !important;
+}
+.eva-disertacion {
+  background: #faf5ff;
+  color: #7e22ce;
+  border-color: #e9d5ff !important;
+}
+.eva-control {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fed7aa !important;
+}
+.eva-formativa {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #e2e8f0 !important;
+}
+.eva-otra {
+  background: #fefce8;
+  color: #a16207;
+  border-color: #fde68a !important;
+}
+button.eva-chip:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+.eva-tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.eva-list-title {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.6rem;
+}
+@media (max-width: 760px) {
+  .eva-head > div {
+    font-size: 0.68rem;
+    padding: 0.35rem 0.25rem;
+    text-align: center;
+  }
+  .eva-day {
+    min-height: 4.5rem;
+    padding: 0.25rem;
+  }
+  .eva-chip-title,
+  .eva-chip span {
+    display: none;
+  }
+  button.eva-chip {
+    font-size: 0.66rem;
+    padding: 0.15rem 0.25rem;
+  }
+  button.eva-add {
+    opacity: 0.55;
+    font-weight: 400;
+    color: var(--muted);
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+}
+@media print {
+  .eva-day {
+    min-height: 5.5rem;
+  }
+  button.eva-chip {
+    display: block !important;
+    white-space: normal;
+  }
+  .eva-list-title,
+  .eva-list-title + .table-wrap {
+    display: none;
+  }
+}

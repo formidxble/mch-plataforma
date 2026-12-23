@@ -98,7 +98,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Vista previa del archivo | ✅ | Visor de Drive con la cuenta institucional de cada usuario, ficha curricular y OA |
 | Cesta de clase | ✅ | Se guarda en la pestaña (`sessionStorage`) y se lleva a una clase existente o nueva del Planificador |
 | Tablero de planificación (tipo hoja de cálculo, colores SR/SEP/PIE) | ✅ | Es «Docentes y carga» de Mantenimiento: ver §4 |
-| Calendario de evaluaciones | ❌ | |
+| Calendario de evaluaciones | ✅ | Compartido en el servidor (tabla `evaluations`, API_LIBRO 0.6.0): mes de lunes a viernes por curso, OA evaluados, aviso de carga diaria, copiar e imprimir. |
 | Catálogo de OA por unidad y ejes (Bases Curriculares, incl. electivos HC) | ✅ | «Currículo y SIMCE» y selección de OA en el Planificador (catálogo 2026.1) |
 | Cobertura de OA y preparación | 🟡 | «Cobertura de OA»: OA con material publicado por curso, asignatura y unidad, y acceso al banco filtrado. Falta la preparación (avance de lo planificado) |
 | Estándares SIMCE: descriptores y vínculo con los OA | ✅ | Pestaña «Estándares SIMCE»; el Planificador guarda los estándares de los OA elegidos |
@@ -115,7 +115,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 4. ✅ **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal. Requiere API_CORE 0.6.0 (validación de cursos sin clases, cumpleaños y horas).
 5. 🟡 **Material:**
    - 5a ✅ banco visual, vista previa, cesta, cobertura de OA y «Aportar material» con el catálogo. Requiere API_MATERIAL 0.3.0 (acepta los id largos del catálogo de OA).
-   - 5b 🟡 tablero de planificación (✅ «Docentes y carga», API_CORE 0.7.0) y calendario de evaluaciones.
+   - 5b ✅ tablero de planificación («Docentes y carga», API_CORE 0.7.0) y calendario de evaluaciones (API_LIBRO 0.6.0).
    - 5c trayectorias SIMCE, impresión y copias, y revisión de material por docente.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
