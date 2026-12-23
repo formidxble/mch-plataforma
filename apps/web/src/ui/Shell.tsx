@@ -19,6 +19,7 @@ import { match, navigate, useRoute } from './router';
 
 const Libro = lazy(() => import('../modules/libro/Libro'));
 const Material = lazy(() => import('../modules/material/Material'));
+const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
 const Admin = lazy(() => import('../modules/admin/Admin'));
 
 const ROLE_LABELS: Record<string, string> = {
@@ -51,6 +52,7 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   if (path === '/curriculo' && allowed('/curriculo')) return <Material path={path} />;
   if (path === '/cobertura' && allowed('/cobertura')) return <Material path={path} />;
   if ((path === '/planificador' || match('/planificador/:id', path)) && allowed('/planificador')) return <Material path={path} />;
+  if (path === '/dotacion' && allowed('/dotacion')) return <Dotacion />;
   if (path.startsWith('/admin/') && items.some((i) => i.path === path)) return <Admin path={path} />;
   return (
     <section className="page">

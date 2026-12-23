@@ -73,6 +73,7 @@ const APP_OF: Record<string, string> = {
   'Cargas masivas': 'Mantenimiento',
   Bitácora: 'Mantenimiento',
   'Sistema y respaldos': 'Mantenimiento',
+  'Docentes y carga': 'Mantenimiento',
 };
 
 /**

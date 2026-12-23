@@ -7,11 +7,12 @@
  * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `libro.attendance_edit`, `core.imports` o admin, y dentro de sus cursos.
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
+ * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
  *
  * Escritura (`mutate`):
  * - `users` → `core.users`; `students` → `core.imports` o `libro.edit_fichas`; `courses`/`spaces`/`variables` → `core.admin`.
- * - Gestión → `core.gestion_edit`; `pme_*` → `core.pme_edit`.
+ * - Gestión → `core.gestion_edit`; `pme_*` → `core.pme_edit`; `staffing_*` → `core.dotacion` (validados en `corePrepareOps`).
  * - `class_suspensions` y los datos del personal (`cumpleanos`, `horas`) se validan en `corePrepareOps`.
  * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
  *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
@@ -19,6 +20,7 @@
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+import { prepareStaffingAssignment, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
 import { normBirthday, normHours, prepareSuspension } from './gestion_rules';
 
 const ALL_STAFF_READ = new Set([
@@ -50,6 +52,9 @@ const WRITE_PERM: Record<string, string[]> = {
   class_suspensions: ['core.gestion_edit'],
   pme_projects: ['core.pme_edit'],
   pme_tasks: ['core.pme_edit'],
+  staffing_config: ['core.dotacion'],
+  staffing_teachers: ['core.dotacion'],
+  staffing_assignments: ['core.dotacion'],
   leave_requests: ['core.gestion_edit'],
   space_bookings: ['core.gestion_edit'],
 };
@@ -76,6 +81,7 @@ function canReadTable(u: SessionClaims, table: string): boolean {
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
   if (table === 'pme_projects' || table === 'pme_tasks') return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
+  if (table.startsWith('staffing_')) return anyPerm(u, ['core.dotacion']);
   return isAdmin(u);
 }
 
@@ -159,13 +165,33 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   class_suspensions: ['core.imports'],
   pme_projects: ['core.imports'],
   pme_tasks: ['core.imports'],
+  staffing_config: ['core.dotacion'],
+  staffing_teachers: ['core.dotacion'],
+  staffing_assignments: ['core.dotacion'],
 };
 
-/** Normaliza y valida cursos sin clases y los datos del personal (cumpleaños `MM-DD`, horas de contrato). */
+/** Normaliza y valida cursos sin clases, los datos del personal (cumpleaños `MM-DD`, horas) y la dotación. */
 export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[] {
-  return (ctx.ops ?? []).map((op) => {
+  const ops = ctx.ops ?? [];
+  // Docentes vigentes más los que se crean o modifican en el mismo lote (para validar `docente_id`).
+  let teachers: Map<string, HeadlessRecord> | null = null;
+  const teacherMap = () => {
+    if (!teachers) {
+      teachers = new Map(ctx.current('staffing_teachers'));
+      for (const o of ops) {
+        if (o.table !== 'staffing_teachers') continue;
+        if (o.op === 'delete') teachers.delete(o.id);
+        else if (o.data) teachers.set(o.id, { ...(o.data as HeadlessRecord), id: o.id, deleted_at: '' });
+      }
+    }
+    return teachers;
+  };
+  return ops.map((op) => {
     if (op.op === 'delete' || !op.data) return op;
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
+    if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };
+    if (op.table === 'staffing_teachers') return { ...op, data: prepareStaffingTeacher(op.data) };
+    if (op.table === 'staffing_assignments') return { ...op, data: prepareStaffingAssignment(op.data, teacherMap()) };
     if (op.table === 'users') {
       const data: Record<string, unknown> = { ...op.data };
       if ('cumpleanos' in data) data.cumpleanos = normBirthday(data.cumpleanos);

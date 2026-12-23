@@ -96,6 +96,17 @@ export function seedSchool(b: Backend, today: string, weekday: number) {
     { id: 'stu_2', course_id: 'crs_1a', status: 'activo', nombres: 'Bruno', apellido_paterno: 'Ficticio', apellido_materno: 'Dos' },
     { id: 'stu_3', course_id: 'crs_2a', status: 'activo', nombres: 'Carla', apellido_paterno: 'Ficticia', apellido_materno: 'Tres' },
   ]);
+  // Dotación del año siguiente (nombres ficticios): Ana con SR y SEP disponibles; Bruno sobre el máximo SR.
+  b.seed('DB_CORE', 'staffing_config', [{ id: 'stc_2027', anio: 2027, tabla6535: {}, cursos: [{ id: '1MA', nombre: '1° Medio A', ciclo: 'Media', orden: 1, jornada: 'manana', horas_plan: 42 }, { id: '1MB', nombre: '1° Medio B', ciclo: 'Media', orden: 2, jornada: 'manana', horas_plan: 42 }] }]);
+  b.seed('DB_CORE', 'staffing_teachers', [
+    { id: 'stt_ana', anio: 2027, user_id: '', nombre: 'Ana María Prueba Ejemplo', depto: 'Lenguaje', ciclo: 'Media', vacante: false, horas: { sr_tit: 30, sr_cta: 0, sep_tit: 0, sep_cta: 6, pie_tit: 0, pie_cta: 0 } },
+    { id: 'stt_bruno', anio: 2027, user_id: '', nombre: 'Bruno Ejemplo Soto', depto: 'Matemática', ciclo: 'Media', vacante: false, horas: { sr_tit: 20, sr_cta: 0, sep_tit: 0, sep_cta: 0, pie_tit: 0, pie_cta: 0 } },
+  ]);
+  b.seed('DB_CORE', 'staffing_assignments', [
+    { id: 'sta_len_a', anio: 2027, docente_id: 'stt_ana', asignatura: 'len', tipo: 'SR', horas: 6, cursos: ['1MA'] },
+    { id: 'sta_ori_a', anio: 2027, docente_id: 'stt_ana', asignatura: 'ori', tipo: 'SR', horas: 1, cursos: ['1MA'] },
+    { id: 'sta_mat', anio: 2027, docente_id: 'stt_bruno', asignatura: 'mat', tipo: 'SR', horas: 20, cursos: ['1MA', '1MB'] },
+  ]);
   b.seed('DB_CORE', 'spaces', [{ id: 'spc_lab', name: 'Laboratorio de ciencias', tipo: 'laboratorio', capacidad: 30, reservable: true, orden: 1 }]);
   b.seed('DB_GESTION', 'schedule_blocks', [
     { id: 'blk_d1', user_id: 'usr_docente', day: weekday, course_id: 'crs_1a', start: '08:00', end: '09:30', type: 'clase', subject: 'Lenguaje' },

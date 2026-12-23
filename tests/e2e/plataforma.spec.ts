@@ -426,3 +426,48 @@ test.describe('material', () => {
     await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
   });
 });
+
+test.describe('dotación', () => {
+  test('docentes y carga: estado SR/SEP, filtro, horas por docente y edición', async ({ page, login, backend }) => {
+    await login('utp');
+    await goTo(page, 'Docentes y carga');
+    await expect(page.getByRole('heading', { name: 'Docentes y carga 2027' })).toBeVisible();
+    const ana = page.getByRole('row', { name: /Ana Prueba/ });
+    await expect(ana.getByText('19 SR disp.')).toBeVisible();
+    await expect(ana.getByText('6 SEP disp.')).toBeVisible();
+    await expect(ana.getByRole('cell', { name: '1° Medio A' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Bruno Ejemplo/ }).getByText('+3 SR sobre')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sobre máx. SR' }).click();
+    await expect(ana).toHaveCount(0);
+    await page.getByRole('button', { name: 'Todos', exact: true }).click();
+
+    await ana.getByRole('button', { name: /Asignaturas de Ana Prueba: 7 horas/ }).click();
+    const pop = page.getByRole('dialog', { name: 'Asignaturas de Ana Prueba' });
+    await expect(pop.getByText('Lenguaje')).toBeVisible();
+    await pop.getByRole('button', { name: '+ Asignatura' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Nueva asignación' });
+    await dlg.getByLabel('Asignatura').selectOption({ label: 'Inglés' });
+    await dlg.getByLabel('Horas').fill('4');
+    await dlg.getByRole('button', { name: '1° Medio B' }).click();
+    await dlg.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Asignación guardada.')).toBeVisible();
+    await expect(ana.getByRole('button', { name: /Asignaturas de Ana Prueba: 11 horas/ })).toBeVisible();
+    expect(backend.rows('DB_CORE', 'staffing_assignments').find((a) => a.asignatura === 'ing')).toMatchObject({ anio: 2027, docente_id: 'stt_ana', tipo: 'SR', horas: 4, cursos: ['1MB'] });
+
+    await ana.getByRole('button', { name: 'Ana Prueba', exact: true }).click();
+    const ficha = page.getByRole('dialog', { name: 'Ficha del docente' });
+    await ficha.getByLabel('SEP contrata').fill('8');
+    await ficha.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Docente guardado.')).toBeVisible();
+    await expect(ana.getByText('8 SEP disp.')).toBeVisible();
+    expect(backend.rows('DB_CORE', 'staffing_teachers').find((t) => t.id === 'stt_ana')!.horas).toMatchObject({ sr_tit: 30, sep_cta: 8 });
+  });
+
+  test('el docente no ve la dotación', async ({ page, login }) => {
+    await login('docente');
+    await page.goto('./#/dotacion');
+    await expect(page.getByRole('heading', { name: 'Página no disponible' })).toBeVisible();
+  });
+});
+
