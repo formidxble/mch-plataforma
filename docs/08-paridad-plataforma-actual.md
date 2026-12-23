@@ -102,7 +102,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Catálogo de OA por unidad y ejes (Bases Curriculares, incl. electivos HC) | ✅ | «Currículo y SIMCE» y selección de OA en el Planificador (catálogo 2026.1) |
 | Cobertura de OA y preparación | 🟡 | «Cobertura de OA»: OA con material publicado por curso, asignatura y unidad, y acceso al banco filtrado. Falta la preparación (avance de lo planificado) |
 | Estándares SIMCE: descriptores y vínculo con los OA | ✅ | Pestaña «Estándares SIMCE»; el Planificador guarda los estándares de los OA elegidos |
-| Trayectorias SIMCE (mapa, escalera, simulador) | ❌ | Se pueden construir sobre el catálogo |
+| Trayectorias SIMCE (mapa, escalera, simulador) | ✅ | «Trayectorias SIMCE» (`/trayectorias`), solo con el catálogo: ruta de OA hacia cada estándar (tramo inmediato o cobertura completa) con material del banco y texto para copiar; escalera por línea de progresión 2° básico → 2° medio con lente por nivel y puntajes de corte; «Subir de nivel» con OA puente y brechas sin material |
 | Revisión de material por docente (auditoría UTP) | 🟡 | Hay aprobar o rechazar propuestas |
 | Impresión y copias | ❌ | |
 | Reubicación en Drive | ✅ | Incluye cuarentena por datos personales |
@@ -116,7 +116,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 5. 🟡 **Material:**
    - 5a ✅ banco visual, vista previa, cesta, cobertura de OA y «Aportar material» con el catálogo. Requiere API_MATERIAL 0.3.0 (acepta los id largos del catálogo de OA).
    - 5b ✅ tablero de planificación («Docentes y carga», API_CORE 0.7.0) y calendario de evaluaciones (API_LIBRO 0.6.0).
-   - 5c trayectorias SIMCE, impresión y copias, y revisión de material por docente.
+   - 5c 🟡 ✅ trayectorias SIMCE (sin cambios de servidor); faltan impresión y copias, y revisión de material por docente.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
 

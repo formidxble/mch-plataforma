@@ -69,6 +69,7 @@ const APP_OF: Record<string, string> = {
   'Banco de material': 'Clases y Material',
   'Currículo y SIMCE': 'Clases y Material',
   'Cobertura de OA': 'Clases y Material',
+  'Trayectorias SIMCE': 'Clases y Material',
   'Calendario de evaluaciones': 'Clases y Material',
   'Usuarios y permisos': 'Mantenimiento',
   'Cargas masivas': 'Mantenimiento',
