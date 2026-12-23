@@ -168,6 +168,11 @@
           "idPrefix": "ev_",
           "indexColumns": ["id", "rev", "scope_type", "scope_id", "event_id", "kind", "drive_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "evaluations": {
+          "idPrefix": "evl_",
+          "indexColumns": ["id", "rev", "date", "course_id", "asignatura", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
         }
       }
     },

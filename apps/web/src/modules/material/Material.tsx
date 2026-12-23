@@ -11,6 +11,7 @@ import { Banco, PreviewModal } from './Banco';
 import { Cobertura } from './Cobertura';
 import { Curriculo } from './Curriculo';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
+import { Evaluaciones } from './Evaluaciones';
 import { useBasket } from './useBasket';
 import { useCatalog } from './useCatalog';
 
@@ -20,6 +21,7 @@ export default function Material({ path }: { path: string }) {
   if (path === '/planificador') return <Planificador />;
   if (path === '/curriculo') return <Curriculo />;
   if (path === '/cobertura') return <Cobertura />;
+  if (path === '/evaluaciones') return <Evaluaciones />;
   return <Banco />;
 }
 
