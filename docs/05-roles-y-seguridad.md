@@ -32,7 +32,7 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 ### Permisos atómicos verificados SIEMPRE en el servidor
 - `core.admin` · `core.users` · `core.imports` · `core.year_close` · `core.audit` · `core.gestion_edit` · `core.pme_view` · `core.pme_edit` · `core.dotacion` (planificación de dotación: contratos y carga del año siguiente; por defecto `admin` y `directivo_utp`)
 - `libro.view_fichas` · `libro.edit_fichas` · `libro.create_events` · `libro.quick_only` · `libro.protocolos` · `libro.course_events` · `libro.attendance_edit` · `libro.reports`
-- `material.view` · `material.plan_edit` · `material.relocate` · `material.quarantine_admin`
+- `material.view` · `material.plan_edit` · `material.relocate` · `material.quarantine_admin` · `material.copies` (atiende la cola de fotocopiado; por defecto `admin` y `directivo_utp`, y se otorga a quien opere el multicopiado)
 
 ---
 

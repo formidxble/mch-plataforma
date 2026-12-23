@@ -427,6 +427,42 @@ test.describe('material', () => {
   });
 });
 
+test.describe('impresión y copias', () => {
+  test('el docente pide copias desde el banco y UTP las atiende en la cola', async ({ page, login, backend }) => {
+    await login('docente');
+    await goTo(page, 'Banco de material');
+    await page.getByRole('article', { name: 'Guía de fracciones' }).getByRole('button', { name: 'Vista previa' }).click();
+    await page.getByRole('dialog', { name: 'Guía de fracciones' }).getByRole('button', { name: 'Solicitar copias' }).click();
+    const form = page.getByRole('dialog', { name: 'Nueva solicitud de copias' });
+    await expect(form.getByText('Material del banco (1)')).toBeVisible();
+    await form.getByLabel('Curso').fill('1° Básico A');
+    await form.getByRole('button', { name: 'Enviar solicitud' }).click();
+    await expect(form.getByText('Entre 1 y 2000.')).toBeVisible();
+    await form.getByLabel('Cantidad de copias').fill('32');
+    await form.getByRole('button', { name: 'Una cara' }).click();
+    await form.getByRole('button', { name: 'Enviar solicitud' }).click();
+    await expect(page.getByText('Solicitud enviada.')).toBeVisible();
+    const fila = page.getByRole('row', { name: /Guía de fracciones/ });
+    await expect(fila.getByText('Pendiente')).toBeVisible();
+    expect(backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ material_id: 'mat_guia', recurso: 'Guía de fracciones', copias: 32, caras: 'una', curso: '1° Básico A', status: 'pendiente', author_id: 'usr_docente' });
+
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await login('utp');
+    await goTo(page, 'Impresión y copias');
+    await expect(page.getByRole('tab', { name: 'Cola de impresión' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('status').filter({ hasText: '1 solicitud · 32 copias' })).toBeVisible();
+    const cola = page.getByRole('row', { name: /Guía de fracciones/ });
+    await expect(cola.getByText('Daniela Prueba')).toBeVisible();
+    await cola.getByRole('button', { name: 'Tomar' }).click();
+    await expect(cola.getByText('En proceso')).toBeVisible();
+    await cola.getByRole('button', { name: 'Marcar lista' }).click();
+    await expect(page.getByText('No hay solicitudes en esta lista.')).toBeVisible();
+    await page.getByRole('button', { name: 'Listas' }).click();
+    await expect(page.getByRole('row', { name: /Guía de fracciones/ }).getByText('Lista para retirar')).toBeVisible();
+    expect(backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ status: 'lista', handled_by: 'usr_utp', copias: 32 });
+  });
+});
+
 test.describe('trayectorias SIMCE', () => {
   test('ruta de OA hacia un estándar con material del banco, escalera y subir de nivel', async ({ page, login }) => {
     await login('docente');
