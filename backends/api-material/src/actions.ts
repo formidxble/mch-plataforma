@@ -41,7 +41,7 @@ function shortText(v: unknown, field: string, max = 120): string {
 
 function oaList(v: unknown): string[] {
   if (v === undefined) return [];
-  if (!Array.isArray(v) || v.length > 60 || !v.every((x) => typeof x === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(x))) {
+  if (!Array.isArray(v) || v.length > 60 || !v.every((x) => typeof x === 'string' && /^[A-Za-z0-9_.-]{1,80}$/.test(x))) {
     throw validation('oas inválido', { field: 'oas' });
   }
   return v as string[];

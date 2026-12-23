@@ -315,16 +315,19 @@ test.describe('material', () => {
   test('docente aporta material; UTP lo publica en el banco', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Banco de material');
-    await expect(page.getByText('Guía de fracciones')).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
     await page.getByRole('button', { name: 'Aportar material' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel(/Archivo \(PDF/).setInputFiles({ name: 'evaluacion.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
-    await dialog.getByLabel('Curso').fill('1b');
-    await dialog.getByLabel('Asignatura').fill('Lenguaje');
+    await dialog.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
+    await dialog.getByLabel('Asignatura', { exact: true }).selectOption({ label: 'Lenguaje y Comunicación' });
+    await dialog.getByLabel('Unidad', { exact: true }).selectOption('1');
+    await dialog.getByLabel('Tipo', { exact: true }).selectOption('evaluacion');
+    await dialog.getByRole('checkbox', { name: /^OA 1: Reconocer que los textos/ }).check();
     await dialog.getByRole('button', { name: 'Enviar' }).click();
     await expect(page.getByText('Material enviado a revisión.')).toBeVisible();
     const pending = backend.rows('DB_MATERIAL', 'materials').find((m) => m.status === 'pendiente');
-    expect(pending).toMatchObject({ author_id: 'usr_docente', name: 'evaluacion.pdf' });
+    expect(pending).toMatchObject({ author_id: 'usr_docente', name: 'evaluacion.pdf', curso: '1b', asignatura: 'lenguaje-y-comunicacion', unidad: '1', kind: 'evaluacion', oas: ['oa_1b_lenguaje-y-comunicacion_1'] });
 
     await page.getByRole('button', { name: 'Salir' }).click();
     await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
@@ -366,8 +369,60 @@ test.describe('material', () => {
     await expect(page.getByText('Estándares SIMCE vinculados:')).toBeVisible();
     await page.getByRole('button', { name: 'Guardar planificación' }).click();
     await expect(page.getByText('Planificación guardada.')).toBeVisible();
-    const [plan] = backend.rows('DB_MATERIAL', 'unit_plannings');
+    const plan = backend.rows('DB_MATERIAL', 'unit_plannings').find((p) => p.title === 'Leer para comprender');
     expect(plan).toMatchObject({ author_id: 'usr_docente', curso: '1b', asignatura: 'lenguaje-y-comunicacion', unidad: '1', oas: ['oa_1b_lenguaje-y-comunicacion_1'] });
     expect(plan!.standards_simce).toEqual(expect.arrayContaining(['sim_l2-int-01']));
+  });
+
+  test('banco visual: filtros, vista previa en Drive y cesta hacia una clase del planificador', async ({ page, login, backend }) => {
+    await login('docente');
+    await goTo(page, 'Banco de material');
+    const guia = page.getByRole('article', { name: 'Guía de fracciones' });
+    const legado = page.getByRole('article', { name: 'Lectura comprensiva' });
+    await expect(guia).toBeVisible();
+    await expect(legado).toBeVisible();
+    await expect(legado.getByText('OA 4')).toBeVisible();
+
+    await page.getByLabel('Curso', { exact: true }).selectOption({ label: '2° Básico' });
+    await expect(guia).toHaveCount(0);
+    await expect(legado).toBeVisible();
+    await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+    await page.getByLabel('Buscar material').fill('OA 5');
+    await expect(page.getByText('1 resultado')).toBeVisible();
+    await expect(legado).toHaveCount(0);
+
+    await guia.getByRole('button', { name: 'Vista previa' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Guía de fracciones' });
+    await expect(dialog.getByText('Estimar cantidades hasta 20')).toBeVisible();
+    await expect(dialog.locator('iframe')).toHaveAttribute('src', 'https://drive.google.com/file/d/archivo_banco_0001/preview');
+    await expect(dialog.getByRole('link', { name: 'Abrir en Drive' })).toHaveAttribute('href', 'https://drive.google.com/file/d/archivo_banco_0001/view');
+    await expect(dialog.getByRole('button', { name: 'Descargar' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Agregar a la cesta' }).click();
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('button', { name: 'Cesta (1)' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cesta (1)' }).click();
+    const cesta = page.getByRole('dialog', { name: 'Cesta de clase (1)' });
+    await cesta.getByLabel('Planificación').selectOption({ label: 'Fracciones · 1° Básico' });
+    await cesta.getByLabel('Clase', { exact: true }).selectOption({ label: 'Clase 1: Repartir en partes iguales' });
+    await cesta.getByRole('button', { name: 'Agregar a la clase' }).click();
+    await expect(page.getByText('Material agregado a la clase.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Editar unidad' })).toBeVisible();
+    await expect(page.locator('.lesson-materials').getByRole('button', { name: 'Guía de fracciones' })).toBeVisible();
+    const plan = backend.rows('DB_MATERIAL', 'unit_plannings').find((p) => p.id === 'upl_fracciones');
+    expect((plan!.lessons as { material_ids: string[] }[])[0]!.material_ids).toEqual(['mat_guia']);
+  });
+
+  test('cobertura de OA: unidades con y sin material y acceso al banco filtrado por OA', async ({ page, login }) => {
+    await login('docente');
+    await goTo(page, 'Cobertura de OA');
+    await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
+    await page.getByRole('button', { name: /^Matemática/ }).click();
+    await expect(page.getByRole('heading', { name: /^Matemática · 1° Básico: 1 de \d+ OA con material/ })).toBeVisible();
+    await expect(page.getByText('Sin material').first()).toBeVisible();
+    await page.getByRole('button', { name: '1 material', exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Banco de material' })).toBeVisible();
+    await expect(page.getByText('1 resultado')).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
   });
 });

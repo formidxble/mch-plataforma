@@ -103,5 +103,10 @@ export function seedSchool(b: Backend, today: string, weekday: number) {
   ]);
   b.seed('DB_GESTION', 'calendar_events', [{ id: 'cal_hoy', date: today, title: 'Consejo de profesores', time: '16:00', section: 'COLEGIO', web: false }]);
   const file = b.env.drive.seed({ id: 'archivo_banco_0001', name: 'guia-fracciones.pdf', parents: [FOLDERS.MATERIAL_BANCO_FOLDER_ID] });
-  b.seed('DB_MATERIAL', 'materials', [{ id: 'mat_guia', name: 'Guía de fracciones', curso: '1b', asignatura: 'Matemática', unidad: '2', kind: 'guia', status: 'activo', drive_id: file.id, folder_id: FOLDERS.MATERIAL_BANCO_FOLDER_ID, author_id: 'usr_utp', oas: ['oa_1b_mat_3'] }]);
+  b.seed('DB_MATERIAL', 'materials', [
+    { id: 'mat_guia', name: 'Guía de fracciones', curso: '1b', asignatura: 'matematica', unidad: '2', kind: 'guia', status: 'activo', drive_id: file.id, folder_id: FOLDERS.MATERIAL_BANCO_FOLDER_ID, author_id: 'usr_utp', oas: ['oa_1b_matematica_5'], anio: 2026, file_kind: 'pdf' },
+    // Material traído del banco anterior: se abre en Drive (no se descarga por la API).
+    { id: 'mat_legado', name: '2023-05-02_Lectura_comprensiva.pdf', curso: '2b', asignatura: 'lenguaje-y-comunicacion', unidad: '1', kind: 'lectura', status: 'activo', drive_id: 'archivo_legado_0001', folder_id: 'carpeta_anterior_01', oas: [], oas_legacy: ['OA 4'], anio: 2023, file_kind: 'pdf', source: 'banco_anterior', origen: 'Banco anterior' },
+  ]);
+  b.seed('DB_MATERIAL', 'unit_plannings', [{ id: 'upl_fracciones', title: 'Fracciones', curso: '1b', asignatura: 'matematica', unidad: '2', anio: 2026, oas: ['oa_1b_matematica_5'], status: 'borrador', author_id: 'usr_docente', lessons: [{ numero: 1, fecha_estimada: '', objetivo: 'Repartir en partes iguales', actividades: '', evaluacion: '', material_ids: [] }], observations: '' }]);
 }
