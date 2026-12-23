@@ -65,6 +65,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 
 **Decisiones pendientes con el colegio**
 - **Qué áreas ven cada tipo de documento y registro.** Por ahora rige la confidencialidad por área (los documentos PIE los ve PIE y las atenciones de enfermería las ve enfermería); los demás perfiles con acceso al curso los ven como «reservado», sin contenido. Falta definir, por tipo de documento (informes PIE, evaluaciones, PACI, informes a la familia, atenciones de salud), si dirección/UTP u otras áreas deben verlos completos. El cambio se hace en `ROLE_AREAS` o en la confidencialidad de la migración (reimportable sin duplicar).
+- **¿Cada docente ve su propia revisión de material?** Por ahora la revisión por docente (`material_reviews`) la ven solo UTP y admin, que la usan como pauta para conversar con cada docente. Si el colegio decide mostrársela al propio docente, basta con permitir en `materialRecordFilter` las revisiones donde `teacher_ids` incluya al usuario.
 - Ejecutar scripts de migración idempotente con los datos reales del colegio (en entorno local seguro, fuera de Git).
 - Pruebas E2E con Playwright (escritorio + móvil 390 px) cubriendo todos los perfiles (`admin`, `directivo_utp`, `convivencia`, `pie`, `docente`, `asistente_enfermeria`).
 - Despliegue en GitHub Pages (`plataforma.colegiomarinadechile.cl`) + publicación de las 3 Web Apps con `clasp` + marcha blanca + cierre de accesos humanos a las planillas antiguas.

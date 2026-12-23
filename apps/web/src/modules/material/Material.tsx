@@ -14,6 +14,7 @@ import { CurriculoFields, OaPicker } from './CurriculoFields';
 import { Evaluaciones } from './Evaluaciones';
 import { Trayectorias } from './Trayectorias';
 import { Copias } from './Copias';
+import { RevisionDocente } from './RevisionDocente';
 import { useBasket } from './useBasket';
 import { useCatalog } from './useCatalog';
 
@@ -25,6 +26,7 @@ export default function Material({ path }: { path: string }) {
   if (path === '/cobertura') return <Cobertura />;
   if (path === '/trayectorias') return <Trayectorias />;
   if (path === '/copias') return <Copias />;
+  if (path === '/revision-material') return <RevisionDocente />;
   if (path === '/evaluaciones') return <Evaluaciones />;
   return <Banco />;
 }

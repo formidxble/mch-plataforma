@@ -5,6 +5,8 @@
  * - `materials`: UTP (`material.relocate`) o admin mantienen el banco; con `material.plan_edit` un docente
  *   propone material propio que queda `pendiente` hasta su revisión.
  * - `unit_plannings`: `material.plan_edit`; cada autor edita las suyas; UTP/admin, todas.
+ * - `material_reviews` (revisión de material por docente): solo UTP/admin (`material.relocate`) la leen y
+ *   escriben; sobre una revisión existente solo cambia el seguimiento.
  * - `copy_requests`: con `material.plan_edit` se piden copias propias (editables o anulables mientras están
  *   pendientes); `material.copies` (UTP o encargado de multicopiado) ve todas y cambia su estado.
  */
@@ -12,6 +14,7 @@ import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
 import type { MutateOp, RecordFilter } from '../../shared/sheets_engine';
 import { prepareCopyRequest } from './copy_rules';
+import { prepareMaterialReview } from './review_rules';
 
 /** UTP o admin: mantienen el banco de material. */
 export const isCurator = (u: SessionClaims): boolean => isAdmin(u) || hasPerm(u, 'material.relocate');
@@ -24,6 +27,7 @@ export const isCopyProcessor = (u: SessionClaims): boolean => isAdmin(u) || hasP
 export function materialRecordFilter(u: SessionClaims): RecordFilter {
   return (table, r) => {
     if (table === 'copy_requests') return isCopyProcessor(u) || r.author_id === u.sub ? r : null;
+    if (table === 'material_reviews') return curator(u) ? r : null;
     if (table !== 'materials') return r;
     if (r.status === 'cuarentena') {
       if (!curator(u)) return null;
@@ -40,7 +44,7 @@ export function materialRecordFilter(u: SessionClaims): RecordFilter {
 
 export function materialAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') {
-    return ctx.tables.every((t) => (t === 'pii_quarantine' ? canQuarantineAdmin(u) : t === 'copy_requests' ? isCopyProcessor(u) || hasPerm(u, 'material.plan_edit') : isAdmin(u) || hasPerm(u, 'material.view')));
+    return ctx.tables.every((t) => (t === 'pii_quarantine' ? canQuarantineAdmin(u) : t === 'copy_requests' ? isCopyProcessor(u) || hasPerm(u, 'material.plan_edit') : t === 'material_reviews' ? curator(u) : isAdmin(u) || hasPerm(u, 'material.view')));
   }
   for (const op of ctx.ops ?? []) {
     const cur = ctx.current(op.table).get(op.id);
@@ -56,6 +60,10 @@ export function materialAuthorize(u: SessionClaims, ctx: AccessContext): boolean
       if (!hasPerm(u, 'material.plan_edit')) return false;
       if (cur && (cur.author_id !== u.sub || cur.status !== 'pendiente')) return false;
       if (op.op === 'upsert' && op.data?.status !== 'pendiente') return false;
+      continue;
+    }
+    if (op.table === 'material_reviews') {
+      if (!curator(u)) return false;
       continue;
     }
     if (op.table === 'copy_requests') {
@@ -83,6 +91,9 @@ export function materialPrepareOps(u: SessionClaims, ctx: AccessContext): Mutate
   return (ctx.ops ?? []).map((op) => {
     if (op.table === 'copy_requests' && op.op === 'upsert' && op.data) {
       return { ...op, data: prepareCopyRequest(op.data, { processor: isCopyProcessor(u), current: ctx.current(op.table).get(op.id), userId: u.sub }) };
+    }
+    if (op.table === 'material_reviews' && op.op === 'upsert' && op.data) {
+      return { ...op, data: prepareMaterialReview(op.data, { current: ctx.current(op.table).get(op.id), userId: u.sub }) };
     }
     if (op.op === 'delete' || !op.data || (op.table !== 'materials' && op.table !== 'unit_plannings')) return op;
     const cur = ctx.current(op.table).get(op.id);

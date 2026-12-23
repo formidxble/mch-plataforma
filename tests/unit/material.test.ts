@@ -286,3 +286,29 @@ describe('API_MATERIAL · solicitudes de copias', () => {
     expect(rows(DOC, 'copy_requests').find((r) => r.id === 'cpy_3')).toMatchObject({ copias: 2, status: 'pendiente' });
   });
 });
+
+describe('API_MATERIAL · revisión de material por docente', () => {
+  const revision = (extra: Record<string, unknown> = {}) => ({ material_id: 'mat_guia', drive_id: 'archivo_guia_0001', name: 'Guía 1', anio: 2026, curso: '1° Básico', asignatura: 'Matemática', teacher_ids: ['usr_doc', 'nada'], severity: 'critico', findings: [{ categoria: 'oa_numero_erroneo', severidad: 'critico', titulo: 'OA 5 no corresponde', evidencia: 'Declara OA 5 pero trabaja OA 9' }, { categoria: 'inventada', titulo: 'Tildes' }], recomendacion: 'Revisar el OA', ...extra });
+  const op = (data: Record<string, unknown>, expectedRev = 0, id = 'mrv_1') => ({ ops: [{ table: 'material_reviews', op: 'upsert', id, expectedRev, data }] });
+
+  it('solo UTP/admin leen y registran; el docente no ve ni sus propias revisiones', () => {
+    expect(code(post(DOC, 'mutate', op(revision())))).toBe('FORBIDDEN');
+    expect(code(post(UTP, 'mutate', op(revision({ source: 'ia', reviewer_id: 'usr_otro' }))))).toBe('OK');
+    const rec = rows(UTP, 'material_reviews')[0]!;
+    expect(rec).toMatchObject({ teacher_ids: ['usr_doc'], severity: 'critico', categories: ['oa_numero_erroneo', 'ortografia_redaccion'], source: 'utp', reviewer_id: 'usr_utp', follow_up: 'pendiente' });
+    expect((rec.findings as unknown[]).length).toBe(2);
+    expect(code(post(DOC, 'sync', { tables: ['material_reviews'] }))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'sync', { tables: ['material_reviews'] }))).toBe('FORBIDDEN');
+    expect(rows(ADMIN, 'material_reviews')).toHaveLength(1);
+  });
+
+  it('valida material, docentes y hallazgos; el seguimiento no reescribe la revisión', () => {
+    expect(code(post(UTP, 'mutate', op(revision({ material_id: '' }))))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', op(revision({ teacher_ids: ['x'] }))))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', op(revision({ findings: [] }))))).toBe('VALIDATION_ERROR');
+    expect(code(post(UTP, 'mutate', op(revision({ severity: 'limpio', findings: [] }))))).toBe('OK');
+    const rec = rows(UTP, 'material_reviews')[0]!;
+    expect(code(post(ADMIN, 'mutate', op({ ...rec, severity: 'critico', findings: [{ titulo: 'otro' }], follow_up: 'conversado', follow_note: 'Conversado en reunión de ciclo' }, rec.rev)))).toBe('OK');
+    expect(rows(UTP, 'material_reviews')[0]).toMatchObject({ severity: 'limpio', findings: [], follow_up: 'conversado', follow_note: 'Conversado en reunión de ciclo', follow_by: 'usr_admin', reviewer_id: 'usr_utp' });
+  });
+});

@@ -5,7 +5,7 @@ import type { DriveApi, HttpClient } from '../../shared/types';
 import { materialActions } from './actions';
 import { materialAuthorize, materialPrepareOps, materialRecordFilter } from './policy';
 
-export const MATERIAL_VERSION = '0.4.0';
+export const MATERIAL_VERSION = '0.5.0';
 
 export function materialService(io: { drive: () => DriveApi; http: () => HttpClient }) {
   const servedBooks = ['DB_MATERIAL'];
@@ -17,7 +17,7 @@ export function materialService(io: { drive: () => DriveApi; http: () => HttpCli
     actions: {
       ...materialActions(io.drive),
       ...aiActions({ perms: ['material.plan_edit'], http: io.http }),
-      ...adminActions(servedBooks, { importTables: { materials: ['material.relocate'], unit_plannings: ['material.relocate'] }, drive: io.drive }),
+      ...adminActions(servedBooks, { importTables: { materials: ['material.relocate'], unit_plannings: ['material.relocate'], material_reviews: ['material.relocate'] }, drive: io.drive }),
     },
   };
 }
