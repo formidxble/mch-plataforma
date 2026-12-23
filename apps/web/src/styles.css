@@ -2498,3 +2498,332 @@ button.cov-subject.on {
     flex-wrap: wrap;
   }
 }
+
+/* Planificación de dotación: «Docentes y carga» tipo hoja de cálculo (SR verde, SEP rojo, PIE morado) */
+.print-doc.print-only-head {
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.print-doc.print-only-head > .print-doc-head {
+  display: none;
+}
+.sheet-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 15rem);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.staff-sheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.staff-sheet th,
+.staff-sheet td {
+  padding: 3px 8px;
+  height: 25px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  text-align: left;
+}
+.staff-sheet th:last-child,
+.staff-sheet td:last-child {
+  border-right: 0;
+}
+.staff-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--soft);
+  font-size: 12px;
+  padding: 0;
+  height: 30px;
+}
+.staff-sheet .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+button.th-sort {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  padding: 5px 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: inherit;
+  white-space: nowrap;
+  border-radius: 0;
+}
+.staff-sheet th.num button.th-sort {
+  text-align: right;
+}
+button.th-sort:hover:not(:disabled) {
+  background: var(--hover);
+}
+.staff-sheet tbody tr:nth-child(even) > td {
+  background: #fafbfd;
+}
+.staff-sheet tbody tr:hover > td {
+  background: var(--soft);
+}
+.staff-sheet .c-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+  max-width: 15.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.staff-sheet thead .c-name {
+  z-index: 3;
+  background: var(--soft);
+}
+.staff-sheet .c-name button.link {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 13px;
+}
+.staff-sheet .c-name button.link:hover:not(:disabled) {
+  color: var(--navy-2);
+  text-decoration: underline;
+}
+.staff-sheet .c-ped {
+  background: #eef5ff !important;
+}
+.staff-sheet .c-req {
+  background: #e8f1fe !important;
+}
+.staff-sheet .c-sr {
+  background: #f1fbf4 !important;
+}
+.staff-sheet .c-sep {
+  background: #fff3f3 !important;
+}
+.staff-sheet .c-pie {
+  background: #f5f1ff !important;
+}
+.staff-sheet td.is-high {
+  color: var(--danger);
+  font-weight: 700;
+}
+.staff-sheet tr.is-vacant > td {
+  color: var(--muted);
+}
+.staff-sheet .small {
+  font-size: 12px;
+}
+button.cell-btn {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  width: 100%;
+  text-align: right;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+button.cell-btn:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.staff-sheet tfoot th {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--soft);
+  border-top: 2px solid var(--line-strong);
+  font-weight: 700;
+  padding: 5px 8px;
+}
+.staff-sheet tfoot .c-name {
+  z-index: 3;
+}
+.hdot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  margin-right: 4px;
+  vertical-align: middle;
+  flex: none;
+}
+.dot-sr {
+  background: #16a34a;
+}
+.dot-sep {
+  background: #dc2626;
+}
+.dot-pie {
+  background: #7c3aed;
+}
+.st-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+.st-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  background: var(--soft);
+  color: var(--ink);
+  border: 1px solid transparent;
+}
+.st-sr {
+  background: #ecfdf3;
+  color: #166534;
+}
+.st-sep {
+  background: #fff5f5;
+  color: #334155;
+  border-color: #fecaca;
+}
+.st-pie {
+  background: #f5f1ff;
+  color: #5b21b6;
+}
+.st-over {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.st-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.st-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.hours-pop {
+  position: fixed;
+  z-index: 300;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  max-height: 55vh;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.hours-pop:focus {
+  outline: none;
+}
+.hours-pop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.hours-pop-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.hours-pop-table th,
+.hours-pop-table td {
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.hours-pop-table .num {
+  text-align: right;
+}
+.hours-pop-table thead th {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.hours-pop-table tbody tr {
+  cursor: pointer;
+}
+.hours-pop-table tbody tr:hover {
+  background: #eef5ff;
+}
+.hours-pop-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.hours-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem 0.8rem;
+  margin: 0;
+}
+.hours-grid legend {
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0 0.3rem;
+}
+@media print {
+  .print-doc.print-only-head > .print-doc-head {
+    display: flex;
+  }
+  .sheet-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+  }
+  .staff-sheet {
+    font-size: 9.5px;
+  }
+  .staff-sheet th,
+  .staff-sheet td {
+    height: auto;
+    padding: 2px 4px;
+  }
+  .staff-sheet thead th,
+  .staff-sheet tfoot th,
+  .staff-sheet .c-name {
+    position: static;
+  }
+  .staff-sheet button.link,
+  .staff-sheet button.cell-btn,
+  .staff-sheet button.th-sort {
+    display: inline !important;
+    padding: 0;
+    font-size: inherit;
+  }
+}
+button.th-sort,
+button.cell-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+}
+.staff-sheet th.num button.th-sort,
+button.cell-btn {
+  justify-content: flex-end;
+}

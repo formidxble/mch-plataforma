@@ -6,7 +6,7 @@ import { coreAuthActions } from './auth';
 import { coreGestionActions, coreGetActions } from './gestion';
 import { CORE_IMPORT_TABLES, coreAuthorize, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.6.0';
+export const CORE_VERSION = '0.7.0';
 
 export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];

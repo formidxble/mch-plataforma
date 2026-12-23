@@ -61,6 +61,7 @@ export const NAV: NavItem[] = [
   { path: '/banco', label: 'Banco de material', app: 'material', section: 'Banco docente', icon: 'banco', keywords: 'guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
   { path: '/curriculo', label: 'Currículo y SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'curriculo', keywords: 'oa objetivos aprendizaje bases curriculares estándares simce unidades ejes', visible: (u) => can(u, 'material.view') },
   { path: '/cobertura', label: 'Cobertura de OA', app: 'material', section: 'Currículo y SIMCE', icon: 'cobertura', keywords: 'cobertura oa objetivos material unidades preparación', visible: (u) => can(u, 'material.view') },
+  { path: '/dotacion', label: 'Docentes y carga', app: 'admin', section: 'Planificación y dotación', icon: 'dotacion', keywords: 'dotación carga horaria contrato sr sep pie 65/35 jefaturas planificación', visible: (u) => can(u, 'core.dotacion') },
   { path: '/admin/usuarios', label: 'Usuarios y permisos', app: 'admin', section: 'Personas', icon: 'usuarios', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
   { path: '/admin/importar', label: 'Cargas masivas', app: 'admin', section: 'Datos', icon: 'importar', keywords: 'sige importar csv notas horarios', visible: (u) => can(u, 'core.imports') },
   { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Datos', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },

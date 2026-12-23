@@ -25,6 +25,7 @@ import {
   Wrench,
   Upload,
   Users,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import type { AppId } from '../lib/nav';
@@ -48,6 +49,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   curriculo: Target,
   cobertura: ChartColumn,
   usuarios: Users,
+  dotacion: UsersRound,
   importar: Upload,
   bitacora: ScrollText,
   sistema: Database,

@@ -44,6 +44,21 @@
           "idPrefix": "var_",
           "indexColumns": ["id", "rev", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "staffing_config": {
+          "idPrefix": "stc_",
+          "indexColumns": ["id", "rev", "anio", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "staffing_teachers": {
+          "idPrefix": "stt_",
+          "indexColumns": ["id", "rev", "anio", "user_id", "vacante", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "staffing_assignments": {
+          "idPrefix": "sta_",
+          "indexColumns": ["id", "rev", "anio", "docente_id", "asignatura", "tipo", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
         }
       }
     },
