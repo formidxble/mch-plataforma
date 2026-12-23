@@ -103,7 +103,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Cobertura de OA y preparación | 🟡 | «Cobertura de OA»: OA con material publicado por curso, asignatura y unidad, y acceso al banco filtrado. Falta la preparación (avance de lo planificado) |
 | Estándares SIMCE: descriptores y vínculo con los OA | ✅ | Pestaña «Estándares SIMCE»; el Planificador guarda los estándares de los OA elegidos |
 | Trayectorias SIMCE (mapa, escalera, simulador) | ✅ | «Trayectorias SIMCE» (`/trayectorias`), solo con el catálogo: ruta de OA hacia cada estándar (tramo inmediato o cobertura completa) con material del banco y texto para copiar; escalera por línea de progresión 2° básico → 2° medio con lente por nivel y puntajes de corte; «Subir de nivel» con OA puente y brechas sin material |
-| Revisión de material por docente (auditoría UTP) | 🟡 | Hay aprobar o rechazar propuestas |
+| Revisión de material por docente (auditoría UTP) | ✅ | «Revisión por docente» (`/revision-material`, tabla `material_reviews`, API_MATERIAL 0.5.0, solo UTP/admin): resumen, docentes ordenables por críticos o % de errores, filtros, hallazgos por documento con original y copia destacada, pauta de retroalimentación para copiar y seguimiento de lo conversado. Incluye la auditoría anterior (`etapa5_revision`). Antes se publicaba como archivo estático; ahora queda en el servidor con acceso restringido |
 | Impresión y copias | ✅ | «Impresión y copias» (`/copias`, tabla `copy_requests`, API_MATERIAL 0.4.0): solicitud desde el banco, la cesta o un archivo propio; antes vivía solo en cada navegador. Cola de impresión por fecha con estados (tomar, lista, entregada, rechazar con motivo) para `material.copies`, texto para copiar e impresión de la cola |
 | Reubicación en Drive | ✅ | Incluye cuarentena por datos personales |
 
@@ -113,10 +113,10 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 2. ✅ **Catálogos oficiales:** OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC), en `apps/web/public/catalogo/oa-catalog.json`. Se generan con `scripts/catalogo/importar-catalogo.ts`. Habilita cobertura, estándares, trayectorias y el tablero de planificación. Falta Educación Parvularia (Pre-Kínder y Kínder): no venía en las planillas de origen.
 3. ✅ **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos. Requiere API_LIBRO 0.5.0 (validación de asistencia en el servidor).
 4. ✅ **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal. Requiere API_CORE 0.6.0 (validación de cursos sin clases, cumpleaños y horas).
-5. 🟡 **Material:**
+5. ✅ **Material:**
    - 5a ✅ banco visual, vista previa, cesta, cobertura de OA y «Aportar material» con el catálogo. Requiere API_MATERIAL 0.3.0 (acepta los id largos del catálogo de OA).
    - 5b ✅ tablero de planificación («Docentes y carga», API_CORE 0.7.0) y calendario de evaluaciones (API_LIBRO 0.6.0).
-   - 5c 🟡 ✅ trayectorias SIMCE (sin cambios de servidor) y ✅ impresión y copias (API_MATERIAL 0.4.0); falta la revisión de material por docente.
+   - 5c ✅ trayectorias SIMCE (sin cambios de servidor), impresión y copias (API_MATERIAL 0.4.0) y revisión de material por docente (API_MATERIAL 0.5.0).
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
 

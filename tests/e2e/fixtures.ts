@@ -68,6 +68,7 @@ const APP_OF: Record<string, string> = {
   Planificador: 'Clases y Material',
   'Banco de material': 'Clases y Material',
   'Impresión y copias': 'Clases y Material',
+  'Revisión por docente': 'Clases y Material',
   'Currículo y SIMCE': 'Clases y Material',
   'Cobertura de OA': 'Clases y Material',
   'Trayectorias SIMCE': 'Clases y Material',

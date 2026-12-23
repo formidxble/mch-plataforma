@@ -53,6 +53,7 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   if (path === '/cobertura' && allowed('/cobertura')) return <Material path={path} />;
   if (path === '/trayectorias' && allowed('/trayectorias')) return <Material path={path} />;
   if (path === '/copias' && allowed('/copias')) return <Material path={path} />;
+  if (path === '/revision-material' && allowed('/revision-material')) return <Material path={path} />;
   if (path === '/evaluaciones' && allowed('/evaluaciones')) return <Material path={path} />;
   if ((path === '/planificador' || match('/planificador/:id', path)) && allowed('/planificador')) return <Material path={path} />;
   if (path === '/dotacion' && allowed('/dotacion')) return <Dotacion />;

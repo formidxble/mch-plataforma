@@ -195,6 +195,11 @@
           "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "unidad", "author_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
         },
+        "material_reviews": {
+          "idPrefix": "mrv_",
+          "indexColumns": ["id", "rev", "material_id", "severity", "anio", "follow_up", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
         "copy_requests": {
           "idPrefix": "cpy_",
           "indexColumns": ["id", "rev", "status", "needed_by", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],

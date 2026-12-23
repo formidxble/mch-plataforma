@@ -463,6 +463,34 @@ test.describe('impresión y copias', () => {
   });
 });
 
+test.describe('revisión de material por docente', () => {
+  test('UTP revisa el material por docente, copia la pauta y registra el seguimiento; el docente no la ve', async ({ page, login, backend }) => {
+    backend.seed('DB_MATERIAL', 'material_reviews', [
+      { id: 'mrv_a', material_id: 'mat_guia', drive_id: 'archivo_banco_0001', name: 'Guía de fracciones', anio: 2026, ciclo: '1° Ciclo', curso: '1° Básico', asignatura: 'Matemática', tipo: 'Guía', teacher_ids: ['usr_docente'], teacher_names: [], severity: 'critico', categories: ['oa_numero_erroneo'], findings: [{ categoria: 'oa_numero_erroneo', severidad: 'critico', titulo: 'Declara el OA 5 pero trabaja el OA 9', evidencia: 'Encabezado de la guía' }], recomendacion: 'Ajustar el OA declarado', highlighted: [{ teacher_id: 'usr_docente', drive_id: 'copia_destacada_0001' }], source: 'auditoria', follow_up: 'pendiente' },
+      { id: 'mrv_b', material_id: 'mat_legado', drive_id: 'archivo_legado_0001', name: 'Lectura comprensiva', anio: 2025, ciclo: '1° Ciclo', curso: '2° Básico', asignatura: 'Lenguaje y Comunicación', tipo: 'Lectura', teacher_ids: ['usr_docente'], teacher_names: [], severity: 'limpio', categories: [], findings: [], source: 'auditoria', follow_up: 'pendiente' },
+    ]);
+    await login('utp');
+    await goTo(page, 'Revisión por docente');
+    await expect(page.getByRole('group', { name: 'Resumen' }).getByText('1 (50%)')).toBeVisible();
+    const detalle = page.getByRole('region', { name: 'Material de Daniela Prueba' });
+    const guia = detalle.getByRole('article', { name: 'Guía de fracciones' });
+    await expect(guia.getByText('Declara el OA 5 pero trabaja el OA 9')).toBeVisible();
+    await expect(guia.getByRole('link', { name: 'Copia con hallazgos' })).toHaveAttribute('href', 'https://drive.google.com/file/d/copia_destacada_0001/view');
+    await page.getByRole('group', { name: 'Severidad' }).getByRole('button', { name: 'Críticos' }).click();
+    await expect(detalle.getByRole('article', { name: 'Lectura comprensiva' })).toHaveCount(0);
+    await detalle.getByRole('button', { name: 'Copiar pauta de retroalimentación' }).click();
+    await expect(page.getByText(/Pauta de retroalimentación copiada|No se pudo copiar/)).toBeVisible();
+    await guia.getByRole('combobox', { name: 'Seguimiento de Guía de fracciones' }).selectOption('conversado');
+    await expect(page.getByText('Seguimiento guardado.')).toBeVisible();
+    expect(backend.rows('DB_MATERIAL', 'material_reviews').find((r) => r.id === 'mrv_a')).toMatchObject({ follow_up: 'conversado', follow_by: 'usr_utp', severity: 'critico' });
+
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await login('docente');
+    await page.goto('./#/revision-material');
+    await expect(page.getByRole('heading', { name: 'Página no disponible' })).toBeVisible();
+  });
+});
+
 test.describe('trayectorias SIMCE', () => {
   test('ruta de OA hacia un estándar con material del banco, escalera y subir de nivel', async ({ page, login }) => {
     await login('docente');
