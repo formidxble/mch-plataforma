@@ -427,6 +427,42 @@ test.describe('material', () => {
   });
 });
 
+test.describe('trayectorias SIMCE', () => {
+  test('ruta de OA hacia un estándar con material del banco, escalera y subir de nivel', async ({ page, login }) => {
+    await login('docente');
+    await goTo(page, 'Trayectorias SIMCE');
+    await page.getByLabel('Prueba SIMCE').selectOption({ label: 'Matemática 4° Básico' });
+    await page.getByRole('button', { name: /^M4-NUM-01/ }).click();
+    const detalle = page.getByRole('region', { name: 'Estándar M4-NUM-01' });
+    await expect(detalle.getByRole('heading', { name: /^M4-NUM-01 · / })).toBeVisible();
+    const primero = detalle.locator('.tray-step', { hasText: '1° Básico' });
+    const oa5 = primero.locator('.tray-oa').filter({ has: page.getByText('OA 5', { exact: true }) });
+    await expect(oa5.getByText('1 material')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Tramo inmediato' }).click();
+    await expect(primero).toHaveCount(0);
+    await expect(detalle.locator('.tray-step', { hasText: '4° Básico' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cobertura completa' }).click();
+
+    await page.getByRole('tab', { name: 'Escalera' }).click();
+    await expect(page.getByRole('columnheader', { name: /^2° Medio/ })).toBeVisible();
+    await page.getByRole('button', { name: /^L4-INT-01/ }).click();
+    await expect(page.getByRole('heading', { name: /^L4-INT-01 · / })).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Subir de nivel' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'estándares describen este salto' })).toBeVisible();
+    await page.getByRole('button', { name: 'Insuficiente → Elemental' }).click();
+    await expect(page.getByRole('article').first()).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Ruta al SIMCE' }).click();
+    await page.getByLabel('Prueba SIMCE').selectOption({ label: 'Matemática 4° Básico' });
+    await page.getByRole('button', { name: /^M4-NUM-01/ }).click();
+    await oa5.getByRole('button', { name: 'Ver en el banco' }).click();
+    await expect(page.getByRole('heading', { name: 'Banco de material' })).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
+  });
+});
+
 test.describe('calendario de evaluaciones', () => {
   test('el docente agenda una evaluación con OA y se advierte la carga del día', async ({ page, login, backend }) => {
     const { today } = todayParts();
