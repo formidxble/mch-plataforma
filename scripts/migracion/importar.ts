@@ -118,7 +118,8 @@ async function main() {
   }
   console.log(`${records.length} registros para ${service}.${table}${year ? ` (${year})` : ''}`);
   if (args.simular) {
-    console.log('Simulación: no se envió nada. Primer registro:', JSON.stringify(records[0] ?? {}, null, 1).slice(0, 600));
+    // Solo nombres de campo: nunca valores (pueden ser nombres, RUN o textos libres reales).
+    console.log(`Simulación: no se envió nada. Campos: ${Object.keys(records[0] ?? {}).sort().join(', ')}`);
     return;
   }
   let applied = 0;
