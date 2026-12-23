@@ -1,12 +1,13 @@
 /** Banco de material: búsqueda visual en tarjetas, vista previa en Drive, cesta de clase, aportes y revisión UTP. */
-import { Download, Eye, ExternalLink, File, FileImage, FileSpreadsheet, FileText, LayoutGrid, List, Presentation, ShoppingBasket, type LucideIcon } from 'lucide-react';
+import { Download, Eye, ExternalLink, File, FileImage, FileSpreadsheet, FileText, LayoutGrid, List, Presentation, Printer, ShoppingBasket, type LucideIcon } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { displayName, driveLinks, EMPTY_FILTERS, FILE_KIND_LABEL, fileKind, filterMaterials, kindName, MATERIAL_KINDS, oaCode, searchText, sortMaterials, curriculumLabels, type BancoFilters, type FileKind } from '../../lib/banco';
-import { can } from '../../lib/nav';
+import { can, canAny } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, downloadBase64, Empty, fileToBase64, MAX_UPLOAD_BYTES, Modal, Page, Select, Status, Table, Tabs, TextArea, TextInput } from '../../ui/kit';
 import { navigate } from '../../ui/router';
+import { openCopiasWith } from './Copias';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
 import { useBasket } from './useBasket';
 import { useCatalog, type CatalogIndex } from './useCatalog';
@@ -270,6 +271,7 @@ export function Banco() {
 
 /** Vista previa del archivo en Drive (se abre con la cuenta institucional del usuario) y su ficha curricular. */
 export function PreviewModal({ material: m, index, onClose, onDownload }: { material: Rec; index: CatalogIndex | null; onClose: () => void; onDownload?: (() => void) | undefined }) {
+  const { user } = useApp();
   const basket = useBasket();
   const links = m.status === 'cuarentena' ? null : driveLinks(m);
   const l = curriculumLabels(m, index?.cat ?? null);
@@ -334,6 +336,11 @@ export function PreviewModal({ material: m, index, onClose, onDownload }: { mate
             {m.status === 'activo' ? (
               <button className={basket.has(m.id) ? 'ghost' : ''} onClick={() => basket.toggle(m.id)}>
                 <ShoppingBasket size={14} aria-hidden="true" /> {basket.has(m.id) ? 'Quitar de la cesta' : 'Agregar a la cesta'}
+              </button>
+            ) : null}
+            {m.status === 'activo' && canAny(user, ['material.plan_edit', 'material.copies']) ? (
+              <button className="ghost" onClick={() => (onClose(), openCopiasWith([m.id]))}>
+                <Printer size={14} aria-hidden="true" /> Solicitar copias
               </button>
             ) : null}
           </div>
@@ -422,6 +429,9 @@ function BasketModal({ all, index, onClose, onPreview }: { all: Rec[]; index: Ca
           <div className="row end">
             <button className="ghost" onClick={() => basket.clear()}>
               Vaciar cesta
+            </button>
+            <button className="ghost" onClick={() => (onClose(), openCopiasWith(items.map((m) => m.id)))}>
+              <Printer size={14} aria-hidden="true" /> Solicitar copias
             </button>
             <button onClick={add} disabled={!plan}>
               Agregar a la clase

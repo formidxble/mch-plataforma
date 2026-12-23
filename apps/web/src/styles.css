@@ -3276,3 +3276,31 @@ button.chip.tray-chip.gap {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Impresión y copias ---------- */
+.cpy-date {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  white-space: nowrap;
+}
+.cpy-actions {
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+.row.nowrap {
+  flex-wrap: nowrap;
+}
+.cpy-materials {
+  margin: 0.25rem 0;
+  padding-left: 1.1rem;
+}
+.cpy-format {
+  gap: 0.6rem;
+  margin: 0.2rem 0 0.4rem;
+}
+@media print {
+  .cpy-actions {
+    display: none;
+  }
+}

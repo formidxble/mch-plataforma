@@ -104,7 +104,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Estándares SIMCE: descriptores y vínculo con los OA | ✅ | Pestaña «Estándares SIMCE»; el Planificador guarda los estándares de los OA elegidos |
 | Trayectorias SIMCE (mapa, escalera, simulador) | ✅ | «Trayectorias SIMCE» (`/trayectorias`), solo con el catálogo: ruta de OA hacia cada estándar (tramo inmediato o cobertura completa) con material del banco y texto para copiar; escalera por línea de progresión 2° básico → 2° medio con lente por nivel y puntajes de corte; «Subir de nivel» con OA puente y brechas sin material |
 | Revisión de material por docente (auditoría UTP) | 🟡 | Hay aprobar o rechazar propuestas |
-| Impresión y copias | ❌ | |
+| Impresión y copias | ✅ | «Impresión y copias» (`/copias`, tabla `copy_requests`, API_MATERIAL 0.4.0): solicitud desde el banco, la cesta o un archivo propio; antes vivía solo en cada navegador. Cola de impresión por fecha con estados (tomar, lista, entregada, rechazar con motivo) para `material.copies`, texto para copiar e impresión de la cola |
 | Reubicación en Drive | ✅ | Incluye cuarentena por datos personales |
 
 ## 6. Orden de trabajo
@@ -116,7 +116,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 5. 🟡 **Material:**
    - 5a ✅ banco visual, vista previa, cesta, cobertura de OA y «Aportar material» con el catálogo. Requiere API_MATERIAL 0.3.0 (acepta los id largos del catálogo de OA).
    - 5b ✅ tablero de planificación («Docentes y carga», API_CORE 0.7.0) y calendario de evaluaciones (API_LIBRO 0.6.0).
-   - 5c 🟡 ✅ trayectorias SIMCE (sin cambios de servidor); faltan impresión y copias, y revisión de material por docente.
+   - 5c 🟡 ✅ trayectorias SIMCE (sin cambios de servidor) y ✅ impresión y copias (API_MATERIAL 0.4.0); falta la revisión de material por docente.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
 

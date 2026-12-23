@@ -28,6 +28,7 @@ export const ALL_PERMS = [
   'material.plan_edit',
   'material.relocate',
   'material.quarantine_admin',
+  'material.copies',
 ] as const;
 
 export type Perm = (typeof ALL_PERMS)[number];
@@ -52,6 +53,7 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
     'material.view',
     'material.plan_edit',
     'material.relocate',
+    'material.copies',
   ],
   convivencia: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'libro.protocolos', 'libro.attendance_edit', 'libro.reports', 'material.view'],
   pie: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],

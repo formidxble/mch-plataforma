@@ -243,3 +243,46 @@ describe('API_MATERIAL · importación', () => {
     expect(code(post(DOC, 'admin.importBatch', { table: 'materials', records }))).toBe('FORBIDDEN');
   });
 });
+
+describe('API_MATERIAL · solicitudes de copias', () => {
+  const PARA_COPIAS = session('usr_para', 'paradocente', ['material.copies']);
+  const pedido = (extra: Record<string, unknown> = {}) => ({ recurso: 'Guía de potencias', enlace: 'https://drive.google.com/file/d/archivo_guia_0001/view', curso: '1° Medio A', copias: 38, needed_by: '2026-04-10', caras: 'doble', color: 'bn', terminacion: 'corchete', ...extra });
+  const op = (data: Record<string, unknown>, expectedRev = 0, id = 'cpy_1') => ({ ops: [{ table: 'copy_requests', op: 'upsert', id, expectedRev, data }] });
+
+  it('el docente pide copias: queda pendiente, con su autoría, y solo la ven él y quien atiende', () => {
+    expect(code(post(DOC, 'mutate', op(pedido({ status: 'lista', author_id: 'usr_otro', handled_by: 'usr_doc', extra: 'x' }))))).toBe('OK');
+    const rec = rows(DOC, 'copy_requests')[0]!;
+    expect(rec).toMatchObject({ status: 'pendiente', author_id: 'usr_doc', handled_by: '', copias: 38, caras: 'doble' });
+    expect(rec.extra).toBeUndefined();
+    expect(rows(DOC_B, 'copy_requests')).toHaveLength(0);
+    expect(rows(PARA_COPIAS, 'copy_requests')).toHaveLength(1);
+    expect(rows(UTP, 'copy_requests')).toHaveLength(1);
+    // Sin material.plan_edit ni material.copies no se pide ni se lee.
+    expect(code(post(CONV, 'mutate', op(pedido(), 0, 'cpy_2')))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'sync', { tables: ['copy_requests'] }))).toBe('FORBIDDEN');
+  });
+
+  it('valida cantidad, fecha y enlace solo de Drive', () => {
+    for (const bad of [{ copias: 0 }, { copias: 2001 }, { copias: 2.5 }, { needed_by: '2026-02-30' }, { needed_by: '' }, { enlace: 'https://ejemplo.cl/archivo.pdf' }, { recurso: '  ' }, { material_id: 'otro_1' }]) {
+      expect(code(post(DOC, 'mutate', op(pedido(bad))))).toBe('VALIDATION_ERROR');
+    }
+    expect(code(post(DOC, 'mutate', op(pedido({ enlace: '', material_id: 'mat_guia', caras: 'triple' }))))).toBe('OK');
+    expect(rows(DOC, 'copy_requests')[0]).toMatchObject({ caras: 'doble', material_id: 'mat_guia' });
+  });
+
+  it('quien atiende cambia el estado sin tocar lo pedido; el docente ya no la edita', () => {
+    expect(code(post(DOC, 'mutate', op(pedido())))).toBe('OK');
+    let rec = rows(DOC, 'copy_requests')[0]!;
+    expect(code(post(PARA_COPIAS, 'mutate', op({ ...rec, status: 'en_proceso', copias: 1, recurso: 'otro', status_note: 'Hoy en la tarde' }, rec.rev)))).toBe('OK');
+    rec = rows(DOC, 'copy_requests')[0]!;
+    expect(rec).toMatchObject({ status: 'en_proceso', copias: 38, recurso: 'Guía de potencias', handled_by: 'usr_para', status_note: 'Hoy en la tarde', author_id: 'usr_doc' });
+    expect(code(post(DOC, 'mutate', op({ ...rec, copias: 40 }, rec.rev)))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'copy_requests', op: 'delete', id: 'cpy_1', expectedRev: rec.rev }] }))).toBe('FORBIDDEN');
+    // Otro docente tampoco toca una pendiente ajena.
+    expect(code(post(DOC, 'mutate', op(pedido(), 0, 'cpy_3')))).toBe('OK');
+    const otra = rows(DOC, 'copy_requests').find((r) => r.id === 'cpy_3')!;
+    expect(code(post(DOC_B, 'mutate', op({ ...otra, copias: 2 }, otra.rev, 'cpy_3')))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', op({ ...otra, copias: 2, status: 'entregada' }, otra.rev, 'cpy_3')))).toBe('OK');
+    expect(rows(DOC, 'copy_requests').find((r) => r.id === 'cpy_3')).toMatchObject({ copias: 2, status: 'pendiente' });
+  });
+});
