@@ -93,13 +93,13 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 
 | Función actual | Estado | Nota |
 |---|---|---|
-| Banco con búsqueda visual y tarjetas | 🟡 | Hay banco con filtros; falta la búsqueda visual |
-| Vista previa del archivo | ❌ | |
-| Cesta de clase | ❌ | |
+| Banco con búsqueda visual y tarjetas | ✅ | Tarjetas o lista, filtros por curso, asignatura, unidad, tipo y año, búsqueda sin tildes y por código OA. Incluye los 5.478 materiales del banco anterior (`etapa3_banco`) |
+| Vista previa del archivo | ✅ | Visor de Drive con la cuenta institucional de cada usuario, ficha curricular y OA |
+| Cesta de clase | ✅ | Se guarda en la pestaña (`sessionStorage`) y se lleva a una clase existente o nueva del Planificador |
 | Tablero de planificación (tipo hoja de cálculo, colores SR/SEP/PIE) | 🟡 | Hay planificaciones por autor; falta el tablero |
 | Calendario de evaluaciones | ❌ | |
 | Catálogo de OA por unidad y ejes (Bases Curriculares, incl. electivos HC) | ✅ | «Currículo y SIMCE» y selección de OA en el Planificador (catálogo 2026.1) |
-| Cobertura de OA y preparación | ❌ | El catálogo ya está; falta cruzarlo con el material del banco |
+| Cobertura de OA y preparación | 🟡 | «Cobertura de OA»: OA con material publicado por curso, asignatura y unidad, y acceso al banco filtrado. Falta la preparación (avance de lo planificado) |
 | Estándares SIMCE: descriptores y vínculo con los OA | ✅ | Pestaña «Estándares SIMCE»; el Planificador guarda los estándares de los OA elegidos |
 | Trayectorias SIMCE (mapa, escalera, simulador) | ❌ | Se pueden construir sobre el catálogo |
 | Revisión de material por docente (auditoría UTP) | 🟡 | Hay aprobar o rechazar propuestas |
@@ -112,7 +112,10 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 2. ✅ **Catálogos oficiales:** OA por unidad, ejes, electivos y la matriz de estándares SIMCE (datos públicos del MINEDUC), en `apps/web/public/catalogo/oa-catalog.json`. Se generan con `scripts/catalogo/importar-catalogo.ts`. Habilita cobertura, estándares, trayectorias y el tablero de planificación. Falta Educación Parvularia (Pre-Kínder y Kínder): no venía en las planillas de origen.
 3. ✅ **Libro de Clases de uso diario:** registro rápido por lista, toma de asistencia, panel de enfermería con seguro escolar, agenda de entrevistas y alertas de acuerdos. Requiere API_LIBRO 0.5.0 (validación de asistencia en el servidor).
 4. ✅ **Gestión diaria:** PDF de actividades, cursos sin clases y datos de personal. Requiere API_CORE 0.6.0 (validación de cursos sin clases, cumpleaños y horas).
-5. **Material:** vista previa, cesta, tablero, calendario de evaluaciones, cobertura y SIMCE.
+5. 🟡 **Material:**
+   - 5a ✅ banco visual, vista previa, cesta, cobertura de OA y «Aportar material» con el catálogo. Requiere API_MATERIAL 0.3.0 (acepta los id largos del catálogo de OA).
+   - 5b tablero de planificación y calendario de evaluaciones.
+   - 5c trayectorias SIMCE, impresión y copias, y revisión de material por docente.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
 

@@ -26,7 +26,7 @@ const b64 = (n: number) => Buffer.alloc(n, 7).toString('base64');
 function router() {
   return createRouter({
     service: 'API_MATERIAL',
-    version: '0.2.0',
+    version: '0.3.0',
     schema: env.schema,
     servedBooks: ['DB_MATERIAL'],
     deps: { ...env },
@@ -152,9 +152,11 @@ describe('API_MATERIAL · files.upload / files.get', () => {
     expect(code(post(DOC, 'files.upload', upload('otro_id')))).toBe('VALIDATION_ERROR');
     expect(code(post(DOC, 'files.upload', upload('mat_a2', { oas: ['con espacio'] })))).toBe('VALIDATION_ERROR');
     expect(env.drive.calls.createFile).toBe(0);
+    // Los id del catálogo oficial pueden ser largos (p. ej. Historia, Geografía y Ciencias Sociales).
+    expect(code(post(DOC, 'files.upload', upload('mat_largo', { oas: ['oa_1b_historia-geografia-y-ciencias-sociales_12'] })))).toBe('OK');
     expect(code(post(DOC, 'files.upload', upload('mat_a3')))).toBe('OK');
     expect(code(post(DOC, 'files.upload', upload('mat_a3')))).toBe('VALIDATION_ERROR');
-    expect(env.drive.calls.createFile).toBe(1);
+    expect(env.drive.calls.createFile).toBe(2);
   });
 
   it('si el registro falla, el archivo subido va a la papelera', () => {
