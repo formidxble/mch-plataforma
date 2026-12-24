@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
@@ -30,6 +30,7 @@ const Libro = lazy(() => import('../modules/libro/Libro'));
 const Material = lazy(() => import('../modules/material/Material'));
 const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
 const Admin = lazy(() => import('../modules/admin/Admin'));
+const Mantenimiento = lazy(() => import('../modules/dotacion/Mantenimiento'));
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administración',
@@ -72,6 +73,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (items.some((i) => i.app === 'material' && i.path === path)) return <Material path={path} />;
   if (match('/planificador/:id', path) && allowed('/planificador')) return <Material path={path} />;
   if (path === '/dotacion' && allowed('/dotacion')) return <Dotacion />;
+  if (path.startsWith('/mantenimiento/') && allowed(path)) return <Mantenimiento path={path} />;
   if (path.startsWith('/admin/') && items.some((i) => i.path === path)) return <Admin path={path} />;
   return (
     <section className="page">
@@ -230,8 +232,8 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
               </button>
             ) : null}
             {sections.map(([section, list]) => (
-              <div key={section} className="nav-group">
-                <h3>{section}</h3>
+              <div key={section || 'menu'} className="nav-group">
+                {section ? <h3>{section}</h3> : null}
                 {list.map((i) => (
                   <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label}>
                     <NavIcon name={i.icon} />
@@ -256,14 +258,25 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
               {shownApp === 'actividades' ? (
                 <SideStatus showPending={canUtp} />
               ) : (
-                <div className="side-status">
-                  <span className="side-sync" title="Datos al día">
-                    <span className="dot" aria-hidden="true" />
-                    <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
-                  </span>
-                </div>
+                <>
+                  {shownApp === 'admin' ? (
+                    <div className="side-saved">
+                      <Cloud size={15} aria-hidden="true" />
+                      <span className="side-label">
+                        <strong>Guardado en la plataforma · {info.activeYear + 1}</strong>
+                        <small>Uso interno de UTP. Los datos se guardan en la base de la plataforma, con su sesión.</small>
+                      </span>
+                    </div>
+                  ) : null}
+                  <div className={shownApp === 'admin' ? 'side-status admin-hide' : 'side-status'}>
+                    <span className="side-sync" title="Datos al día">
+                      <span className="dot" aria-hidden="true" />
+                      <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
+                    </span>
+                  </div>
+                </>
               )}
-              {shownApp === 'actividades' && canUtp ? null : <span className="side-role side-label">{roleLabel}</span>}
+              {(shownApp === 'actividades' && canUtp) || shownApp === 'admin' ? null : <span className="side-role side-label">{roleLabel}</span>}
               {shownApp === 'actividades' && canUtp ? (
                 <div className="side-profile" role="group" aria-label="Perfil de vista">
                   {(['utp', 'docente'] as const).map((p) => (

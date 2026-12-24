@@ -90,10 +90,13 @@ const APP_OF: Record<string, string> = {
   'Revisión docente': 'Clases y Material',
   Reubicaciones: 'Clases y Material',
   'Usuarios y permisos': 'Mantenimiento',
-  'Cargas masivas': 'Mantenimiento',
+  'Importar planillas': 'Mantenimiento',
   Bitácora: 'Mantenimiento',
-  'Sistema y respaldos': 'Mantenimiento',
+  'Año, respaldo y plataforma': 'Mantenimiento',
   'Docentes y carga': 'Mantenimiento',
+  'Asignación (SR)': 'Mantenimiento',
+  'PIE (decreto 170)': 'Mantenimiento',
+  'Cursos, sedes y bloques': 'Mantenimiento',
 };
 
 /**

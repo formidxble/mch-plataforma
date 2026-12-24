@@ -1,57 +1,41 @@
-/** Planificación de dotación (carga diferida): «Docentes y carga» tipo hoja de cálculo con SR / SEP / PIE. */
+/**
+ * «Docentes y carga» (carga diferida), como en la plataforma anterior: planilla de docentes con SR / SEP / PIE,
+ * tabla 65/35, filtros, orden y la ventana de asignaturas de cada docente.
+ */
 import { Printer, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   BOARD_FILTERS,
   boardRow,
-  contractTotal,
   coursesLabel,
   filterAndSort,
   fmtN,
   HOUR_TYPES,
-  hoursOf,
   NUMERIC_SORTS,
-  staffCourses,
-  STAFF_SUBJECTS,
   statusChips,
   subjectShort,
-  table6535,
   teacherAssignments,
   totals,
   type BoardFilter,
   type BoardRow,
   type BoardSort,
-  type HourKey,
   type HourType,
   type StaffCourse,
 } from '../../lib/dotacion';
-import { newId, type Rec } from '../../lib/sync';
-import { str, useApp, useTables } from '../../ui/context';
-import { Check, Empty, Modal, Page, Select, Status, TextArea, TextInput } from '../../ui/kit';
+import type { Rec } from '../../lib/sync';
+import { str } from '../../ui/context';
+import { Empty, Status } from '../../ui/kit';
 import { PrintDoc } from '../gestion/PrintDoc';
+import { AssignmentEditor, Dot, TeacherEditor } from './editors';
+import { MantPage, teacherOptions } from './parts';
+import { useStaffing } from './useStaffing';
+import './mantenimiento.css';
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const DOT: Record<HourType, string> = { SR: 'dot-sr', SEP: 'dot-sep', PIE: 'dot-pie' };
-
-function Dot({ type }: { type: HourType }) {
-  return <span className={`hdot ${DOT[type]}`} aria-hidden="true" />;
-}
 
 export default function Dotacion() {
-  const t = useTables(['staffing_config', 'staffing_teachers', 'staffing_assignments', 'users']);
-  const configs = t.data.staffing_config ?? [];
-  const teachersAll = t.data.staffing_teachers ?? [];
-  const assignmentsAll = t.data.staffing_assignments ?? [];
-  const years = useMemo(() => [...new Set([...configs, ...teachersAll].map((r) => Number(r.anio)).filter(Number.isInteger))].sort((a, b) => b - a), [configs, teachersAll]);
-  const [yearSel, setYearSel] = useState<number | null>(null);
-  const anio = yearSel ?? years[0] ?? new Date().getFullYear() + 1;
-  const cfg = configs.find((c) => Number(c.anio) === anio);
-  const courses = useMemo(() => staffCourses(cfg), [cfg]);
-  const tbl = table6535(cfg);
-  const teachers = useMemo(() => teachersAll.filter((x) => Number(x.anio) === anio), [teachersAll, anio]);
-  const assignments = useMemo(() => assignmentsAll.filter((x) => Number(x.anio) === anio), [assignmentsAll, anio]);
-  const users = useMemo(() => new Map((t.data.users ?? []).map((u) => [u.id, u])), [t.data.users]);
-
+  const s = useStaffing();
+  const { anio, courses, tbl, teachers, assignments, usersById } = s;
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<BoardFilter>('');
   const [sort, setSort] = useState<BoardSort>('apellido');
@@ -60,7 +44,7 @@ export default function Dotacion() {
   const [editTeacher, setEditTeacher] = useState<Rec | 'new' | null>(null);
   const [editAssignment, setEditAssignment] = useState<{ rec: Rec | null; docente_id: string } | null>(null);
 
-  const rows = useMemo(() => teachers.map((x) => boardRow(x, assignments, courses, tbl, users.get(str(x.user_id)))), [teachers, assignments, courses, tbl, users]);
+  const rows = useMemo(() => teachers.map((x) => boardRow(x, assignments, courses, tbl, usersById.get(str(x.user_id)))), [teachers, assignments, courses, tbl, usersById]);
   const list = useMemo(() => filterAndSort(rows, { q, filter, sort, dir }), [rows, q, filter, sort, dir]);
   const tot = totals(list);
   const yy = String(anio).slice(2);
@@ -91,125 +75,142 @@ export default function Dotacion() {
   const subtitle = [BOARD_FILTERS.find((f) => f.value === filter && f.value)?.label, q.trim() ? `«${q.trim()}»` : ''].filter(Boolean).join(' · ');
 
   return (
-    <Page
-      title={`Docentes y carga ${anio}`}
-      subtitle="Clic en un encabezado para ordenar, o en Hrs. Ped. / Req. SR para ver las asignaturas. En Estado, SR usa la tabla 65/35 y las horas SEP figuran siempre disponibles."
+    <MantPage
+      title="Docentes y carga"
+      lede={
+        <>
+          Haga clic en cualquier encabezado para ordenar, o en <strong>Hrs. Ped.</strong> / <strong>Req. SR</strong> para ver las asignaturas. En <strong>Estado</strong>, SR usa la tabla 65/35 y las horas SEP son siempre disponibles.
+        </>
+      }
       actions={
         <>
-          {years.length > 1 ? <Select label="Año" value={String(anio)} onChange={(v) => setYearSel(Number(v))} options={years.map((y) => ({ value: String(y), label: String(y) }))} /> : null}
-          <button className="ghost" onClick={() => window.print()}>
-            <Printer size={15} aria-hidden="true" /> Imprimir
+          {s.years.length > 1 ? (
+            <select className="m-input m-input--auto" aria-label="Año" value={String(anio)} onChange={(e) => s.setYear(Number(e.target.value))}>
+              {s.years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <button className="m-btn" onClick={() => window.print()}>
+            <Printer size={16} aria-hidden="true" /> Imprimir
           </button>
-          <button onClick={() => setEditTeacher('new')}>
-            <UserPlus size={15} aria-hidden="true" /> Nuevo docente
+          <button className="m-btn m-btn--primary" onClick={() => setEditTeacher('new')}>
+            <UserPlus size={16} aria-hidden="true" /> Nuevo docente
           </button>
         </>
       }
     >
-      <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
-      <div className="row wrap filters">
-        <input type="search" placeholder="Nombre, departamento o ciclo" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar docente" />
-        <span className="seg-buttons" role="group" aria-label="Filtro">
-          {BOARD_FILTERS.map((f) => (
-            <button key={f.value || 'todos'} className={`seg-btn ${filter === f.value ? 'on' : ''}`} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
-              {f.label}
-            </button>
-          ))}
-        </span>
-        <span className="seg-buttons" role="group" aria-label="Orden por nombre">
-          {(['apellido', 'nombre'] as const).map((o) => (
-            <button key={o} className={`seg-btn ${sort === o ? 'on' : ''}`} aria-pressed={sort === o} onClick={() => sortBy(o)}>
-              {o === 'apellido' ? 'Por apellido' : 'Por nombre'}
-              {arrow(o)}
-            </button>
-          ))}
-        </span>
-      </div>
+      <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
+      <section className="m-panel">
+        <div className="m-toolbar">
+          <label className="m-field m-search">
+            <span className="m-field__label">Buscar</span>
+            <input className="m-input" type="search" placeholder="Nombre, departamento, ciclo" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar docente" />
+          </label>
+          <span className="m-segs" role="group" aria-label="Filtro">
+            {BOARD_FILTERS.map((f) => (
+              <button key={f.value || 'todos'} className="m-seg" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
+                {f.label}
+              </button>
+            ))}
+          </span>
+          <span className="m-segs" role="group" aria-label="Orden por nombre">
+            {(['apellido', 'nombre'] as const).map((o) => (
+              <button key={o} className="m-seg" aria-pressed={sort === o} onClick={() => sortBy(o)}>
+                {o === 'apellido' ? 'Por apellido' : 'Por nombre'}
+                {arrow(o)}
+              </button>
+            ))}
+          </span>
+        </div>
 
-      <PrintDoc title={`Docentes y carga ${anio}`} subtitle={`${subtitle ? `${subtitle} · ` : ''}${list.length} docentes`} landscape printOnlyHead>
-        {list.length === 0 ? (
-          <Empty>{teachers.length ? 'Ningún docente coincide con el filtro.' : 'Aún no hay docentes en la dotación de este año.'}</Empty>
-        ) : (
-          <div className="sheet-wrap">
-            <table className="staff-sheet">
-              <thead>
-                <tr>
-                  {th(sort === 'nombre' ? 'nombre' : 'apellido', 'Docente', 'Ordenar por apellido o nombre', 'c-name')}
-                  {th('ped', 'Hrs. Ped.', 'Ordenar por horas pedagógicas', 'num c-ped')}
-                  {th('req', 'Req. SR', 'Ordenar por horas requeridas SR', 'num c-req')}
-                  {th('sr', <><Dot type="SR" />SR</>, 'Ordenar por contrato SR', 'num c-sr')}
-                  {th('sep', <><Dot type="SEP" />SEP</>, 'Ordenar por contrato SEP', 'num c-sep')}
-                  {th('pie', <><Dot type="PIE" />PIE</>, 'Ordenar por contrato PIE', 'num c-pie')}
-                  {th('total', 'Total', 'Ordenar por contrato total', 'num')}
-                  {th('depto', 'Depto. · ciclo', 'Ordenar por departamento y ciclo')}
-                  {th('jef', `Jef. ${yy}`, 'Ordenar por jefatura (según Orientación)')}
-                  {th('estado', 'Estado', 'Ordenar por estado SR / SEP')}
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((r) => (
-                  <tr key={r.teacher.id} className={r.vacante ? 'is-vacant' : ''}>
-                    <td className="c-name">
-                      <button className="link" onClick={() => setEditTeacher(r.teacher)} title={str(r.teacher.nombre)}>
-                        {r.name.corto || 'Sin nombre'}
-                      </button>
-                    </td>
-                    <td className="num c-ped">
-                      <button className="cell-btn" onClick={(e) => openPop(r.teacher.id, e)} aria-label={`Asignaturas de ${r.name.corto}: ${fmtN(r.load.aula)} horas pedagógicas`}>
-                        {r.load.aula ? <strong>{fmtN(r.load.aula)}</strong> : <span className="muted">0</span>}
-                      </button>
-                    </td>
-                    <td className={`num c-req ${r.excede ? 'is-high' : ''}`}>
-                      <button className="cell-btn" onClick={(e) => openPop(r.teacher.id, e)} aria-label={`Asignaturas de ${r.name.corto}: requiere ${fmtN(r.req)} horas SR`}>
-                        {r.req ? (r.excede ? `>${fmtN(r.req)}` : fmtN(r.req)) : <span className="muted">0</span>}
-                      </button>
-                    </td>
-                    <td className="num c-sr">{r.load.sr ? fmtN(r.load.sr) : ''}</td>
-                    <td className="num c-sep">{r.load.sep ? fmtN(r.load.sep) : ''}</td>
-                    <td className="num c-pie">{r.load.pie ? fmtN(r.load.pie) : ''}</td>
-                    <td className="num">
-                      <strong>{r.load.contrato ? fmtN(r.load.contrato) : ''}</strong>
-                    </td>
-                    <td className="small">{r.depto}</td>
-                    <td className="small">{r.jef}</td>
-                    <td>
-                      <StatusCell row={r} />
-                    </td>
+        <PrintDoc title={`Docentes y carga ${anio}`} subtitle={`${subtitle ? `${subtitle} · ` : ''}${list.length} docentes`} landscape printOnlyHead>
+          {list.length === 0 ? (
+            <Empty>{teachers.length ? 'Ningún docente coincide con el filtro.' : 'Aún no hay docentes en la dotación de este año.'}</Empty>
+          ) : (
+            <div className="sheet-wrap">
+              <table className="staff-sheet">
+                <thead>
+                  <tr>
+                    {th(sort === 'nombre' ? 'nombre' : 'apellido', 'Docente', 'Ordenar por apellido o nombre', 'c-name')}
+                    {th('ped', 'Hrs. Ped.', 'Ordenar por horas pedagógicas', 'num c-ped')}
+                    {th('req', 'Req. SR', 'Ordenar por horas requeridas SR', 'num c-req')}
+                    {th('sr', <><Dot type="SR" />SR</>, 'Ordenar por contrato SR', 'num c-sr')}
+                    {th('sep', <><Dot type="SEP" />SEP</>, 'Ordenar por contrato SEP', 'num c-sep')}
+                    {th('pie', <><Dot type="PIE" />PIE</>, 'Ordenar por contrato PIE', 'num c-pie')}
+                    {th('total', 'Total', 'Ordenar por contrato total', 'num')}
+                    {th('depto', 'Depto. · ciclo', 'Ordenar por departamento y ciclo')}
+                    {th('jef', `Jef. ${yy}`, 'Ordenar por jefatura (según Orientación)')}
+                    {th('estado', 'Estado', 'Ordenar por estado SR / SEP')}
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th className="c-name">Total ({list.length})</th>
-                  <th className="num c-ped">{fmtN(tot.aula)}</th>
-                  <th className="num c-req">{fmtN(tot.req)}</th>
-                  <th className="num c-sr">{fmtN(tot.sr)}</th>
-                  <th className="num c-sep">{fmtN(tot.sep)}</th>
-                  <th className="num c-pie">{fmtN(tot.pie)}</th>
-                  <th className="num">{fmtN(tot.contrato)}</th>
-                  <th colSpan={2} />
-                  <th>
-                    <span className="st-wrap">
-                      {tot.dispSr ? (
-                        <span className="st-chip st-sr">
-                          <Dot type="SR" />
-                          {fmtN(tot.dispSr)} SR
-                        </span>
-                      ) : null}
-                      {tot.dispSep ? (
-                        <span className="st-chip st-sep">
-                          <Dot type="SEP" />
-                          {fmtN(tot.dispSep)} SEP
-                        </span>
-                      ) : null}
-                    </span>
-                  </th>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </PrintDoc>
+                </thead>
+                <tbody>
+                  {list.map((r) => (
+                    <tr key={r.teacher.id} className={r.vacante ? 'is-vacant' : ''}>
+                      <td className="c-name">
+                        <button className="link" onClick={() => setEditTeacher(r.teacher)} title={str(r.teacher.nombre)}>
+                          {r.name.corto || 'Sin nombre'}
+                        </button>
+                      </td>
+                      <td className="num c-ped">
+                        <button className="cell-btn" onClick={(e) => openPop(r.teacher.id, e)} aria-label={`Asignaturas de ${r.name.corto}: ${fmtN(r.load.aula)} horas pedagógicas`}>
+                          {r.load.aula ? <strong>{fmtN(r.load.aula)}</strong> : <span className="muted">0</span>}
+                        </button>
+                      </td>
+                      <td className={`num c-req ${r.excede ? 'is-high' : ''}`}>
+                        <button className="cell-btn" onClick={(e) => openPop(r.teacher.id, e)} aria-label={`Asignaturas de ${r.name.corto}: requiere ${fmtN(r.req)} horas SR`}>
+                          {r.req ? (r.excede ? `>${fmtN(r.req)}` : fmtN(r.req)) : <span className="muted">0</span>}
+                        </button>
+                      </td>
+                      <td className="num c-sr">{r.load.sr ? fmtN(r.load.sr) : ''}</td>
+                      <td className="num c-sep">{r.load.sep ? fmtN(r.load.sep) : ''}</td>
+                      <td className="num c-pie">{r.load.pie ? fmtN(r.load.pie) : ''}</td>
+                      <td className="num">
+                        <strong>{r.load.contrato ? fmtN(r.load.contrato) : ''}</strong>
+                      </td>
+                      <td className="small">{r.depto}</td>
+                      <td className="small">{r.jef}</td>
+                      <td>
+                        <StatusCell row={r} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th className="c-name">Total ({list.length})</th>
+                    <th className="num c-ped">{fmtN(tot.aula)}</th>
+                    <th className="num c-req">{fmtN(tot.req)}</th>
+                    <th className="num c-sr">{fmtN(tot.sr)}</th>
+                    <th className="num c-sep">{fmtN(tot.sep)}</th>
+                    <th className="num c-pie">{fmtN(tot.pie)}</th>
+                    <th className="num">{fmtN(tot.contrato)}</th>
+                    <th colSpan={2} />
+                    <th>
+                      <span className="st-wrap">
+                        {tot.dispSr ? (
+                          <span className="st-chip st-sr">
+                            <Dot type="SR" />
+                            {fmtN(tot.dispSr)} SR
+                          </span>
+                        ) : null}
+                        {tot.dispSep ? (
+                          <span className="st-chip st-sep">
+                            <Dot type="SEP" />
+                            {fmtN(tot.dispSep)} SEP
+                          </span>
+                        ) : null}
+                      </span>
+                    </th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </PrintDoc>
+      </section>
 
       {pop && popRow ? (
         <HoursPopover
@@ -223,9 +224,11 @@ export default function Dotacion() {
           onEditTeacher={() => (setPop(null), setEditTeacher(popRow.teacher))}
         />
       ) : null}
-      {editTeacher ? <TeacherEditor anio={anio} record={editTeacher === 'new' ? null : editTeacher} users={t.data.users ?? []} onClose={() => setEditTeacher(null)} /> : null}
-      {editAssignment ? <AssignmentEditor anio={anio} record={editAssignment.rec} docenteId={editAssignment.docente_id} teachers={rows} courses={courses} onClose={() => setEditAssignment(null)} /> : null}
-    </Page>
+      {editTeacher ? <TeacherEditor anio={anio} record={editTeacher === 'new' ? null : editTeacher} users={s.users} onClose={() => setEditTeacher(null)} /> : null}
+      {editAssignment ? (
+        <AssignmentEditor anio={anio} record={editAssignment.rec} preset={{ docente_id: editAssignment.docente_id }} teachers={teacherOptions(s)} courses={s.plan.cursos} subjects={s.plan.asignaturas} spaces={s.plan.espacios} onClose={() => setEditAssignment(null)} />
+      ) : null}
+    </MantPage>
   );
 }
 
@@ -319,167 +322,3 @@ function HoursPopover({ row, courses, x, y, onClose, onEditAssignment, onNewAssi
   );
 }
 
-const HOUR_LABEL: Record<HourKey, string> = { sr_tit: 'SR titular', sr_cta: 'SR contrata', sep_tit: 'SEP titular', sep_cta: 'SEP contrata', pie_tit: 'PIE titular', pie_cta: 'PIE contrata' };
-
-function TeacherEditor({ anio, record, users, onClose }: { anio: number; record: Rec | null; users: Rec[]; onClose: () => void }) {
-  const { sync, run } = useApp();
-  const h0 = record ? hoursOf(record) : null;
-  const [f, setF] = useState({
-    nombre: str(record?.nombre),
-    user_id: str(record?.user_id),
-    depto: str(record?.depto),
-    ciclo: str(record?.ciclo),
-    vacante: record?.vacante === true,
-    obs: str(record?.obs),
-    otras: str(record?.otras),
-    horas: Object.fromEntries(Object.keys(HOUR_LABEL).map((k) => [k, h0 ? fmtN(h0[k as HourKey]).replace(/^0$/, '') : ''])) as Record<HourKey, string>,
-  });
-  const parse = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
-  const horas = Object.fromEntries(Object.entries(f.horas).map(([k, v]) => [k, parse(v)])) as Record<HourKey, number>;
-  const hoursOk = Object.values(horas).every((n) => Number.isFinite(n) && n >= 0 && n <= 44);
-  const totalOk = contractTotal({ id: 'x', rev: 0, horas }) <= 60;
-  const total = contractTotal({ id: 'x', rev: 0, horas });
-  const teachers = users.filter((u) => u.status !== 'inactive').sort((a, b) => `${str(a.apellidos)} ${str(a.nombres)}`.localeCompare(`${str(b.apellidos)} ${str(b.nombres)}`, 'es'));
-  const linkUser = (id: string) => {
-    const u = users.find((x) => x.id === id);
-    setF((x) => ({ ...x, user_id: id, nombre: u && !x.nombre ? `${str(u.nombres)} ${str(u.apellidos)}`.trim() : x.nombre }));
-  };
-  const save = async () => {
-    const id = record?.id ?? newId('stt_');
-    const data = { ...(record ?? {}), anio, nombre: f.nombre.trim(), user_id: f.user_id, depto: f.depto.trim(), ciclo: f.ciclo.trim(), vacante: f.vacante, obs: f.obs, otras: f.otras, horas };
-    const ok = await run(() => sync.mutate([{ table: 'staffing_teachers', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Docente guardado.');
-    if (ok) onClose();
-  };
-  const remove = async () => {
-    if (!record || !window.confirm('¿Quitar a este docente de la dotación del año? Sus asignaciones quedan sin docente.')) return;
-    const ok = await run(() => sync.mutate([{ table: 'staffing_teachers', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Docente quitado.');
-    if (ok) onClose();
-  };
-  return (
-    <Modal title={record ? 'Ficha del docente' : 'Nuevo docente'} onClose={onClose} wide>
-      <div className="form">
-        <div className="row wrap">
-          <TextInput label="Nombre" value={f.nombre} onChange={(v) => setF((x) => ({ ...x, nombre: v }))} />
-          <Select label="Cuenta en la plataforma" value={f.user_id} placeholder="Sin cuenta" onChange={linkUser} options={teachers.map((u) => ({ value: u.id, label: `${str(u.apellidos)} ${str(u.nombres)}`.trim() || str(u.email) }))} />
-        </div>
-        <div className="row wrap">
-          <TextInput label="Departamento" value={f.depto} onChange={(v) => setF((x) => ({ ...x, depto: v }))} />
-          <TextInput label="Ciclo" value={f.ciclo} onChange={(v) => setF((x) => ({ ...x, ciclo: v }))} />
-        </div>
-        <Check label="Cargo vacante" checked={f.vacante} onChange={(v) => setF((x) => ({ ...x, vacante: v }))} />
-        <fieldset className="hours-grid">
-          <legend>Horas de contrato (total {fmtN(total)} de 44)</legend>
-          {(Object.keys(HOUR_LABEL) as HourKey[]).map((k) => (
-            <TextInput key={k} label={HOUR_LABEL[k]} value={f.horas[k]} onChange={(v) => setF((x) => ({ ...x, horas: { ...x.horas, [k]: v } }))} />
-          ))}
-        </fieldset>
-        {!hoursOk || !totalOk ? <div className="alert warn">Cada tipo de hora debe estar entre 0 y 44, y el total no puede superar 60.</div> : total > 44 ? <div className="alert warn">El contrato total supera las 44 horas semanales: revise la ficha.</div> : null}
-        <TextArea label="Otras funciones" value={f.otras} onChange={(v) => setF((x) => ({ ...x, otras: v }))} rows={2} />
-        <TextArea label="Observaciones" value={f.obs} onChange={(v) => setF((x) => ({ ...x, obs: v }))} rows={2} />
-        <div className="row between">
-          {record ? (
-            <button className="ghost danger" onClick={remove}>
-              Quitar de la dotación
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="row">
-            <button className="ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button onClick={save} disabled={!f.nombre.trim() || !hoursOk || !totalOk}>
-              Guardar
-            </button>
-          </div>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function AssignmentEditor({ anio, record, docenteId, teachers, courses, onClose }: { anio: number; record: Rec | null; docenteId: string; teachers: BoardRow[]; courses: StaffCourse[]; onClose: () => void }) {
-  const { sync, run } = useApp();
-  const [f, setF] = useState({
-    asignatura: str(record?.asignatura) || 'len',
-    nombre: str(record?.nombre),
-    tipo: (str(record?.tipo) || 'SR') as HourType,
-    horas: record ? fmtN(Number(record.horas) || 0) : '',
-    cursos: arr(record?.cursos),
-    docente_id: record ? str(record.docente_id) : docenteId,
-    franja: str(record?.franja),
-  });
-  const horas = Number(f.horas.replace(',', '.'));
-  const valid = f.cursos.length > 0 && Number.isFinite(horas) && horas > 0 && horas <= 44;
-  const ciclos = [...new Set(courses.map((c) => c.ciclo))];
-  const toggle = (id: string) => setF((x) => ({ ...x, cursos: x.cursos.includes(id) ? x.cursos.filter((c) => c !== id) : [...x.cursos, id] }));
-  const save = async () => {
-    const id = record?.id ?? newId('sta_');
-    const data = { ...(record ?? {}), anio, asignatura: f.asignatura, nombre: f.nombre.trim(), tipo: f.tipo, horas, cursos: f.cursos, docente_id: f.docente_id, franja: f.franja.trim() };
-    const ok = await run(() => sync.mutate([{ table: 'staffing_assignments', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Asignación guardada.');
-    if (ok) onClose();
-  };
-  const remove = async () => {
-    if (!record) return;
-    const ok = await run(() => sync.mutate([{ table: 'staffing_assignments', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Asignación eliminada.');
-    if (ok) onClose();
-  };
-  return (
-    <Modal title={record ? 'Editar asignación' : 'Nueva asignación'} onClose={onClose} wide>
-      <div className="form">
-        <div className="row wrap">
-          <Select label="Asignatura" value={f.asignatura} onChange={(v) => setF((x) => ({ ...x, asignatura: v }))} options={STAFF_SUBJECTS.map((s) => ({ value: s.id, label: s.nombre }))} />
-          <TextInput label="Nombre (electivo o taller, opcional)" value={f.nombre} onChange={(v) => setF((x) => ({ ...x, nombre: v }))} />
-        </div>
-        <div className="row wrap">
-          <TextInput label="Horas" value={f.horas} onChange={(v) => setF((x) => ({ ...x, horas: v }))} />
-          <div className="field">
-            <span className="field-label">Tipo de hora</span>
-            <span className="seg-buttons" role="group" aria-label="Tipo de hora">
-              {HOUR_TYPES.map((ty) => (
-                <button key={ty} className={`seg-btn ${f.tipo === ty ? 'on' : ''}`} aria-pressed={f.tipo === ty} onClick={() => setF((x) => ({ ...x, tipo: ty }))}>
-                  <Dot type={ty} />
-                  {ty}
-                </button>
-              ))}
-            </span>
-          </div>
-          <Select label="Docente" value={f.docente_id} placeholder="Sin docente" onChange={(v) => setF((x) => ({ ...x, docente_id: v }))} options={teachers.slice().sort((a, b) => a.name.apellido.localeCompare(b.name.apellido, 'es')).map((r) => ({ value: r.teacher.id, label: r.name.corto }))} />
-        </div>
-        <div className="field">
-          <span className="field-label">Cursos ({f.cursos.length})</span>
-          {courses.length === 0 ? <p className="small muted">Este año aún no tiene cursos configurados.</p> : null}
-          {ciclos.map((ci) => (
-            <div key={ci || 'sin-ciclo'} className="chips-row" role="group" aria-label={ci || 'Cursos'}>
-              {courses
-                .filter((c) => c.ciclo === ci)
-                .map((c) => (
-                  <button key={c.id} className={`chip ${f.cursos.includes(c.id) ? 'active' : ''}`} aria-pressed={f.cursos.includes(c.id)} onClick={() => toggle(c.id)}>
-                    {c.nombre}
-                  </button>
-                ))}
-            </div>
-          ))}
-        </div>
-        <TextInput label="Franja (electivos o grupos que van a la misma hora, opcional)" value={f.franja} onChange={(v) => setF((x) => ({ ...x, franja: v }))} />
-        <div className="row between">
-          {record ? (
-            <button className="ghost danger" onClick={remove}>
-              Eliminar asignación
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="row">
-            <button className="ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button onClick={save} disabled={!valid}>
-              Guardar
-            </button>
-          </div>
-        </div>
-      </div>
-    </Modal>
-  );
-}

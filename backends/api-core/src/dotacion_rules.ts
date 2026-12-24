@@ -2,7 +2,9 @@
  * Planificación de dotación docente (docs/02 «staffing_*»): validación y normalización en el servidor.
  *
  * - `staffing_config`: un registro por año (`stc_<AAAA>`) con la tabla 65/35 (horas de contrato → máximo de
- *   horas pedagógicas de aula) y los cursos del año planificado.
+ *   horas pedagógicas de aula), los cursos del año planificado (jornada, sala, plan, jefatura manual), las
+ *   jornadas con sus bloques, las sedes, los espacios físicos, las asignaturas (tipo de sala y bloque) y el
+ *   PIE (decreto 170: matrícula NEET/NEEP por curso, coordinación y reglas).
  * - `staffing_teachers`: docentes del año (con o sin cuenta en la plataforma; las vacantes no tienen) y sus
  *   horas de contrato por tipo (SR, SEP, PIE) y calidad (titular o contrata).
  * - `staffing_assignments`: horas de una asignatura en uno o más cursos, con su tipo y su docente.
@@ -60,27 +62,113 @@ export function normTable6535(v: unknown): Record<string, number> {
   return out;
 }
 
+const ROOM_TYPES = ['aula', 'gimnasio', 'laboratorio', 'computacion', 'musica', 'artes', 'cra', 'otro'] as const;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+function list(v: unknown, field: string, max: number): Record<string, unknown>[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > max) throw validation(`${field} inválido`, { field });
+  return v.map((x) => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {}));
+}
+
+function uniqueId(v: unknown, field: string, seen: Set<string>, re: RegExp = COURSE_RE): string {
+  const id = text(v, `${field}.id`, 20, true);
+  if (!re.test(id) || seen.has(id)) throw validation(`${field}: id repetido o inválido`, { field });
+  seen.add(id);
+  return id;
+}
+
+function optionalHours(v: unknown, field: string, max = MAX_CONTRACT): number | null {
+  return v === undefined || v === null || v === '' ? null : hours(v, field, max);
+}
+
+function normPie(v: unknown, courseIds: Set<string>): Record<string, unknown> {
+  if (v === undefined || v === null) return { cursos: {}, coord: { docente: '', horas: MAX_CONTRACT } };
+  if (typeof v !== 'object' || Array.isArray(v)) throw validation('pie inválido', { field: 'pie' });
+  const raw = v as Record<string, unknown>;
+  const cursosRaw = raw.cursos ?? {};
+  if (typeof cursosRaw !== 'object' || Array.isArray(cursosRaw)) throw validation('pie.cursos inválido', { field: 'pie.cursos' });
+  const cursos: Record<string, unknown> = {};
+  for (const [cid, d] of Object.entries(cursosRaw as Record<string, unknown>)) {
+    if (!courseIds.has(cid) || !d || typeof d !== 'object' || Array.isArray(d)) continue;
+    const r = d as Record<string, unknown>;
+    cursos[cid] = {
+      activo: r.activo !== false,
+      jec: typeof r.jec === 'boolean' ? r.jec : null,
+      neet: hours(r.neet, 'pie.neet', 60),
+      neep: hours(r.neep, 'pie.neep', 60),
+      base: optionalHours(r.base, 'pie.base'),
+      h_neet: optionalHours(r.h_neet, 'pie.h_neet'),
+    };
+  }
+  const coordRaw = (raw.coord ?? {}) as Record<string, unknown>;
+  if (typeof coordRaw !== 'object' || Array.isArray(coordRaw)) throw validation('pie.coord inválido', { field: 'pie.coord' });
+  const docente = text(coordRaw.docente, 'pie.coord.docente', 90);
+  if (docente && !TEACHER_RE.test(docente)) throw validation('pie.coord.docente inválido', { field: 'pie.coord.docente' });
+  return { cursos, coord: { docente, horas: coordRaw.horas === undefined || coordRaw.horas === null || coordRaw.horas === '' ? MAX_CONTRACT : hours(coordRaw.horas, 'pie.coord.horas') } };
+}
+
 export function prepareStaffingConfig(id: string, d: Record<string, unknown>): Record<string, unknown> {
   const anio = year(d.anio);
   if (id !== `stc_${anio}`) throw validation('El id de la configuración debe ser stc_<año>', { field: 'id' });
-  const rawCursos = d.cursos === undefined ? [] : d.cursos;
-  if (!Array.isArray(rawCursos) || rawCursos.length > 60) throw validation('cursos inválidos', { field: 'cursos' });
   const seen = new Set<string>();
-  const cursos = rawCursos.map((c, i) => {
-    const r = (c ?? {}) as Record<string, unknown>;
-    const cid = text(r.id, 'cursos.id', 20, true);
-    if (!COURSE_RE.test(cid) || seen.has(cid)) throw validation('Curso repetido o con id inválido', { field: 'cursos', index: i });
-    seen.add(cid);
+  const cursos = list(d.cursos, 'cursos', 60).map((r, i) => ({
+    id: uniqueId(r.id, 'cursos', seen),
+    nombre: text(r.nombre, 'cursos.nombre', 60, true),
+    ciclo: text(r.ciclo, 'cursos.ciclo', 40),
+    orden: Number.isInteger(r.orden) ? (r.orden as number) : i + 1,
+    jornada: text(r.jornada, 'cursos.jornada', 20),
+    horas_plan: hours(r.horas_plan, 'cursos.horas_plan', 60),
+    sala: text(r.sala, 'cursos.sala', 20),
+    jefe: (() => {
+      const j = text(r.jefe, 'cursos.jefe', 90);
+      if (j && !TEACHER_RE.test(j)) throw validation('cursos.jefe inválido', { field: 'cursos.jefe' });
+      return j;
+    })(),
+  }));
+  const jIds = new Set<string>();
+  const jornadas = list(d.jornadas, 'jornadas', 12).map((r, i) => {
+    const per = r.periodos === undefined ? [] : r.periodos;
+    if (!Array.isArray(per) || per.length > 16) throw validation('jornadas.periodos inválido', { field: 'jornadas.periodos' });
     return {
-      id: cid,
-      nombre: text(r.nombre, 'cursos.nombre', 60, true),
-      ciclo: text(r.ciclo, 'cursos.ciclo', 40),
+      id: uniqueId(r.id, 'jornadas', jIds),
+      nombre: text(r.nombre, 'jornadas.nombre', 80, true),
       orden: Number.isInteger(r.orden) ? (r.orden as number) : i + 1,
-      jornada: text(r.jornada, 'cursos.jornada', 20),
-      horas_plan: hours(r.horas_plan, 'cursos.horas_plan', 60),
+      periodos: per.map((p) => {
+        if (!Array.isArray(p) || p.length !== 2 || !p.every((t) => typeof t === 'string' && TIME_RE.test(t)) || toMin(p[1] as string) <= toMin(p[0] as string)) {
+          throw validation('Bloque inválido: use HH:MM y un término posterior al inicio', { field: 'jornadas.periodos' });
+        }
+        return [p[0] as string, p[1] as string];
+      }),
     };
   });
-  return { anio, tabla6535: normTable6535(d.tabla6535), cursos };
+  const sIds = new Set<string>();
+  const sedes = list(d.sedes, 'sedes', 10).map((r) => ({ id: uniqueId(r.id, 'sedes', sIds), nombre: text(r.nombre, 'sedes.nombre', 80, true), direccion: text(r.direccion, 'sedes.direccion', 120), traslado: hours(r.traslado, 'sedes.traslado', 240) }));
+  const eIds = new Set<string>();
+  const espacios = list(d.espacios, 'espacios', 150).map((r) => {
+    const tipo = text(r.tipo, 'espacios.tipo', 20) || 'aula';
+    if (!(ROOM_TYPES as readonly string[]).includes(tipo)) throw validation('espacios.tipo inválido', { field: 'espacios.tipo' });
+    const sede = text(r.sede, 'espacios.sede', 20);
+    if (sede && sIds.size && !sIds.has(sede)) throw validation('El espacio indica una sede que no existe', { field: 'espacios.sede' });
+    const cap = hours(r.capacidad ?? 1, 'espacios.capacidad', 10);
+    return { id: uniqueId(r.id, 'espacios', eIds), nombre: text(r.nombre, 'espacios.nombre', 80, true), sede, tipo, ubicacion: text(r.ubicacion, 'espacios.ubicacion', 80), capacidad: Math.max(1, Math.round(cap)), reservable: r.reservable === true };
+  });
+  const aIds = new Set<string>();
+  const asignaturas = list(d.asignaturas, 'asignaturas', 80).map((r) => {
+    const sala = text(r.sala, 'asignaturas.sala', 20) || 'aula';
+    if (!(ROOM_TYPES as readonly string[]).includes(sala)) throw validation('asignaturas.sala inválida', { field: 'asignaturas.sala' });
+    const bloque = r.bloque === undefined || r.bloque === null ? 2 : Number(r.bloque);
+    if (!Number.isInteger(bloque) || bloque < 0 || bloque > 3) throw validation('asignaturas.bloque debe ser 0, 1, 2 o 3', { field: 'asignaturas.bloque' });
+    return { id: uniqueId(r.id, 'asignaturas', aIds, SUBJECT_RE), nombre: text(r.nombre, 'asignaturas.nombre', 80, true), corto: text(r.corto, 'asignaturas.corto', 30), sala, bloque };
+  });
+  const reglasRaw = (d.pie_reglas ?? {}) as Record<string, unknown>;
+  if (typeof reglasRaw !== 'object' || Array.isArray(reglasRaw)) throw validation('pie_reglas inválido', { field: 'pie_reglas' });
+  const pie_reglas: Record<string, number> = {};
+  for (const [k, def] of Object.entries({ base_jec: 10, base_sin_jec: 7, por_neep: 3, neet_jec: 8, neet_sin_jec: 6 })) {
+    pie_reglas[k] = reglasRaw[k] === undefined || reglasRaw[k] === null || reglasRaw[k] === '' ? def : hours(reglasRaw[k], `pie_reglas.${k}`, 20);
+  }
+  return { anio, tabla6535: normTable6535(d.tabla6535), cursos, jornadas, sedes, espacios, asignaturas, pie: normPie(d.pie, seen), pie_reglas };
 }
 
 export function prepareStaffingTeacher(d: Record<string, unknown>): Record<string, unknown> {
@@ -103,6 +191,7 @@ export function prepareStaffingTeacher(d: Record<string, unknown>): Record<strin
     anio: year(d.anio),
     user_id,
     nombre: text(d.nombre, 'nombre', 120, true),
+    codigo: text(d.codigo, 'codigo', 30),
     depto: text(d.depto, 'depto', 60),
     ciclo: text(d.ciclo, 'ciclo', 40),
     vacante: d.vacante === true,
