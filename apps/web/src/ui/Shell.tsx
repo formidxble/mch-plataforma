@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronLeft, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { APPS, appOf, appsFor, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { APPS, appOf, appsFor, can, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { useViewProfile } from '../lib/vista';
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import { Coberturas } from '../modules/gestion/Coberturas';
 import { Espacios } from '../modules/gestion/Espacios';
@@ -131,7 +132,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
 
   const sections = useMemo(() => {
     const g = new Map<string, NavItem[]>();
-    for (const i of items.filter((x) => x.app === shownApp)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
+    for (const i of items.filter((x) => x.app === shownApp && !x.hidden)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
     return [...g.entries()];
   }, [items, shownApp]);
 
@@ -141,6 +142,8 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
   const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
   const hasAdmin = apps.some((a) => a.id === 'admin');
+  const [profile, setProfile] = useViewProfile();
+  const canUtp = can(user, 'core.gestion_edit');
 
   return (
     <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
@@ -242,7 +245,24 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   <span className="side-label">Año escolar {info.activeYear}</span>
                 </span>
               </div>
-              <span className="side-role side-label">{roleLabel}</span>
+              {shownApp === 'actividades' && canUtp ? null : <span className="side-role side-label">{roleLabel}</span>}
+              {shownApp === 'actividades' && canUtp ? (
+                <div className="side-profile" role="group" aria-label="Perfil de vista">
+                  {(['utp', 'docente'] as const).map((p) => (
+                    <button
+                      key={p}
+                      className={profile === p ? 'active' : ''}
+                      aria-pressed={profile === p}
+                      onClick={() => {
+                        setProfile(p);
+                        navigate('/hoy');
+                      }}
+                    >
+                      {p === 'utp' ? 'UTP' : 'Docente'}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {shownApp === 'admin' ? (
                 <a className="side-link" href="#/hoy" title="Volver a la plataforma">
                   <ArrowLeft size={14} aria-hidden="true" />

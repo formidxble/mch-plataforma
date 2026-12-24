@@ -1,5 +1,5 @@
 /** Parte diario: ausencias y coberturas, cursos sin clases, actividades, talleres y cumpleaños de un día. */
-import { useState } from 'react';
+import { useSelectedDay } from '../../lib/vista';
 import { addDays, isoWeekday, longDate, todayIso } from '../../lib/dates';
 import { dailyReport, reportText } from '../../lib/gestionDiaria';
 import { str, useApp, useTables } from '../../ui/context';
@@ -16,7 +16,7 @@ function stepWorkday(date: string, dir: 1 | -1): string {
 
 export function ParteDiario() {
   const { toast } = useApp();
-  const [date, setDate] = useState(todayIso());
+  const [date, setDate] = useSelectedDay();
   const core = useTables(CORE_TABLES);
   const g = useTables(['absences', 'class_suspensions', 'calendar_events', 'weekly_matrix', 'school_weeks']);
   const groups = dailyReport({

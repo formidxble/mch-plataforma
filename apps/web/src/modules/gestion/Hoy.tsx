@@ -1,14 +1,24 @@
 import { Cake } from 'lucide-react';
-import { useState } from 'react';
 import { addDays, formatDate, inRange, longDate, sameWeekday, shortDay, todayIso } from '../../lib/dates';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Empty, ExternalLink, Page, Status } from '../../ui/kit';
 import { birthdaysBetween, courseNames, jornadaLabel } from '../../lib/gestionDiaria';
+import { can } from '../../lib/nav';
+import { useSelectedDay, useViewProfile } from '../../lib/vista';
 import { activeOn, blocksFor, byStart, CORE_TABLES, coveragesOf } from './common';
+import { HoyUtp } from './HoyUtp';
 
 export function Hoy() {
   const { user } = useApp();
-  const [date, setDate] = useState(todayIso());
+  const [date, setDate] = useSelectedDay();
+  const [profile] = useViewProfile();
+  if (can(user, 'core.gestion_edit') && profile === 'utp') return <HoyUtp date={date} setDate={setDate} />;
+  return <MiDia date={date} setDate={setDate} />;
+}
+
+/** «Mi día» (perfil docente): horario propio, coberturas asignadas y actividades del colegio. */
+function MiDia({ date, setDate }: { date: string; setDate: (d: string) => void }) {
+  const { user } = useApp();
   const core = useTables(CORE_TABLES);
   const g = useTables(['schedule_blocks', 'calendar_events', 'absences', 'weekly_matrix', 'class_suspensions', 'leave_requests']);
   const users = byId(core.data.users ?? []);

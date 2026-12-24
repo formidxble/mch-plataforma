@@ -214,7 +214,7 @@ test.describe('gestión', () => {
     const shift = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
     const monday = shift(today, 1 - weekday);
     await login('utp');
-    await expect(page.getByText('Cumpleaños de hoy: Ulises Prueba')).toBeVisible();
+    await expect(page.locator('.chip.cum')).toHaveText('Ulises Prueba');
     await goTo(page, 'Cursos sin clases');
     await page.getByRole('button', { name: 'Agregar' }).click();
     await page.getByLabel('Desde').fill(monday);
@@ -226,7 +226,8 @@ test.describe('gestión', () => {
     await expect(page.getByText('Guardado.')).toBeVisible();
     expect(backend.rows('DB_GESTION', 'class_suspensions')[0]).toMatchObject({ date_from: monday, courses: ['crs_1a'], jornada: 'tarde', reason: 'Jornada de reflexión' });
 
-    await goTo(page, 'Parte diario');
+    await goTo(page, 'Hoy');
+    await page.getByRole('button', { name: 'Generar 08:00' }).click();
     const report = page.locator('.report-table');
     await expect(report).toContainText('Cursos sin clases');
     await expect(report).toContainText('1° Básico A');
@@ -238,6 +239,45 @@ test.describe('gestión', () => {
     await expect(page.getByRole('heading', { name: 'Hoja semanal' })).toBeVisible();
     await expect(page.locator('.sheet .k-SIN_CLASES').first()).toContainText('Sin clases: 1° Básico A');
     await expect(page.locator('.sheet .k-SIN_CLASES')).toHaveCount(5);
+  });
+
+  test('UTP cubre una ausencia desde Hoy con las propuestas por color y deja una nota', async ({ page, login, backend }) => {
+    const { today, weekday } = todayParts();
+    test.skip(weekday > 5, 'Las coberturas se gestionan de lunes a viernes.');
+    backend.seed('DB_GESTION', 'schedule_blocks', [{ id: 'blk_p1', user_id: 'usr_pie', day: weekday, course_id: 'crs_1a', start: '08:00', end: '09:30', type: 'codocencia', subject: '' }]);
+    backend.seed('DB_GESTION', 'absences', [{ id: 'abs_hoy', user_id: 'usr_docente', date_from: today, date_to: today, kind: 'administrativo', jornada: 'completa', replacement_mode: 'none', block_coverages: [] }]);
+    await login('utp');
+    const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
+    await expect(card).toContainText('Día administrativo');
+    await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('0/2 cubiertos');
+    const first = card.locator('.afe').first();
+    await expect(first).toContainText('1° Básico A · Lenguaje');
+    await expect(first.locator('.chip.g-verde')).toContainText('Paula Prueba');
+    await first.locator('.chip.g-verde').click();
+    await expect(page.getByText('Reemplazo asignado.')).toBeVisible();
+    await expect(first.locator('.tag.green')).toContainText('Paula Prueba');
+    expect(backend.rows('DB_GESTION', 'absences')[0]!.block_coverages).toEqual([expect.objectContaining({ date: today, block_id: 'blk_d1', user_id: 'usr_pie' })]);
+
+    const second = card.locator('.afe').nth(1);
+    await second.getByRole('button', { name: 'No requiere' }).click();
+    await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('2/2 cubiertos');
+    await first.getByRole('button', { name: '+ Nota' }).click();
+    await page.getByLabel('Nota (visible para todos)').fill('Deja guía en UTP');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
+    await first.getByRole('button', { name: 'Quitar reemplazo' }).click();
+    await expect(page.getByText('Reemplazo quitado.')).toBeVisible();
+    await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
+    const saved = backend.rows('DB_GESTION', 'absences')[0]!.block_coverages as Record<string, unknown>[];
+    expect(saved.find((c) => c.block_id === 'blk_d1')).toMatchObject({ note: 'Deja guía en UTP' });
+    expect(saved.find((c) => c.block_id === 'blk_d1')!.user_id).toBeUndefined();
+    expect(saved.find((c) => c.block_id === 'blk_d2')).toMatchObject({ special: 'no_requiere' });
+
+    // El perfil docente vuelve a «mi día».
+    const toggle = page.getByRole('button', { name: 'Menú' });
+    if (await toggle.isVisible()) await toggle.click();
+    await page.getByRole('group', { name: 'Perfil de vista' }).getByRole('button', { name: 'Docente' }).click();
+    await expect(page.getByRole('heading', { name: 'Mi horario' })).toBeVisible();
   });
 
   test('personal: ficha con horario cargado; admin registra horas y cumpleaños', async ({ page, login, backend }) => {
