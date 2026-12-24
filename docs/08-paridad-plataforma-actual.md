@@ -24,17 +24,16 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 **Hecho (ramas `feat/marca-navegacion` y `feat/estetica-anterior`):** la plataforma nueva debe verse igual que la actual; solo cambia la velocidad.
 - Variables de marca con esos valores.
 - Barra superior azul marino de 46 px: escudo y «Colegio Marina de Chile», pestañas por aplicación (Actividades · Clases y Material · Libro de Clases · Mantenimiento), nombre del usuario y «Salir».
-- Menú lateral azul de 248 px por aplicación (Actividades, Clases y Material, Mantenimiento):
+- Menú lateral azul de 248 px por aplicación (Actividades, Clases y Material, Libro de Clases, Mantenimiento):
   - borde dorado de 3 px;
   - encabezado con escudo, título y subtítulo;
   - secciones en mayúsculas e ítems de 12,5 px con barra dorada en el activo;
   - tarjeta inferior con año escolar, perfil y acceso a Mantenimiento;
   - se puede contraer a 60 px.
-- Libro de Clases sin menú lateral en escritorio:
-  - barra blanca «Trayectoria Escolar» con pestañas redondeadas, buscador «¿Qué desea hacer?» y usuario;
-  - línea dorada de 3 px;
-  - contenido centrado de 1300 px;
-  - tarjetas de curso con color por ciclo.
+- Libro de Clases con el menú lateral de la versión v2 publicada (rama `feat/paridad-libro`):
+  - botón amarillo «Nuevo registro» sobre las secciones (acción principal por aplicación: `primaryAction` en `APPS`);
+  - secciones «Principal» (Inicio y pendientes, Cursos, Estudiantes) y «Más herramientas» (Registrar, Alertas y agenda, Acuerdos);
+  - pie «Libro de Clases · v2» con el nombre y el perfil del usuario.
 - Encabezado de página con línea dorada; en «Hoy», flechas junto al título y la fecha larga.
 - Botones, campos, tarjetas, tablas, avisos, pestañas segmentadas e indicadores de color (`.stats`/`.stat`).
 - Menú móvil con selector de aplicación.
@@ -48,9 +47,12 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 
 | Función actual | Estado | Nota |
 |---|---|---|
-| Panel general, «Mis acciones», buscador de estudiantes | ✅ | «Inicio»: indicadores, alertas preventivas, próximos días y mis registros recientes |
-| Ficha del estudiante (línea de tiempo, documentos, planes, notas) | 🟡 | Falta la ficha de matrícula y el historial de años anteriores en la misma vista |
-| Registro rápido (anotación, atención) | ✅ | «Registrar → Registro rápido»: anotación positiva, negativa u observación para varios estudiantes del curso a la vez |
+| Inicio y pendientes, buscador de estudiantes | ✅ | «Hola, <nombre>», Pendientes (acuerdos propios, con vencidos), Registros (30 días), Registro rápido (Entrevista, Anotación positiva, Anotación negativa, Atraso, Observación), bandeja de pendientes con «Marcar como cumplido» y «Sus últimos registros». «Estudiantes»: búsqueda por nombre o RUN y filtro por curso. El panel con indicadores y alertas sigue en «Alertas y agenda» |
+| Modal «Nuevo registro» | ✅ | Tipos de la versión anterior por grupo, montados sobre `student_events` y la asistencia mensual (atraso, inasistencia y justificación se guardan en el día de cada estudiante); hasta 8 estudiantes (60 en asistencia, con «Curso completo»), acuerdos con responsable y plazo, y «Registro sensible» (solo mi área o reservado). El protocolo siempre es reservado. Lógica en `lib/libroRegistro.ts`, probada contra la política del simulador |
+| Editar, anular y cumplir | ✅ | Editar y anular (con motivo; queda `status: 'anulado'` y se ven con «Ver anulados») solo para el autor o `libro.edit_fichas`, nunca sobre registros reservados. Sin cambios en el backend |
+| Cursos y ficha de curso | ✅ | Tarjetas con estudiantes y profesor jefe; tabla con A+ / A− / Atr. / Ina. / Ent., «Pasar inasistencias» y «Registrar atrasos» (solo `libro.attendance_edit`) y «Últimos registros del curso». Pestañas extra para conservar asistencia, paneo, acuerdos y documentos |
+| Ficha del estudiante (línea de tiempo, documentos, planes, notas) | 🟡 | Resumen (contacto del apoderado, registros del año, acuerdos abiertos, último registro), Registros, Apoyos y Documentos como en la v2; además Asistencia, Notas, Ficha y Años anteriores. Falta el historial de años anteriores en la misma línea de tiempo |
+| Registro rápido por lista | ✅ | «Registrar → Registro rápido»: anotación positiva, negativa u observación para varios estudiantes del curso a la vez |
 | Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Toma del día (P/A/T/J) y grilla mensual; el servidor calcula los totales y conserva los migrados. La marcan el equipo directivo y los paradocentes; los docentes la consultan. Faltan el respaldo de la justificación y el control por curso |
 | Enfermería: atención rápida, panel, estadísticas, seguro escolar (ISL), salud | 🟡 | Panel con estadísticas del día y del mes, atención desde la búsqueda y hoja imprimible del seguro escolar. Falta la ficha de salud |
 | Entrevistas: agenda, calendario, registro, firmadas, previas, informe, metas | 🟡 | Agenda de entrevistas (acuerdo con fecha y hora) con próximas y pasadas sin cerrar; faltan la firma y el informe |

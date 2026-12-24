@@ -74,11 +74,11 @@ test.describe('libro', () => {
     await login('docente');
     await goTo(page, 'Cursos');
     await page.getByRole('link', { name: /1° Básico A/ }).click();
-    await page.getByRole('link', { name: /Ana Ficticia Uno/ }).click();
-    await page.getByRole('button', { name: 'Nuevo registro' }).click();
-    await page.getByLabel('Polaridad').selectOption('positiva');
-    await page.getByLabel('Resumen').fill('Participa activamente en la lectura compartida.');
-    await page.getByRole('button', { name: 'Guardar registro' }).click();
+    await page.getByRole('link', { name: /Ficticia Uno Ana/ }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Nuevo registro' }).click();
+    await page.getByLabel('Tipo', { exact: true }).selectOption('anotacion_pos');
+    await page.getByLabel('Detalle').fill('Participa activamente en la lectura compartida.');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByText('Registro guardado.')).toBeVisible();
     await expect(page.getByText('Participa activamente en la lectura compartida.')).toBeVisible();
     const saved = backend.rows('DB_LIBRO', 'student_events');
@@ -99,15 +99,15 @@ test.describe('libro', () => {
   test('enfermería: registro rápido de atención con seguro escolar', async ({ page, login, backend }) => {
     await login('enf');
     await page.goto('/#/estudiantes/stu_3');
-    await page.getByRole('button', { name: 'Nuevo registro' }).click();
-    await page.getByLabel('Activó Seguro Escolar (ISL)').check();
-    await page.getByLabel('Motivo').fill('Caída en el patio');
-    await page.getByLabel('Intervención realizada').fill('Curación y aviso al apoderado');
+    await page.getByRole('main').getByRole('button', { name: 'Nuevo registro' }).click();
+    await page.getByLabel('Tipo', { exact: true }).selectOption('accidente');
+    await page.getByLabel('Motivo de consulta').fill('Caída en el patio');
+    await page.getByLabel('Atención realizada').fill('Curación y aviso al apoderado');
     await page.getByLabel('Hora del accidente').fill('10:15');
     await page.getByLabel('Lugar del accidente').fill('Patio central');
     await page.getByLabel('Tipo de accidente').selectOption('escolar');
     await page.getByLabel('Circunstancias').fill('Tropezó jugando');
-    await page.getByRole('button', { name: 'Guardar registro' }).click();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByText('Registro guardado.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'student_events')[0]).toMatchObject({ area: 'enfermeria', kind: 'atencion', flags: { seguro_escolar: true } });
   });
@@ -132,7 +132,7 @@ test.describe('libro de uso diario', () => {
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.student_id === 'stu_1')).toMatchObject({ month, days: { [day]: { st: 'A' } }, totals: { ausentes: 4, registrados: 1 } });
     expect(rows.find((r) => r.student_id === 'stu_2')).toMatchObject({ month, days: { [day]: { st: 'P' } }, totals: { ausentes: 0, presentes: 1 } });
-    await goTo(page, 'Inicio');
+    await goTo(page, 'Alertas y agenda');
     const group = page.locator('.alert-group', { hasText: 'Inasistencias reiteradas este mes' });
     await expect(group).toContainText('Ana Ficticia Uno');
     await expect(group.locator('.badge')).toHaveText('4');
@@ -178,7 +178,7 @@ test.describe('libro de uso diario', () => {
     await page.getByRole('button', { name: 'Agendar', exact: true }).click();
     await expect(page.getByText('Entrevista agendada.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'agreements')[0]).toMatchObject({ scope_id: 'stu_2', kind: 'entrevista', time: '15:30', status: 'pendiente', responsible_id: 'usr_docente' });
-    await goTo(page, 'Inicio');
+    await goTo(page, 'Alertas y agenda');
     await page.getByRole('tab', { name: 'Agenda de entrevistas (1)' }).click();
     await expect(page.getByText('Revisar compromisos de lectura')).toBeVisible();
   });
@@ -189,7 +189,7 @@ test.describe('libro de uso diario', () => {
       { id: 'sev_isl', student_id: 'stu_3', course_id: 'crs_2a', date: today, area: 'enfermeria', kind: 'atencion', author_id: 'usr_enf', confidentiality: 'normal', status: 'registrado', flags: { seguro_escolar: true }, details: { motivo: 'Golpe en la rodilla', intervencion: 'Hielo y reposo', hora_accidente: '10:15', lugar_accidente: 'Patio central', tipo_accidente: 'escolar', circunstancias: 'Tropezó jugando' } },
     ]);
     await login('enf');
-    await goTo(page, 'Inicio');
+    await goTo(page, 'Inicio y pendientes');
     await expect(page.getByRole('heading', { name: 'Enfermería' })).toBeVisible();
     await expect(page.getByText('Golpe en la rodilla')).toBeVisible();
     await page.getByLabel('Buscar estudiante para la atención').fill('bruno');

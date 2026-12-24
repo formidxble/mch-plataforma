@@ -385,115 +385,11 @@ input[type='search'] {
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* Libro de Clases: barra propia (sin menú lateral en escritorio) */
-.lbar {
-  background: #fff;
-  border-bottom: 3px solid var(--gold);
-  position: sticky;
-  top: var(--topbar);
-  z-index: 25;
-}
-.lbar-in {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.55rem 1.25rem;
-}
-.lbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  color: var(--navy);
-  font-weight: 700;
-  font-size: 1.1rem;
-  text-decoration: none;
-  white-space: nowrap;
-  margin-right: 1.5rem;
-}
-.lbar-brand .brand-crest {
-  width: 30px;
-  height: 30px;
-}
-.lbar-nav {
-  display: flex;
-  gap: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.lbar-nav a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem 1rem;
-  border-radius: 999px;
-  color: var(--navy);
-  text-decoration: none;
-  font-size: 1.02rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.lbar-nav a:hover {
-  background: var(--soft);
-}
-.lbar-nav a.active {
-  background: var(--navy);
-  color: #fff;
-}
-.lbar-search {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-width: 15rem;
-  min-height: 40px;
-  padding: 0 0.9rem;
-  background: #fff;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  color: var(--ink);
-  box-shadow: none;
-  font-size: 0.98rem;
-  font-weight: 400;
-  justify-content: flex-start;
-}
-.lbar-search:hover:not(:disabled) {
-  background: var(--soft);
-}
-.lbar-user {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.9rem 0.25rem 0.25rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--navy);
-  font-size: 0.98rem;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.lbar-user .avatar {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--navy);
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
 .frame {
   flex: 1;
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   min-height: 0;
-}
-.app-libro .frame {
-  grid-template-columns: minmax(0, 1fr);
-}
-.app-libro .sidebar {
-  display: none;
 }
 .sidebar {
   background: var(--navy);
@@ -1615,17 +1511,8 @@ ul.plain {
 
 /* Pantallas medianas: pestañas de aplicación solo con ícono */
 @media (max-width: 1180px) {
-  .app-tab span,
-  .lbar-search span,
-  .lbar-user span:not(.avatar) {
+  .app-tab span {
     display: none;
-  }
-  .lbar-search {
-    min-width: 0;
-  }
-  .lbar-nav a {
-    padding: 0.45rem 0.75rem;
-    font-size: 0.95rem;
   }
 }
 
@@ -1635,8 +1522,7 @@ ul.plain {
   .shell.collapsed {
     --sidebar: 300px;
   }
-  .frame,
-  .app-libro .frame {
+  .frame {
     grid-template-columns: minmax(0, 1fr);
   }
   .menu-toggle {
@@ -1644,22 +1530,13 @@ ul.plain {
   }
   .apps,
   .collapse-toggle,
-  .brand-text,
-  .lbar-nav,
-  .lbar-user {
+  .brand-text {
     display: none;
   }
   .top-actions {
     margin-left: auto;
   }
-  .lbar-in {
-    padding: 0.45rem 0.85rem;
-  }
-  .lbar-brand {
-    font-size: 1rem;
-  }
-  .sidebar,
-  .app-libro .sidebar {
+  .sidebar {
     display: flex;
     position: fixed;
     top: var(--topbar);
@@ -2135,7 +2012,6 @@ ul.plain {
 
 @media print {
   .topbar,
-  .lbar,
   .sidebar,
   .page-actions,
   .filters,
@@ -4144,4 +4020,53 @@ button.icon-sq:hover:not(:disabled),
 }
 .hoy button.aus-h {
   justify-content: flex-start;
+}
+
+/* Libro de Clases: acción principal del menú lateral («Nuevo registro») y pie con el usuario */
+.side-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  margin: 2px 0 4px;
+  border-radius: var(--r-ctl);
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--navy-3);
+  font-size: 13px;
+  font-weight: 700;
+}
+.side-primary:hover:not(:disabled) {
+  background: #facc15;
+  border-color: #facc15;
+}
+.collapsed .side-primary span {
+  display: none;
+}
+.side-foot.libro > :not(.libro-foot) {
+  display: none;
+}
+.libro-foot {
+  display: grid;
+  gap: 4px;
+  padding: 2px 2px 0;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.libro-foot-app {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+}
+.libro-foot .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex: none;
 }

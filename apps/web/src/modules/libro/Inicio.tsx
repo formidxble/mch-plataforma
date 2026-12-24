@@ -1,22 +1,143 @@
-/** Inicio del Libro de Clases: panel con indicadores y alertas, y agenda de entrevistas. */
-import { useState, type ReactNode } from 'react';
+/**
+ * Inicio del Libro de Clases, como en la plataforma anterior: «Hola, <nombre>», Pendientes, Registros (30 días),
+ * Registro rápido, la bandeja de acuerdos pendientes y los últimos registros propios.
+ * «Alertas y agenda» conserva el panel con indicadores, alertas preventivas y la agenda de entrevistas.
+ */
+import { CalendarClock, CircleCheck, Circle, ClipboardPlus } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
 import { absenceAlerts, dueSoon, interviewAgenda, interviewAgreement, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { displayName } from '../../lib/session';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
+import { fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
+import { agruparAcuerdos, RegistroCard } from './RegistroCard';
+import { useLibro } from './RegistroModal';
 import { Badge, Card, Empty, Modal, Page, Select, Status, Table, Tabs, TextInput } from './ui';
 import { Enfermeria } from './Registrar';
 
 export function Inicio() {
   const { user } = useApp();
   if (user.role !== 'admin' && user.perms.includes('libro.quick_only') && !can(user, 'libro.view_fichas')) return <Enfermeria />;
-  return <Panel />;
+  return <Hola />;
 }
 
-function Panel() {
+function Hola() {
+  const { user, sync, run } = useApp();
+  const { nuevo, puede } = useLibro();
+  const libro = useTables(['student_events', 'agreements', 'attendance']);
+  const studentsT = useTables(['students']);
+  const core = useTables(['courses', 'users']);
+  const today = todayIso();
+  const events = libro.data.student_events ?? [];
+  const agreements = libro.data.agreements ?? [];
+  const students = useMemo(() => byId(studentsT.data.students ?? []), [studentsT.data.students]);
+  const ctx = useMemo(() => ({ students, courses: byId(core.data.courses ?? []), users: byId(core.data.users ?? []), acuerdos: agruparAcuerdos(agreements) }), [students, core.data.courses, core.data.users, agreements]);
+  const pendientes = pendientesDe(agreements, user.id);
+  const vencidos = pendientes.filter((a) => str(a.due_date) !== '' && str(a.due_date) < today).length;
+  const r30 = registros30(events, libro.data.attendance ?? [], today);
+  const disponibles = tiposDisponibles(user).map((t) => t.id);
+  const rapidos = RAPIDOS.filter((id) => disponibles.includes(id));
+  const mios = events
+    .filter((e) => e.author_id === user.id && e.status !== 'anulado')
+    .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
+    .slice(0, 6);
+  const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
+  const n = user.courses.filter((c) => c !== '*').length;
+  const alcance = user.courses.includes('*') ? 'todos los cursos' : n === 1 ? '1 curso' : `${n} cursos`;
+
+  return (
+    <Page
+      title={`Hola, ${firstName}`}
+      subtitle={`${PERFIL[user.role] ?? user.role} · ${alcance}`}
+      actions={
+        puede ? (
+          <button className="lib-primary" onClick={() => nuevo()}>
+            <ClipboardPlus size={17} aria-hidden="true" /> Nuevo registro
+          </button>
+        ) : null
+      }
+    >
+      <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
+      <div className="lib-kpis">
+        <div className="lib-card lib-kpi">
+          <span>Pendientes</span>
+          <strong>{pendientes.length}</strong>
+          {vencidos ? <small className="error-text">{vencidos} con plazo vencido</small> : null}
+        </div>
+        <div className="lib-card lib-kpi">
+          <span>Registros (30 días)</span>
+          <strong>{r30.total}</strong>
+          <small className="muted">
+            {r30.atrasos} atraso · {r30.inasistencias} inasistencia · {r30.negativas} anotación negativa
+          </small>
+        </div>
+        {rapidos.length ? (
+          <div className="lib-card lib-kpi">
+            <span>Registro rápido</span>
+            <div className="lib-rapidos">
+              {rapidos.map((id) => (
+                <button key={id} className="lib-btn sm" onClick={() => nuevo({ tipo: id })}>
+                  {TIPO[id].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <div className="lib-grid2">
+        <section className="lib-card">
+          <h2 className="lib-ch">
+            <CalendarClock size={18} aria-hidden="true" /> Pendientes
+          </h2>
+          {pendientes.length === 0 ? (
+            <p className="lib-vacio">No tiene acuerdos pendientes.</p>
+          ) : (
+            <ul className="lib-pend">
+              {pendientes.slice(0, 30).map((a) => {
+                const st = students.get(str(a.scope_id));
+                const late = str(a.due_date) !== '' && str(a.due_date) < today;
+                return (
+                  <li key={a.id}>
+                    <button type="button" className="reg-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => void run(() => sync.mutate([opAcuerdo(a, 'cumplido', user.id, Date.now())]), 'Acuerdo cumplido.')}>
+                      <Circle size={18} aria-hidden="true" />
+                    </button>
+                    <span>
+                      {str(a.text)}
+                      <small className="muted">
+                        {a.scope_type === 'student' && st ? <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{nombreLista(st)}</a> : str(ctx.courses.get(str(a.scope_id))?.name)}
+                        {a.due_date ? <span className={late ? 'error-text' : ''}> · plazo {fechaCorta(a.due_date)}</span> : null}
+                      </small>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        <section className="lib-card">
+          <h2 className="lib-ch">
+            <CircleCheck size={18} aria-hidden="true" /> Sus últimos registros
+          </h2>
+          {mios.length === 0 ? (
+            <p className="lib-vacio">Aún no ha registrado nada.</p>
+          ) : (
+            <div className="reg-lista">
+              {mios.map((e) => (
+                <RegistroCard key={e.id} e={e} ctx={ctx} conEstudiante />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </Page>
+  );
+}
+
+/** Panel con indicadores, alertas preventivas y la agenda de entrevistas (función propia de la plataforma nueva). */
+export function Alertas() {
   const { user } = useApp();
   const [tab, setTab] = useState('panel');
   const libro = useTables(['student_events', 'agreements', 'attendance']);
@@ -49,7 +170,7 @@ function Panel() {
     .slice(0, 8);
 
   return (
-    <Page title="Panel general" subtitle={`${longDate(today)} · Resumen de registros, acuerdos y alertas de sus cursos`}>
+    <Page title="Alertas y agenda" subtitle={`${longDate(today)} · Indicadores, alertas preventivas y entrevistas agendadas de sus cursos`}>
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
       <Tabs
         tabs={[
