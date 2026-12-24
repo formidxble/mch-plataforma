@@ -2,6 +2,7 @@
 import {
   BookOpen,
   Building2,
+  Calendar,
   CalendarCheck,
   CalendarDays,
   CalendarOff,
@@ -37,6 +38,7 @@ import type { AppId } from '../lib/nav';
 const NAV_ICONS: Record<string, LucideIcon> = {
   hoy: House,
   semana: Columns3,
+  calendario: Calendar,
   parte: ClipboardList,
   sinclases: CalendarOff,
   personal: IdCard,

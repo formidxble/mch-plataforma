@@ -235,10 +235,11 @@ test.describe('gestión', () => {
     await expect(report).toContainText('Ulises Prueba');
 
     await goTo(page, 'Semana');
-    await page.getByRole('button', { name: 'Hoja semanal (PDF)' }).click();
-    await expect(page.getByRole('heading', { name: 'Hoja semanal' })).toBeVisible();
-    await expect(page.locator('.sheet .k-SIN_CLASES').first()).toContainText('Sin clases: 1° Básico A');
-    await expect(page.locator('.sheet .k-SIN_CLASES')).toHaveCount(5);
+    await page.getByRole('button', { name: 'PDF carta' }).click();
+    await expect(page.getByRole('heading', { name: 'PDF carta' })).toBeVisible();
+    const sinClases = page.locator('.hoja .k-nota').filter({ hasText: 'Sin clases (tarde)' });
+    await expect(sinClases.first()).toContainText('1° Básico A');
+    await expect(sinClases).toHaveCount(5);
   });
 
   test('UTP cubre una ausencia desde Hoy con las propuestas por color y deja una nota', async ({ page, login, backend }) => {
