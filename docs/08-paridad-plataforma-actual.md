@@ -73,6 +73,9 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Función actual | Estado | Nota |
 |---|---|---|
 | Actividades del día y semana con PDF | ✅ | «Parte diario» (ausencias y coberturas, cursos sin clases, actividades, talleres y cumpleaños; imprimir o copiar texto) y «Hoja semanal» en carta apaisada con el formato del colegio |
+| Semana (igual a la publicada) | ✅ | Barra del día compartida con Hoy, «Semana N de clases», ausencias por día, bandas de información y cumpleaños, estudiantes, funcionarios (reuniones fijas agrupadas por tipo) y talleres y reforzamientos de `weekly_matrix`. Orden cronológico, modo edición (mover de día o de sección, editar, eliminar con deshacer, posibles duplicados), arrastrar, «PDF carta», «Boletín del viernes» (copiar, WhatsApp, Gmail) y cumpleaños (`core.users`) |
+| Calendario mensual | ✅ | «Calendario» (`/calendario`): hitos del mes (`monthly`), píldoras de meses con su cantidad, filtros por sección, «Ver rutina», etiquetas de semana lectiva y arrastrar un evento para cambiarlo de día (`expectedRev`) |
+| Formulario de actividad | ✅ | El mismo en Hoy, Semana y Calendario: sección, hito del mes, página web, detalle por líneas y subsecciones, «Horarios de los cursos» y «Duplicar +7 días». Falta el aviso de lugar ocupado o curso con evaluación ese día |
 | Cursos sin clases | ✅ | Pantalla de gestión con validación en el servidor; se muestran en Hoy, Semana, el parte diario y la hoja semanal |
 | Ausencias, permisos y reemplazos | ✅ | Permisos con coberturas por bloque |
 | Espacios y reservas | ✅ | |

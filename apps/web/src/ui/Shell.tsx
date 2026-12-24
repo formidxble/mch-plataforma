@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { APPS, appOf, appsFor, can, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { useViewProfile } from '../lib/vista';
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
+import { Calendario } from '../modules/gestion/Calendario';
 import { Coberturas } from '../modules/gestion/Coberturas';
 import { Espacios } from '../modules/gestion/Espacios';
 import { HojaSemanal } from '../modules/gestion/HojaSemanal';
@@ -37,6 +38,7 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   const allowed = (p: string) => items.some((i) => i.path === p);
   if (path === '/hoy') return <Hoy />;
   if (path === '/semana') return <Semana />;
+  if (path === '/calendario') return <Calendario />;
   const hoja = match('/semana/hoja/:lunes', path);
   if (hoja) return <HojaSemanal lunes={hoja.lunes!} />;
   if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;

@@ -30,21 +30,17 @@ import {
 import { formatDate, sameWeekday } from '../../lib/dates';
 import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
+import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { navigate } from '../../ui/router';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { ActividadForm } from './ActividadForm';
 import { AbsenceEditor } from './Coberturas';
 import { DayBar } from './DayBar';
 
-/** «Karina Filun»: primer nombre y primer apellido. */
-export function shortName(u: Rec | undefined): string {
-  if (!u) return '';
-  const first = str(u.nombres).trim().split(/\s+/)[0] ?? '';
-  const last = str(u.apellidos).trim().split(/\s+/)[0] ?? '';
-  return `${first} ${last}`.trim() || str(u.email);
-}
+export { shortName };
 
 const COURSE_SHORT = (name: string) => {
   const m = /^(\d)\s*[°º]\s*(medio|b[aá]sico)\s*([a-d])?$/i.exec(name.trim());
@@ -486,6 +482,7 @@ function CicloModal({ block, date, start, end, data, users, courses, onClose }: 
 
 function DayActivities({ date, events, suspensions, withoutClasses, users, courses, onAbsence }: { date: string; events: Rec[]; suspensions: Rec[]; withoutClasses: Rec[]; users: Rec[]; courses: Map<string, Rec>; onAbsence: (a: Rec) => void }) {
   const byUser = byId(users);
+  const [adding, setAdding] = useState(false);
   const list = events.filter((e) => e.date === date).sort((a, b) => sectionRank(a.section) - sectionRank(b.section) || startMinutes(a) - startMinutes(b));
   const susp = suspensions.filter((x) => str(x.date_from) <= date && date <= (str(x.date_to) || str(x.date_from)));
   const bdays = birthdaysBetween(users, date, date);
@@ -494,11 +491,12 @@ function DayActivities({ date, events, suspensions, withoutClasses, users, cours
       <div className="g-ch">
         <h3>Actividades del día</h3>
         <div className="ch-acts">
-          <a className="btn sm" href="#/semana">
+          <button type="button" className="btn sm" onClick={() => setAdding(true)}>
             <Plus size={15} aria-hidden="true" /> Actividad
-          </a>
+          </button>
         </div>
       </div>
+      {adding ? <ActividadForm record={null} defaults={{ date, monthly: false }} onClose={() => setAdding(false)} /> : null}
       {list.length ? list.map((e) => <EventBubble key={e.id} e={e} />) : <p className="muted sm">Sin actividades.</p>}
       {susp.length ? (
         <>

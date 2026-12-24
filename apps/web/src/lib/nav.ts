@@ -48,6 +48,7 @@ const all = () => true;
 export const NAV: NavItem[] = [
   { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', visible: all },
   { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', visible: all },
+  { path: '/calendario', label: 'Calendario', app: 'actividades', section: 'Operación diaria', icon: 'calendario', keywords: 'mensual mes hitos eventos fechas', visible: all },
   { path: '/parte-diario', label: 'Parte diario', app: 'actividades', section: 'Operación diaria', icon: 'parte', keywords: 'ausencias coberturas resumen del día imprimir pdf correo', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Operación diaria', icon: 'coberturas', keywords: 'reemplazos ausencias', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
