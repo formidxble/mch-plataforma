@@ -38,6 +38,8 @@ export interface NavItem {
   icon: string;
   /** Palabras extra para la búsqueda rápida (Ctrl+K). */
   keywords?: string;
+  /** Ruta accesible (búsqueda y enlaces) pero fuera del menú lateral, como en la plataforma publicada. */
+  hidden?: boolean;
   visible: (u: SessionUser) => boolean;
 }
 
@@ -46,13 +48,13 @@ const all = () => true;
 export const NAV: NavItem[] = [
   { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', visible: all },
   { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', visible: all },
-  { path: '/parte-diario', label: 'Parte diario', app: 'actividades', section: 'Operación diaria', icon: 'parte', keywords: 'ausencias coberturas resumen del día imprimir pdf correo', visible: (u) => can(u, 'core.gestion_edit') },
-  { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Organización académica', icon: 'coberturas', keywords: 'reemplazos ausencias', visible: (u) => can(u, 'core.gestion_edit') },
-  { path: '/sin-clases', label: 'Cursos sin clases', app: 'actividades', section: 'Organización académica', icon: 'sinclases', keywords: 'suspensión salida pedagógica jornada cierre', visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/parte-diario', label: 'Parte diario', app: 'actividades', section: 'Operación diaria', icon: 'parte', keywords: 'ausencias coberturas resumen del día imprimir pdf correo', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Operación diaria', icon: 'coberturas', keywords: 'reemplazos ausencias', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
-  { path: '/personal', label: 'Personal', app: 'actividades', section: 'Personas', icon: 'personal', keywords: 'funcionarios cargo horas contrato lectivas cumpleaños horario', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
+  { path: '/sin-clases', label: 'Cursos sin clases', app: 'actividades', section: 'Organización académica', icon: 'sinclases', keywords: 'suspensión salida pedagógica jornada cierre', visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/permisos', label: 'Permisos y licencias', app: 'actividades', section: 'Trámites y espacios', icon: 'permisos', keywords: 'ausencia solicitud administrativo licencia material', visible: all },
   { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Trámites y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', visible: all },
+  { path: '/personal', label: 'Personal', app: 'actividades', section: 'Administración', icon: 'personal', keywords: 'funcionarios cargo horas contrato lectivas cumpleaños horario', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
   { path: '/libro', label: 'Inicio', app: 'libro', section: 'Inicio', icon: 'inicio', keywords: 'panel alertas indicadores agenda entrevistas enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/registro', label: 'Registrar', app: 'libro', section: 'Inicio', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
   { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Estudiantes', icon: 'cursos', keywords: 'estudiantes fichas paneo reuniones directorio', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },

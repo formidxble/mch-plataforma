@@ -75,7 +75,7 @@ export function Coberturas() {
   );
 }
 
-function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; onClose: () => void }) {
+export function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; onClose: () => void }) {
   const { sync, run } = useApp();
   const [f, setF] = useState({
     user_id: str(record?.user_id),
@@ -83,7 +83,9 @@ function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | 
     date_to: str(record?.date_to) || defaultDate,
     kind: str(record?.kind) || 'licencia',
     note: str(record?.note),
-    replacement_mode: str(record?.replacement_mode) || 'blocks',
+    jornada: jornadaValue(record?.jornada),
+    hours: /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(str(record?.jornada)) ? str(record?.jornada) : '',
+    replacement_mode: ['full_period', 'sin_reemplazo'].includes(str(record?.replacement_mode)) ? str(record?.replacement_mode) : 'blocks',
     replacement_user_id: str(record?.replacement_user_id),
   });
   const [assign, setAssign] = useState<Assignment[]>(coveragesOf(record ?? ({} as Rec)).map((c) => ({ date: c.date, block_id: c.block_id, start: c.start, end: c.end, user_id: c.user_id })));
@@ -92,10 +94,20 @@ function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | 
 
   const save = async () => {
     if (!f.user_id || !f.date_from) return;
-    const prev = new Map(coveragesOf(record ?? ({} as Rec)).map((c) => [`${c.date}|${c.block_id}`, c.material ?? null]));
-    const block_coverages = f.replacement_mode === 'blocks' ? assign.map((a) => ({ ...a, material: prev.get(`${a.date}|${a.block_id}`) ?? null })) : [];
+    // Conserva lo que el selector no muestra (nota, material, «Inspectoría», «No requiere» o un nombre externo).
+    const prev = new Map(coveragesOf(record ?? ({} as Rec)).map((c) => [`${c.date}|${c.block_id}`, c as unknown as Record<string, unknown>]));
+    const block_coverages =
+      f.replacement_mode === 'blocks'
+        ? assign.map((a) => {
+            const p = prev.get(`${a.date}|${a.block_id}`) ?? {};
+            const { special, name, ...rest } = p;
+            return a.user_id ? { ...rest, ...a, material: p.material ?? null } : { ...p, ...a, user_id: '', special, name, material: p.material ?? null };
+          })
+        : [];
+    const { hours, ...rest } = f;
+    const jornada = f.jornada === 'horas' ? hours : f.jornada;
     const ok = await run(
-      () => sync.mutate([{ table: 'absences', op: 'upsert', id: record?.id ?? newId('abs_'), expectedRev: record?.rev ?? 0, data: { ...(record ?? {}), ...f, date_to: f.date_to || f.date_from, block_coverages } }]),
+      () => sync.mutate([{ table: 'absences', op: 'upsert', id: record?.id ?? newId('abs_'), expectedRev: record?.rev ?? 0, data: { ...(record ?? {}), ...rest, jornada, date_to: f.date_to || f.date_from, block_coverages } }]),
       'Ausencia guardada.',
     );
     if (ok) onClose();
@@ -110,6 +122,10 @@ function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | 
           <TextInput label="Hasta" type="date" value={f.date_to} onChange={set('date_to')} />
           <Select label="Tipo" value={f.kind} onChange={set('kind')} options={LEAVE_KINDS} />
         </div>
+        <div className="row wrap">
+          <Select label="Tramo" value={f.jornada} onChange={set('jornada')} options={ABSENCE_JORNADAS} />
+          {f.jornada === 'horas' ? <TextInput label="Horas (HH:MM-HH:MM)" value={f.hours} onChange={set('hours')} placeholder="11:00-14:00" error={f.hours && !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(f.hours) ? 'Use el formato 11:00-14:00' : undefined} /> : null}
+        </div>
         <TextArea label="Nota interna (solo gestión y la persona)" value={f.note} onChange={set('note')} rows={2} />
         <Select
           label="Reemplazo"
@@ -118,7 +134,7 @@ function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | 
           options={[
             { value: 'blocks', label: 'Cobertura por bloques' },
             { value: 'full_period', label: 'Un reemplazo para todo el periodo' },
-            { value: 'none', label: 'Sin reemplazo' },
+            { value: 'sin_reemplazo', label: 'Sin reemplazo' },
           ]}
         />
         {f.replacement_mode === 'full_period' ? <Select label="Reemplazante" value={f.replacement_user_id} onChange={set('replacement_user_id')} placeholder="Elegir…" options={active.filter((u) => u.id !== f.user_id).map((u) => ({ value: u.id, label: personName(u) }))} /> : null}
@@ -127,11 +143,25 @@ function AbsenceEditor({ record, users, defaultDate, onClose }: { record: Rec | 
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button onClick={save} disabled={!f.user_id}>
+          <button onClick={save} disabled={!f.user_id || (f.jornada === 'horas' && !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(f.hours))}>
             Guardar
           </button>
         </div>
       </div>
     </Modal>
   );
+}
+
+const ABSENCE_JORNADAS = [
+  { value: 'completa', label: 'Día completo' },
+  { value: 'mañana', label: 'Solo mañana' },
+  { value: 'tarde', label: 'Solo tarde (desde 14:00)' },
+  { value: 'horas', label: 'Por horas' },
+];
+
+function jornadaValue(v: unknown): string {
+  const s = str(v);
+  if (/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(s)) return 'horas';
+  if (s === 'manana' || s === 'mañana') return 'mañana';
+  return s === 'tarde' ? 'tarde' : 'completa';
 }
