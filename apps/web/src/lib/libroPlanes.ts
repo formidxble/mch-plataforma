@@ -187,7 +187,8 @@ export interface PlanDatos {
   approval: { estado: string; nombre: string; fecha: string; nota: string; by: string } | null;
   socializado_el: string;
   confidentiality: 'normal' | 'area' | 'restricted';
-  shared_with: string[];
+  /** Equipo del plan: lo ve aunque sea reservado y valora su evaluación (los responsables de acciones, también). */
+  participantes: string[];
   evidence_ids: string[];
 }
 
@@ -245,7 +246,7 @@ export function leerPlan(p: Rec): PlanDatos {
     approval: ap ? { estado: s(ap.estado), nombre: s(ap.nombre), fecha: s(ap.fecha), nota: s(ap.nota), by: s(ap.by) } : null,
     socializado_el: s(p.socializado_el),
     confidentiality: p.confidentiality === 'area' || p.confidentiality === 'restricted' ? p.confidentiality : 'normal',
-    shared_with: arr(p.shared_with).filter((x): x is string => typeof x === 'string'),
+    participantes: [...new Set([...arr(p.participantes), ...arr(p.shared_with)])].filter((x): x is string => typeof x === 'string' && !arr(p.actions).some((a) => obj(a).responsable_id === x)),
     evidence_ids: arr(p.evidence_ids).filter((x): x is string => typeof x === 'string'),
   };
 }
@@ -294,7 +295,7 @@ export function planNuevo(type: TipoPlanId, area: string, hoy: string): PlanDato
     approval: null,
     socializado_el: '',
     confidentiality: area === 'pie' ? 'area' : 'normal',
-    shared_with: [],
+    participantes: [],
     evidence_ids: [],
   };
 }
@@ -307,7 +308,7 @@ export interface AlcancePlan {
 
 export function opPlan(prev: Rec | null, d: PlanDatos, a: AlcancePlan, id: string): MutateOp {
   const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...resto } = prev ?? ({} as Rec);
-  const { asignaturas, details, approval, shared_with, ...campos } = d;
+  const { asignaturas, details, approval, ...campos } = d;
   const lleno = (v: Record<string, unknown>) => Object.values(v).some((x) => s(x).trim());
   const data: Record<string, unknown> = {
     ...resto,
@@ -328,7 +329,9 @@ export function opPlan(prev: Rec | null, d: PlanDatos, a: AlcancePlan, id: strin
   if (prev && tipoPlan(prev) === d.type && s(prev.type)) data.type = prev.type;
   if (approval) data.approval = approval;
   else delete data.approval;
-  if (d.confidentiality !== 'normal' && shared_with.length) data.shared_with = shared_with;
+  // En un plan reservado, el equipo y los responsables necesitan verlo.
+  const equipo = [...new Set([...d.participantes, ...d.actions.map((x) => x.responsable_id)])].filter(Boolean);
+  if (d.confidentiality !== 'normal' && equipo.length) data.shared_with = equipo;
   else delete data.shared_with;
   return { table: 'plans', op: 'upsert', id, expectedRev: prev?.rev ?? 0, data };
 }

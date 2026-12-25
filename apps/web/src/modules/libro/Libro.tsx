@@ -5,7 +5,7 @@
  * pestañas de las fichas o en «Más herramientas».
  */
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
@@ -22,8 +22,11 @@ import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { LibroProvider, useLibro } from './RegistroModal';
 import { Registrar } from './Registrar';
-import { Card, Empty, Page, Plan, Status } from './ui';
+import { Card, Empty, Page, Status } from './ui';
 import './libro.css';
+
+const Planes = lazy(() => import('./areas/pie/PlanesEstudiante'));
+const Documentos = lazy(() => import('./areas/pie/Documentos'));
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 
@@ -566,7 +569,9 @@ function Estudiante({ id }: { id: string }) {
           </div>
           <section className="lib-card">
             <h2 className="lib-h2">Planes de apoyo</h2>
-            <Plan studentId={id} courseId={str(s?.course_id)} plans={mine('plans')} />
+            <Suspense fallback={<p className="muted">Cargando…</p>}>
+              <Planes studentId={id} courseId={str(s?.course_id)} plans={mine('plans')} />
+            </Suspense>
           </section>
         </>
       ) : null}
@@ -577,7 +582,9 @@ function Estudiante({ id }: { id: string }) {
             <FileText size={22} aria-hidden="true" className="muted" />
             <span className="muted small">Respaldos, certificados y documentos del estudiante.</span>
           </div>
-          <Evidencias scope="student" scopeId={id} courseId={str(s?.course_id)} studentId={id} evidences={mine('evidences')} />
+          <Suspense fallback={<p className="muted">Cargando…</p>}>
+            <Documentos studentId={id} courseId={str(s?.course_id)} evidences={libro.data.evidences ?? []} />
+          </Suspense>
         </section>
       ) : null}
       {tab === 'asistencia' ? <Asistencia courseId={str(s?.course_id)} students={s ? [s] : []} attendance={libro.data.attendance ?? []} /> : null}
