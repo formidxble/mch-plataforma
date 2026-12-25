@@ -40,7 +40,7 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 
 ### Niveles de confidencialidad en `student_events`, `evidences` y `plans`
 
-Los planes PIE y de convivencia son siempre, al menos, `area`. Un acuerdo hereda la reserva del registro del que nace: solo lo recibe quien puede leer ese registro o quien es su responsable (API_LIBRO 0.6.1).
+Los planes PIE y de convivencia son siempre, al menos, `area`. Un PAI o PACI de nivel `area` lo leen (sin editar) quienes ven el curso; con `restricted` queda solo para su equipo. Enfermería atiende a todo el colegio (sin cursos asignados = todos) y ve las atenciones `area` de su área. Un acuerdo hereda la reserva del registro del que nace: solo lo recibe quien puede leer ese registro o quien es su responsable (API_LIBRO 0.6.1).
 
 **Quién escribe los planes** (`plan_rules.ts`): los edita su área; `libro.edit_fichas` y admin, los que pueden leer. PAI y PACI son del área PIE y el Decreto 67, de UTP. El equipo del plan (`shared_with[]`: participantes y responsables de acciones) lo lee aunque sea de área; un responsable o participante solo cambia el avance de sus acciones y su propia valoración. Aprueban `libro.edit_fichas` y admin; si después otra persona cambia el contenido, la aprobación se anula.
 

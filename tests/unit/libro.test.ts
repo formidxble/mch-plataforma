@@ -133,6 +133,19 @@ describe('API_LIBRO · lectura y confidencialidad', () => {
     expect(rows(sinProtocolos, 'student_events').find((r) => r.id === 'sev_protocolo')).toMatchObject({ restricted: true });
   });
 
+  it('enfermería ve las atenciones reservadas a su área aunque las registrara otra persona, y nada de otras áreas', () => {
+    seed('student_events', [
+      { id: 'sev_e1', student_id: 'stu_1', course_id: 'crs_1a', date: '2026-04-01', area: 'enfermeria', kind: 'atencion', confidentiality: 'area', status: 'vigente', author_id: '' },
+      { id: 'sev_e2', student_id: 'stu_1', course_id: 'crs_1a', date: '2026-04-01', area: 'enfermeria', kind: 'atencion', confidentiality: 'restricted', status: 'vigente', author_id: 'usr_x' },
+      { id: 'sev_e3', student_id: 'stu_1', course_id: 'crs_1a', date: '2026-04-01', area: 'pie', kind: 'atencion', confidentiality: 'area', status: 'vigente', author_id: 'usr_x' },
+    ]);
+    const vistos = rows(ENF, 'student_events').map((r) => r.id);
+    expect(vistos).toContain('sev_e1');
+    expect(vistos).not.toContain('sev_e2');
+    expect(vistos).not.toContain('sev_e3');
+    expect(rows(DOC, 'student_events').find((r) => r.id === 'sev_e1')).toMatchObject({ restricted: true });
+  });
+
   it('registro rápido (enfermería): solo su área y sin planes ni notas', () => {
     expect(rows(ENF, 'student_events').map((r) => r.id)).toEqual(['sev_enf']);
     expect(code(post(ENF, 'sync', { tables: ['grades'] }))).toBe('FORBIDDEN');
@@ -463,14 +476,25 @@ describe('planes de apoyo', () => {
     expect(code(post(PIE, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: rev }] }))).toBe('OK');
   });
 
-  it('confidencialidad: el plan reservado al área llega redactado al resto, salvo a quien se le comparte', () => {
-    post(PIE, 'mutate', op(plan({ confidentiality: 'area', shared_with: ['usr_docb'] })));
+  it('PAI y PACI: los lee quien ve el curso, sin poder editarlos; PIE puede reservarlos', () => {
+    post(PIE, 'mutate', op(plan({ confidentiality: 'area' })));
+    seed('plans', [{ ...plan({ type: 'PAI (Plan de Apoyo Individual)' }), id: 'pln_antiguo' }]);
+    for (const u of [DOC, UTP]) for (const p of rows(u, 'plans')) expect(p).toMatchObject({ objective: 'Leer con apoyo', confidentiality: 'area' });
+    expect(rows(DOC_2, 'plans')).toHaveLength(0);
+    expect(code(post(DOC, 'mutate', op(plan({ objective: 'Otro' }), 'pln_1', cur().rev)))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: cur().rev }] }))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'mutate', op(plan({ confidentiality: 'restricted' }), 'pln_1', cur().rev)))).toBe('OK');
+    expect(rows(DOC, 'plans').find((r) => r.id === 'pln_1')).toMatchObject({ restricted: true });
+  });
+
+  it('confidencialidad: otro plan reservado al área llega redactado al resto, salvo a quien se le comparte', () => {
+    post(PIE, 'mutate', op(plan({ type: 'apoyo', confidentiality: 'area', shared_with: ['usr_docb'] })));
     const forDoc = rows(DOC, 'plans')[0]!;
     expect(forDoc).toMatchObject({ restricted: true, area: 'pie', scope_id: 'stu_1' });
     for (const f of ['objective', 'strategies', 'type', 'shared_with']) expect(forDoc).not.toHaveProperty(f);
     expect(rows(DOC_B, 'plans')[0]).toHaveProperty('objective');
     expect(rows(UTP, 'plans')[0]).toMatchObject({ restricted: true });
-    expect(code(post(UTP, 'mutate', op(plan(), 'pln_1', cur().rev)))).toBe('FORBIDDEN');
+    expect(code(post(UTP, 'mutate', op(plan({ type: 'apoyo' }), 'pln_1', cur().rev)))).toBe('FORBIDDEN');
   });
 
   it('quien tiene una acción asignada solo actualiza su avance y su valoración', () => {
@@ -508,7 +532,7 @@ describe('planes de apoyo', () => {
 });
 
 describe('planes y acuerdos: no filtran lo reservado', () => {
-  const plan = (id: string, area: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', area, status: 'activo', type: 'PAI', objective: 'Diagnóstico ficticio', ...extra });
+  const plan = (id: string, area: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', area, status: 'activo', type: 'apoyo', objective: 'Diagnóstico ficticio', ...extra });
   const agr = (id: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', status: 'pendiente', text: 'Texto del acuerdo', ...extra });
   const ev = (id: string, confidentiality: string, area: string, extra: Record<string, unknown> = {}) => ({ id, student_id: 'stu_1', course_id: 'crs_1a', date: '2026-05-04', area, kind: 'entrevista', confidentiality, status: 'vigente', author_id: 'usr_x', ...extra });
 
