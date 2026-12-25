@@ -12,7 +12,8 @@
  * (UTP con `libro.edit_fichas` y admin, todas).
  *
  * Ficha de curso por secciones (`course_sections`): la ve quien ve el curso; UTP con `libro.edit_fichas` y admin crean,
- * asignan y editan todo; quien tiene una sección asignada (`responsible_id`) solo escribe la suya y no la reasigna.
+ * asignan y editan todo; quien tiene una sección asignada solo escribe la suya y no la reasigna. Reglas por tipo de
+ * ficha (traspaso, curso nuevo, riesgos) en `traspaso_rules.ts`.
  *
  * Resultados de evaluaciones externas (`results`: DIA, dominio lector, prebásica…): los ve `libro.view_fichas` en sus
  * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos.
@@ -29,6 +30,7 @@
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { prepareAttendance } from '../../shared/attendance';
 import { prepareEvaluation } from './evaluation_rules';
+import { esLectorDeNuevo, esNuevo, nuevoVisible, prepareSeccion, seccionPermitida } from './traspaso_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -109,7 +111,9 @@ function canReadTable(u: SessionClaims, table: string): boolean {
 
 export function libroRecordFilter(u: SessionClaims): RecordFilter {
   return (table, r) => {
+    if (table === 'course_sections' && esLectorDeNuevo(u.sub, r)) return r;
     if (!isAdmin(u) && !inScope(u, courseOf(r))) return null;
+    if (table === 'course_sections' && esNuevo(r) && !nuevoVisible(u.sub, u.courses.includes('*') || hasPerm(u, 'libro.edit_fichas'), r)) return null;
     if (table === 'course_events') {
       const { pin_hash: _pin, ...rest } = r;
       return rest as HeadlessRecord;
@@ -168,11 +172,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (cur && !isAdmin(u) && !inScope(u, courseOf(cur))) return false;
     const authorField = AUTHOR_FIELD[op.table];
     if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
-    if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) {
-      // Solo la sección que tiene asignada, sin cambiarla de curso, ficha, sección ni responsable.
-      if (!cur || cur.responsible_id !== u.sub || op.op === 'delete') return false;
-      if (['course_id', 'ficha', 'seccion', 'responsible_id'].some((f) => op.data?.[f] !== cur[f])) return false;
-    }
+    if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !seccionPermitida(u.sub, op, cur)) return false;
     if (cur && CONFIDENTIAL_TABLES.has(op.table) && confidentialAccess(u, cur) !== 'full') return false;
     if (op.op === 'delete') continue;
     const data = op.data ?? {};
@@ -210,6 +210,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       return { ...op, data: att };
     }
     if (op.table === 'evaluations') return { ...op, data: prepareEvaluation(data) };
+    if (op.table === 'course_sections') return { ...op, data: prepareSeccion(data) };
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
       // El hash del PIN y la asistencia por PIN solo los escribe el servidor (course.setPin / course.checkInPin).
