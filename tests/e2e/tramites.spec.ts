@@ -70,6 +70,14 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await expect(page.locator('.lic-tbl')).toContainText('Contratado: Paula Prueba');
     await expect(page.locator('.lic-chip.lic').first()).toHaveText('Daniela Prueba');
     await expect(page.locator('.adm-tbl tfoot')).toContainText('Total colegio');
+    await expect(page.locator('.lic-tbl')).toContainText('En curso');
+    await expect(page.locator('.lic-row').first()).toContainText('en curso');
+    // La fila completa abre la ficha, y quien no tiene licencias aparece con 0.
+    await page.locator('.lic-tbl tbody tr').first().getByRole('cell').first().click();
+    await expect(ficha).toBeVisible();
+    await ficha.getByRole('button', { name: 'Cerrar' }).first().click();
+    await expect(page.locator('.adm-tbl tr.cero').first()).toBeVisible();
+    await expect(page.locator('.tbl-note')).toContainText('1 con licencia médica');
 
     // Un nombre fuera de la nómina queda en `name`, sin `user_id`.
     await page.getByRole('button', { name: 'Registrar ausencia' }).click();
@@ -100,9 +108,18 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await expect(table.getByRole('row', { name: /Daniela Prueba/ })).toContainText('(½)');
     await expect(table.locator('tfoot')).toContainText('Total colegio');
 
-    // Mes anterior / siguiente y registro al hacer clic en un chip.
+    // También quienes no han usado días, y la nota con el total de personas.
+    await expect(table.locator('tr.cero').first()).toBeVisible();
+    await expect(page.locator('.tbl-note')).toContainText('sin días administrativos');
+
+    // Mes siguiente dos veces; el nombre del mes vuelve al actual.
+    const month = page.locator('.mnav-l');
+    const current = await month.innerText();
     await page.getByRole('button', { name: 'Mes siguiente' }).click();
-    await page.getByRole('button', { name: 'Mes anterior' }).click();
+    await page.getByRole('button', { name: 'Mes siguiente' }).click();
+    await expect(month).not.toHaveText(current);
+    await month.click();
+    await expect(month).toHaveText(current);
     await page.getByRole('button', { name: 'Registrar permiso' }).click();
     const form = page.getByRole('dialog', { name: 'Registrar ausencia' });
     await expect(form.getByLabel('Motivo')).toHaveValue('administrativo');
@@ -184,5 +201,16 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     const dlg = page.getByRole('dialog', { name: 'Estado e historial de guardado' });
     await expect(dlg).toContainText('Todo guardado');
     await expect(dlg.locator('tbody tr').first()).toContainText('Sincronización');
+  });
+
+  test('Datos y conexión: últimos ingresos en la misma tarjeta y calendario sin repetidos', async ({ page, login }) => {
+    await login('admin');
+    await goTo(page, 'Datos y nóminas');
+    await expect(page.getByText('La semana no repite ningún hito del mensual.')).toBeVisible();
+    await page.getByRole('button', { name: 'Ver últimos ingresos' }).click();
+    const row = page.locator('.ing-tbl tbody tr');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('admin@example.cl');
+    await expect(page.getByRole('button', { name: 'Actualizar', exact: true })).toBeVisible();
   });
 });

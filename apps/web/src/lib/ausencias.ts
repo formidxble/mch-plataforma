@@ -78,6 +78,25 @@ export function onDay(absences: Rec[], date: string, kinds: string[] | null): Re
   return absences.filter((a) => (!kinds || kinds.includes(s(a.kind))) && from(a) <= date && date <= to(a));
 }
 
+/** Clave para ordenar por apellido: la ficha si existe; si no, el nombre libre. */
+export function surnameKey(user: Rec | undefined, fallback = ''): string {
+  return `${s(user?.apellidos)} ${s(user?.nombres)}`.trim() || fallback;
+}
+
+/** Nómina que se suma a los conteos del año para mostrar también a quienes no han usado días. */
+export interface Staff {
+  users: Rec[];
+  nameOf: (id: string) => string;
+}
+/** Fichas de la nómina que todavía no están en el conteo. */
+const missing = (staff: Staff | undefined, seen: Map<string, unknown>) => (staff?.users ?? []).filter((u) => u.status !== 'inactive' && !u.deleted_at && !seen.has(u.id));
+/** Orden por apellido de las filas de un conteo. */
+function bySurname(staff: Staff | undefined) {
+  const users = new Map((staff?.users ?? []).map((u) => [u.id, u]));
+  const key = (x: { userId: string; name: string }) => surnameKey(users.get(x.userId), x.name);
+  return (a: { userId: string; name: string }, b: { userId: string; name: string }) => key(a).localeCompare(key(b), 'es');
+}
+
 /* ---------- días administrativos del año ---------- */
 
 export interface AdminRow {
@@ -90,8 +109,8 @@ export interface AdminRow {
   dates: { date: string; half: boolean }[];
 }
 
-/** Días administrativos usados en el año por funcionario: completos, medios y total (medio = 0,5). */
-export function adminDaysByUser(absences: Rec[], year: number, nameOf: (a: Rec) => string): { rows: AdminRow[]; full: number; half: number; total: number } {
+/** Días administrativos usados en el año por funcionario: completos, medios y total (medio = 0,5). Con `staff`, también quienes tienen 0. */
+export function adminDaysByUser(absences: Rec[], year: number, nameOf: (a: Rec) => string, staff?: Staff): { rows: AdminRow[]; full: number; half: number; total: number } {
   const y = String(year);
   const map = new Map<string, AdminRow>();
   for (const a of absences) {
@@ -107,8 +126,10 @@ export function adminDaysByUser(absences: Rec[], year: number, nameOf: (a: Rec) 
     }
     map.set(key, row);
   }
+  for (const u of missing(staff, map)) map.set(u.id, { userId: u.id, name: staff!.nameOf(u.id), full: 0, half: 0, total: 0, dates: [] });
+  const surname = bySurname(staff);
   const rows = [...map.values()].map((r) => ({ ...r, total: r.full + r.half / 2, dates: r.dates.sort((a, b) => a.date.localeCompare(b.date)) }));
-  rows.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'es'));
+  rows.sort((a, b) => b.total - a.total || surname(a, b));
   const full = rows.reduce((n, r) => n + r.full, 0);
   const half = rows.reduce((n, r) => n + r.half, 0);
   return { rows, full, half, total: full + half / 2 };
@@ -131,8 +152,8 @@ export interface LicenseRow {
   periods: { from: string; to: string }[];
 }
 
-/** Licencias médicas del año por funcionario: cantidad, días corridos, días hábiles y períodos. */
-export function licenseDaysByUser(absences: Rec[], year: number, nameOf: (a: Rec) => string): { rows: LicenseRow[]; count: number; calendarDays: number; workDays: number } {
+/** Licencias médicas del año por funcionario: cantidad, días corridos, días hábiles y períodos. Con `staff`, también quienes tienen 0. */
+export function licenseDaysByUser(absences: Rec[], year: number, nameOf: (a: Rec) => string, staff?: Staff): { rows: LicenseRow[]; count: number; calendarDays: number; workDays: number } {
   const y = String(year);
   const map = new Map<string, LicenseRow>();
   for (const a of absences) {
@@ -147,8 +168,10 @@ export function licenseDaysByUser(absences: Rec[], year: number, nameOf: (a: Rec
     row.periods.push({ from: from(a), to: to(a) });
     map.set(key, row);
   }
+  for (const u of missing(staff, map)) map.set(u.id, { userId: u.id, name: staff!.nameOf(u.id), count: 0, calendarDays: 0, workDays: 0, periods: [] });
+  const surname = bySurname(staff);
   const rows = [...map.values()].map((r) => ({ ...r, periods: r.periods.sort((a, b) => a.from.localeCompare(b.from)) }));
-  rows.sort((a, b) => b.calendarDays - a.calendarDays || a.name.localeCompare(b.name, 'es'));
+  rows.sort((a, b) => b.calendarDays - a.calendarDays || surname(a, b));
   return {
     rows,
     count: rows.reduce((n, r) => n + r.count, 0),
@@ -172,7 +195,7 @@ export function phaseOf(a: Rec, today: string): Phase {
   if (to(a) < today) return 'terminada';
   return from(a) <= today ? 'vigente' : 'proxima';
 }
-export const PHASE_LABEL: Record<Phase, string> = { terminada: 'Terminada', vigente: 'Vigente', proxima: 'Próxima' };
+export const PHASE_LABEL: Record<Phase, string> = { terminada: 'Terminada', vigente: 'En curso', proxima: 'Próxima' };
 
 /** Ausencias de esos motivos que tocan el mes, por fecha de inicio. */
 export function ofMonth(absences: Rec[], ym: string, kinds: string[]): Rec[] {
@@ -184,8 +207,8 @@ export function ofMonth(absences: Rec[], ym: string, kinds: string[]): Rec[] {
 }
 
 /** Vigentes hoy o que empiezan después, por fecha de inicio. */
-export function currentAndUpcoming(absences: Rec[], today: string, kinds: string[]): Rec[] {
-  return absences.filter((a) => kinds.includes(s(a.kind)) && to(a) >= today).sort((a, b) => from(a).localeCompare(from(b)));
+export function currentAndUpcoming(absences: Rec[], today: string, kinds: string[] | null): Rec[] {
+  return absences.filter((a) => (!kinds || kinds.includes(s(a.kind))) && to(a) >= today).sort((a, b) => from(a).localeCompare(from(b)));
 }
 
 /**

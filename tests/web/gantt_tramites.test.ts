@@ -114,6 +114,22 @@ describe('permisos administrativos y licencias médicas', () => {
     expect([res.count, res.calendarDays, res.workDays]).toEqual([3, 15, 13]);
   });
 
+  it('los conteos del año incluyen a toda la nómina activa, con 0 y por apellido', () => {
+    const users = [
+      r({ id: 'usr_a', nombres: 'Ana', apellidos: 'Prueba' }),
+      r({ id: 'usr_b', nombres: 'Beto', apellidos: 'Prueba' }),
+      r({ id: 'usr_z', nombres: 'Alba', apellidos: 'Zeta' }),
+      r({ id: 'usr_c', nombres: 'Zoe', apellidos: 'Cero' }),
+      r({ id: 'usr_i', nombres: 'Ina', apellidos: 'Activa', status: 'inactive' }),
+    ];
+    const staff = { users, nameOf: (id: string) => String(users.find((u) => u.id === id)?.nombres ?? '') };
+    const adm = adminDaysByUser(abs, 2026, nameOf, staff);
+    expect(adm.rows.map((x) => [x.name, x.total])).toEqual([['Ana Prueba', 2.5], ['Beto Prueba', 2], ['Zoe', 0], ['Alba', 0]]);
+    expect(adm.total).toBe(4.5);
+    const lic = licenseDaysByUser(abs, 2026, nameOf, staff);
+    expect(lic.rows.map((x) => [x.name, x.count])).toEqual([['Beto Prueba', 1], ['Ana Prueba', 2], ['Zoe', 0], ['Alba', 0]]);
+  });
+
   it('calendario del mes de lunes a viernes, ausencias del día y del mes', () => {
     const weeks = monthWeeks('2026-12');
     expect(weeks[0]!.map((d) => d.date)).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']);
