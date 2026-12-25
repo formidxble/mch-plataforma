@@ -265,7 +265,7 @@ export const anulado = (e: Rec) => e.status === 'anulado';
 export const sensibleEv = (e: Rec) => e.restricted === true || (s(e.confidentiality) !== '' && s(e.confidentiality) !== 'normal');
 
 const SKIP = new Set(['tipo_original', 'registrado_por', 'origen', 'polaridad', 'atencion']);
-const LABELS: Record<string, string> = { participantes: 'Con quién', motivo: 'Motivo', compromisos: 'Compromisos', detalle: 'Detalle', desarrollo: 'Desarrollo', intervencion: 'Intervención realizada' };
+const LABELS: Record<string, string> = { participantes: 'Con quién', motivo: 'Motivo', compromisos: 'Compromisos', acompanan: 'Acompañaron', detalle: 'Detalle', desarrollo: 'Desarrollo', intervencion: 'Intervención realizada' };
 
 export interface Fila {
   label: string;
@@ -381,7 +381,9 @@ function eventoData(tipo: TipoDef, values: Record<string, string>, base: Record<
   }
   if (marcas.adjunto && admiteMarca(tipo, 'adjuntar_archivo')) flags.adjuntar_archivo = true;
   const data: Record<string, unknown> = { ...prev, ...base, kind: tipo.kind, summary, details, flags, confidentiality: nivel };
-  if (nivel === 'restricted' && sharedWith.length) data.shared_with = sharedWith;
+  // En «Área» el formulario no elige personas, pero se conserva a quienes el autor ya dio acceso (`event.setAccess`).
+  const compartido = nivel === 'restricted' ? sharedWith : nivel === 'area' && prev.confidentiality === 'area' && Array.isArray(prev.shared_with) ? prev.shared_with : [];
+  if (compartido.length) data.shared_with = compartido;
   else delete data.shared_with;
   return data;
 }
@@ -436,7 +438,7 @@ export function opsEditarEvento(
 function adjuntoConf(ev: Record<string, unknown>): { confidentiality: string; area: string; shared_with?: string[] } {
   const confidentiality = s(ev.confidentiality) || 'normal';
   const shared = Array.isArray(ev.shared_with) ? ev.shared_with.filter((x): x is string => typeof x === 'string') : [];
-  return { confidentiality, area: s(ev.area), ...(confidentiality === 'restricted' && shared.length ? { shared_with: shared } : {}) };
+  return { confidentiality, area: s(ev.area), ...(confidentiality !== 'normal' && shared.length ? { shared_with: shared } : {}) };
 }
 
 /**

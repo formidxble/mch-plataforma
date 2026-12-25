@@ -28,8 +28,12 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 
 Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 
-- **Entrevista agendada:** `agreements` con `kind: 'entrevista'`, `due_date`, `time`, `status` y, si no se realizó, `outcome: { asistio: false, motivo, reagendada_a }`.
-- **Entrevistas en papel:** van en `results` con `kind: 'entrevistas_previas'`, `periodo: 'AAAA'` y `filas: [{ student_id, conteos: { profesor_jefe, inspectoria, utp, convivencia, pie, psicologia, otro } }]` por curso.
+- **Entrevista agendada:** `agreements` con `kind: 'entrevista'`, `due_date`, `time`, `motivo`, `with`, `participantes[]` (funcionarios), `status` y, si no se realizó, `outcome: { asistio: false, motivo, reagendada_a }`. La cita nueva lleva `reagenda_de`. Cancelada: `no_cumplido` con `outcome: { cancelada: true, motivo }`. Al registrar la entrevista queda `cumplido` con `event_id`. Un `no_cumplido` sin `outcome` (datos anteriores) cuenta como no asistió.
+- **Entrevista registrada:** `student_events` `entrevista` con `details` (`participantes`, `motivo`, `hora`, `lugar`, `presentes`, `acompanan`) y `entrevista: { apoyo[], cita_id, realizada_por }` (`realizada_por` si la cargó otra persona). El entrevistador es `realizada_por` o, si no hay, `author_id`. Los acuerdos del apoderado o del estudiante llevan `responsible_id: ''` y `external_party: 'apoderado' | 'estudiante'`.
+- **Copia firmada:** `evidences` `kind: 'entrevista_firmada'` con el `event_id`, el área y la confidencialidad de la entrevista.
+- **Acuerdos:** cada cambio agrega a `history` `{ at, by, from, to }`; un cambio de plazo agrega `plazo_anterior`, `plazo_nuevo` y `motivo`. Al cerrarlo, `cerrado_el`.
+- **Acceso a lo reservado:** `event.requestAccess` guarda en el registro `access_requests: [{ user_id, motivo, at, estado: 'pendiente' | 'compartida' | 'rechazada' }]`, que solo escribe el servidor y solo ve quien puede decidir; quien pide recibe `solicitud: <estado>` junto al redactado. `event.setAccess` agrega o quita a la persona de `shared_with` del registro y de sus adjuntos.
+- **Entrevistas en papel:** van en `results` con `kind: 'entrevistas_previas'`, `periodo: 'AAAA'` y `filas: [{ student_id, conteos: { profesor_jefe, inspectoria, utp, convivencia, pie, psicologia, otro } }]` por curso, con id `res_entprev_<AAAA>_<course_id>`. Si hay más de uno por curso y año, vale el último guardado.
 - **Accidente escolar:** `student_events` de enfermería con `flags.seguro_escolar: true` y `details.seguro` (hora, lugar, tipo, circunstancias, testigos, `activado`, `declaracion_evidence_id`).
 - **Justificación de inasistencia:** en `attendance.days` el estado `J`; el respaldo en `evidences` (`kind: 'certificado_medico'` o `'justificativo'`, `cert_dates: { inicio, termino, dias_habiles }`). Los días justificados que solo existen como total van en `attendance.totals.justificados`.
 - **Plan:** `plans` con `type` (`apoyo`, `pai`, `paci`, `dec67`, `convivencia`, `curso`…), `objective`, `actions: [{ texto, responsable_id, plazo, estado }]`, `strategies[]`, `evaluation[]`, `signatures: [{ cargo, nombre, fecha }]`, `approval`, `socializado_el`, `details` propio del tipo y `evidence_ids[]`.
@@ -38,6 +42,8 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 - **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
 - **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
 - **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`.
+  - `metas_entrevistas`: `personas: { [user_id]: { por_estudiante, alcance: 'jefatura' | 'asignados' } }`. La meta es por semestre; en el año se exige el doble.
+  - `plantillas_correos`: `plantillas: { citacion | no_asistencia | reagendamiento | acuerdos: { asunto, texto } }` con marcadores `{ESTUDIANTE}`, `{FECHA}`… Los correos a apoderados son borradores que envía la persona desde su cuenta.
 
 ## Reglas
 

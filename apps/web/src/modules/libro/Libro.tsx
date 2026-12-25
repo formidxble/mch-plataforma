@@ -5,7 +5,7 @@
  * pestañas de las fichas o en «Más herramientas».
  */
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
@@ -14,6 +14,7 @@ import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
+import { AvisoLibro } from './areas/entrevistas/Aviso';
 import { areaDe, PESTANAS_CURSO, PESTANAS_ESTUDIANTE } from './areas';
 import { EventForm } from './EventForm';
 import { Historial } from './Historial';
@@ -25,6 +26,7 @@ import { Registrar } from './Registrar';
 import { Card, Empty, Page, Plan, Status } from './ui';
 import './libro.css';
 
+const Acuerdos = lazy(() => import('./areas/entrevistas/Acuerdos'));
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 
 /** Tablas del libro que cada perfil puede leer (igual que `canReadTable` del servidor). */
@@ -37,6 +39,7 @@ function visibleTables(u: { role: string; perms: string[] }): string[] {
 export default function Libro({ path }: { path: string }) {
   return (
     <LibroProvider>
+      <AvisoLibro path={path} />
       <Vista path={path} />
     </LibroProvider>
   );
@@ -51,8 +54,7 @@ function Vista({ path }: { path: string }) {
   if (course) return <Curso id={course.id!} />;
   if (student) return <Estudiante id={student.id!} />;
   if (path === '/estudiantes') return <Estudiantes />;
-  if (path === '/acuerdos') return <Acuerdos />;
-  const Area = areaDe(path);
+  const Area = path === '/acuerdos' ? Acuerdos : areaDe(path);
   if (Area)
     return (
       <Suspense fallback={<p className="muted">Cargando…</p>}>
@@ -610,36 +612,5 @@ function FichaMatricula({ s, courses }: { s: Rec; courses: Map<string, Rec> }) {
       {s.direccion ? row('Dirección', `${str(s.direccion)} ${str(s.comuna)}`.trim()) : null}
       {row('Historial de cursos', historialDe(s, courses).map((h) => `${h.anio} ${h.curso} (${h.situacion})`).join(' · '))}
     </dl>
-  );
-}
-
-function Acuerdos() {
-  const { user } = useApp();
-  const libro = useTables(['agreements']);
-  const studentsT = useTables(['students']);
-  const core = useTables(['courses']);
-  const [onlyMine, setOnlyMine] = useState(true);
-  const [status, setStatus] = useState('abiertos');
-  const students = byId(studentsT.data.students ?? []);
-  const courses = byId(core.data.courses ?? []);
-  const list = (libro.data.agreements ?? [])
-    .filter((a) => !onlyMine || a.responsible_id === user.id)
-    .filter((a) => (status === 'abiertos' ? a.status === 'pendiente' || a.status === 'en_proceso' : status === 'todos' ? true : a.status === status));
-  return (
-    <Page title="Acuerdos" subtitle="Compromisos con fecha de estudiantes y cursos">
-      <Status loading={libro.loading} error={libro.error} onRetry={() => void libro.refresh()} />
-      <div className="row wrap filters">
-        <label className="check">
-          <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Solo aquellos de los que soy responsable
-        </label>
-        <select aria-label="Estado" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="abiertos">Abiertos</option>
-          <option value="cumplido">Cumplidos</option>
-          <option value="no_cumplido">No cumplidos</option>
-          <option value="todos">Todos</option>
-        </select>
-      </div>
-      <AgreementsList agreements={list} label={(a) => (a.scope_type === 'student' ? `${nombreLista(students.get(str(a.scope_id)))} · ${str(courses.get(str(a.course_id))?.name)}` : str(courses.get(str(a.scope_id))?.name))} />
-    </Page>
   );
 }
