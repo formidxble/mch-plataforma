@@ -45,6 +45,25 @@ describe('sync · aplicación de deltas (pura)', () => {
     expect(s1.rev.a).toBe(3);
   });
 
+  it('copia una sola vez cada tabla afectada sin alterar el estado anterior ni el orden del lote', () => {
+    let lecturas = 0;
+    const base = emptyState();
+    base.tables.a = { get x() { lecturas++; return rec('x', 1); } };
+    base.tables.c = { z: rec('z', 1) };
+    const final = applyMutation(base, [
+      { table: 'a', id: 'x', op: 'delete', status: 'applied', rev: 2 },
+      { table: 'b', id: 'y', op: 'upsert', status: 'applied', rev: 2, record: rec('y', 2) },
+      { table: 'a', id: 'x', op: 'upsert', status: 'applied', rev: 3, record: rec('x', 3) },
+      { table: 'b', id: 'w', op: 'delete', status: 'noop', rev: 2 },
+    ]);
+    expect(lecturas).toBe(1);
+    expect(final.tables.a).toEqual({ x: rec('x', 3) });
+    expect(final.tables.b).toEqual({ y: rec('y', 2) });
+    expect(final.tables.c).toBe(base.tables.c);
+    expect(base.tables.a.x?.rev).toBe(1);
+    expect(base.tables.b).toBeUndefined();
+  });
+
   it('ubica cada tabla en su servicio y libro', () => {
     expect(locateTable('student_events')).toEqual({ service: 'API_LIBRO', book: 'DB_LIBRO', yearly: true });
     expect(locateTable('users')).toMatchObject({ service: 'API_CORE', book: 'DB_CORE', yearly: false });

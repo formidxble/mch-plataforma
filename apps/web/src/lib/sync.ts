@@ -100,10 +100,11 @@ export interface MutateResultItem {
 export function applyMutation(state: BookState, results: MutateResultItem[]): BookState {
   const next: BookState = { rev: { ...state.rev }, tables: { ...state.tables } };
   for (const r of results) {
-    const tbl = { ...(next.tables[r.table] ?? {}) };
+    // Mientras ambas referencias coinciden, la tabla todavía pertenece al estado anterior.
+    if (next.tables[r.table] === state.tables[r.table]) next.tables[r.table] = { ...state.tables[r.table] };
+    const tbl = next.tables[r.table]!;
     if (r.op === 'delete') delete tbl[r.id];
     else if (r.record) tbl[r.id] = r.record;
-    next.tables[r.table] = tbl;
   }
   return next;
 }
