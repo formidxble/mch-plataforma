@@ -236,9 +236,29 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   return true;
 }
 
+/**
+ * Los acuerdos heredan la reserva de su registro, pero la sincronización solo reenvía lo que cambió: si cambia quién puede
+ * ver el registro (o se elimina), sus acuerdos se vuelven a guardar para que el delta los entregue o los retire.
+ */
+function resendAgreements(ctx: AccessContext, ops: MutateOp[]): MutateOp[] {
+  const access = (r: Record<string, unknown> | undefined) => JSON.stringify([str(r?.confidentiality) || 'normal', str(r?.area), sharedWith(r ?? {}).sort()]);
+  const changed = new Set(
+    ops
+      .filter((op) => {
+        const cur = op.table === 'student_events' ? ctx.current('student_events').get(op.id) : undefined;
+        return !!cur && (op.op === 'delete' || access(cur) !== access(op.data));
+      })
+      .map((op) => op.id),
+  );
+  if (changed.size === 0) return ops;
+  const already = new Set(ops.filter((op) => op.table === 'agreements').map((op) => op.id));
+  const extra = [...ctx.current('agreements').values()].filter((a) => changed.has(str(a.event_id)) && !already.has(a.id));
+  return [...ops, ...extra.map((a): MutateOp => ({ table: 'agreements', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a } }))];
+}
+
 /** Sella autoría y fuerza la confidencialidad según el catálogo (el cliente no puede rebajarla). */
 export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[] {
-  return (ctx.ops ?? []).map((op) => {
+  const ops = (ctx.ops ?? []).map((op): MutateOp => {
     if (op.op === 'delete' || !op.data) return op;
     const data: Record<string, unknown> = { ...op.data };
     const cur = ctx.current(op.table).get(op.id);
@@ -284,4 +304,5 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
     }
     return { ...op, data };
   });
+  return resendAgreements(ctx, ops);
 }

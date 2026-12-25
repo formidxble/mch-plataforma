@@ -551,6 +551,24 @@ describe('planes y acuerdos: no filtran lo reservado', () => {
     expect(cumplir(DOC, 'agr_mio')).toBe('OK');
   });
 
+  it('al reservar un registro, sus acuerdos se retiran en la siguiente sincronización de quien ya los tenía', () => {
+    const base = ev('sev_n', 'normal', 'convivencia', { author_id: 'usr_conv' });
+    seed('student_events', [base]);
+    seed('agreements', [agr('agr_n', { event_id: 'sev_n' }), agr('agr_otro')]);
+    const first = data<{ rev: number; changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(DOC, 'sync', { tables: ['agreements'] }));
+    expect(first.changes.agreements!.upserts).toHaveLength(2);
+    const rev = libro().sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events!.upserts[0]!.rev;
+    const res = post(CONV, 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: 'sev_n', expectedRev: rev, data: { ...base, confidentiality: 'restricted' } }] });
+    expect(code(res)).toBe('OK');
+    const next = data<{ changes: Record<string, { upserts: HeadlessRecord[]; deletes: string[] }> }>(post(DOC, 'sync', { sinceRev: first.rev, tables: ['agreements'] }));
+    expect(next.changes.agreements).toEqual({ upserts: [], deletes: ['agr_n'] });
+    // Un cambio que no afecta el acceso no toca los acuerdos.
+    const before = libro().sync({ sinceRev: 0, tables: ['agreements'] }).changes.agreements!.upserts.map((r) => r.rev);
+    const rev2 = libro().sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events!.upserts[0]!.rev;
+    expect(code(post(CONV, 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: 'sev_n', expectedRev: rev2, data: { ...base, confidentiality: 'restricted', summary: 'otro' } }] }))).toBe('OK');
+    expect(libro().sync({ sinceRev: 0, tables: ['agreements'] }).changes.agreements!.upserts.map((r) => r.rev)).toEqual(before);
+  });
+
   it('un año cerrado aplica las mismas reglas aunque solo se pidan los acuerdos', () => {
     bootstrapService(env, 'API_LIBRO', TEST_YEAR - 1);
     seed('student_events', [ev('sev_r', 'restricted', 'convivencia'), ev('sev_n', 'normal', 'docente')], TEST_YEAR - 1);
