@@ -147,7 +147,7 @@ function Lista() {
         </div>
       </section>
       <p data-testid="consejo-total">
-        <strong>{plural(total((r) => r.requieren), 'estudiante requiere', 'estudiantes requieren')} análisis</strong>: {total((r) => r.porNotas)} por notas, {total((r) => r.porAsistencia)} por asistencia y {total((r) => r.ambos)} por ambas.
+        <strong>{plural(total((r) => r.requieren), 'estudiante requiere', 'estudiantes requieren')} análisis</strong>: {total((r) => r.porNotas)} por notas y {total((r) => r.porAsistencia)} por asistencia{total((r) => r.ambos) ? `, incluidos ${total((r) => r.ambos)} por ambas razones` : ''}.
       </p>
       {!cargando && total((r) => r.sinDatos) ? <p className="muted small">{plural(total((r) => r.sinDatos), 'estudiante no tiene', 'estudiantes no tienen')} notas ni asistencia cargadas: no se puede calcular su situación.</p> : null}
       {forzar ? null : <p className="muted small">La asistencia se calcula con {textoDias({ n: nDias })}. Si escribe los días de clases, se usan esos para todos.</p>}
