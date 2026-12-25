@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { contractTotal, fmtN, HOUR_TYPES, hoursOf, type HourKey, type HourType } from '../../lib/dotacion';
 import type { Asignatura, Curso, Espacio } from '../../lib/mantenimiento';
+import { DIAS, noDisponible, type NoDisponible } from '../../lib/horarioDocente';
 import { newId, type Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';
 import { Check, Modal, Select, TextArea, TextInput } from '../../ui/kit';
@@ -27,6 +28,7 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
     vacante: record?.vacante === true,
     obs: str(record?.obs),
     otras: str(record?.otras),
+    no_disponible: noDisponible(record ?? undefined),
     horas: Object.fromEntries(Object.keys(HOUR_LABEL).map((k) => [k, h0 ? fmtN(h0[k as HourKey]).replace(/^0$/, '') : ''])) as Record<HourKey, string>,
   });
   const parse = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
@@ -34,6 +36,8 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
   const hoursOk = Object.values(horas).every((n) => Number.isFinite(n) && n >= 0 && n <= 44);
   const total = contractTotal({ id: 'x', rev: 0, horas });
   const totalOk = total <= 60;
+  const ndOk = f.no_disponible.every((x) => x.ini && x.fin && x.ini < x.fin);
+  const setNd = (i: number, patch: Partial<NoDisponible>) => setF((x) => ({ ...x, no_disponible: x.no_disponible.map((y, k) => (k === i ? { ...y, ...patch } : y)) }));
   const teachers = users.filter((u) => u.status !== 'inactive').sort((a, b) => `${str(a.apellidos)} ${str(a.nombres)}`.localeCompare(`${str(b.apellidos)} ${str(b.nombres)}`, 'es'));
   const linkUser = (id: string) => {
     const u = users.find((x) => x.id === id);
@@ -41,7 +45,7 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
   };
   const save = async () => {
     const id = record?.id ?? newId('stt_');
-    const data = { ...(record ?? {}), anio, nombre: f.nombre.trim(), codigo: f.codigo.trim(), user_id: f.user_id, depto: f.depto.trim(), ciclo: f.ciclo.trim(), vacante: f.vacante, obs: f.obs, otras: f.otras, horas };
+    const data = { ...(record ?? {}), anio, nombre: f.nombre.trim(), codigo: f.codigo.trim(), user_id: f.user_id, depto: f.depto.trim(), ciclo: f.ciclo.trim(), vacante: f.vacante, obs: f.obs, otras: f.otras, no_disponible: f.no_disponible, horas };
     const ok = await run(() => sync.mutate([{ table: 'staffing_teachers', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Docente guardado.');
     if (ok) onClose();
   };
@@ -71,6 +75,30 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
         </fieldset>
         {!hoursOk || !totalOk ? <div className="alert warn">Cada tipo de hora debe estar entre 0 y 44, y el total no puede superar 60.</div> : total > 44 ? <div className="alert warn">El contrato total supera las 44 horas semanales: revise la ficha.</div> : null}
         <TextArea label="Otras funciones" value={f.otras} onChange={(v) => setF((x) => ({ ...x, otras: v }))} rows={2} />
+        <fieldset className="m-nd">
+          <legend>No disponible (los horarios no usan estas horas)</legend>
+          {f.no_disponible.map((x, i) => (
+            <div key={i} className="m-nd__row" role="group" aria-label={`No disponible ${i + 1}`}>
+              <select aria-label="Día" value={x.dia} onChange={(e) => setNd(i, { dia: Number(e.target.value) })}>
+                {DIAS.map((d, k) => (
+                  <option key={d} value={k}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <input type="time" aria-label="Desde" value={x.ini} onChange={(e) => setNd(i, { ini: e.target.value })} />
+              <input type="time" aria-label="Hasta" value={x.fin} onChange={(e) => setNd(i, { fin: e.target.value })} />
+              <input aria-label="Motivo" placeholder="Motivo (opcional)" maxLength={80} value={x.motivo} onChange={(e) => setNd(i, { motivo: e.target.value })} />
+              <button type="button" className="ghost danger" onClick={() => setF((y) => ({ ...y, no_disponible: y.no_disponible.filter((_, k) => k !== i) }))}>
+                Quitar
+              </button>
+            </div>
+          ))}
+          <button type="button" className="ghost" disabled={f.no_disponible.length >= 30} onClick={() => setF((x) => ({ ...x, no_disponible: [...x.no_disponible, { dia: 0, ini: '08:00', fin: '13:00', motivo: '' }] }))}>
+            Agregar horario no disponible
+          </button>
+          {ndOk ? null : <div className="alert warn">En cada horario, «Hasta» debe ser posterior a «Desde».</div>}
+        </fieldset>
         <TextArea label="Observaciones" value={f.obs} onChange={(v) => setF((x) => ({ ...x, obs: v }))} rows={2} />
         <div className="row between">
           {record ? (
@@ -84,7 +112,7 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
             <button className="ghost" onClick={onClose}>
               Cancelar
             </button>
-            <button onClick={save} disabled={!f.nombre.trim() || !hoursOk || !totalOk}>
+            <button onClick={save} disabled={!f.nombre.trim() || !hoursOk || !totalOk || !ndOk}>
               Guardar
             </button>
           </div>

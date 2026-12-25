@@ -2,6 +2,7 @@
 import { ChartColumn, CalendarX, CircleAlert, CircleCheck, Circle, Link2, ListChecks, Send, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { fmtN } from '../../lib/dotacion';
+import { choques, placedByUnit } from '../../lib/horariosCurso';
 import { assignedHours, cronoDeAula, DIAG_LABEL, diagnostics, loadLists, pendingUnits, proposeUserLinks, subjectSummary, suggestedSteps, summarizeCourses, type LoadRow } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
@@ -9,6 +10,7 @@ import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { TeacherEditor } from './editors';
 import { Chip, MantPage, Note, PanelTitle, Stat } from './parts';
+import { horarioCtx } from './cargaParts';
 import { useStaffing } from './useStaffing';
 
 const n0 = (n: number) => n.toLocaleString('es-CL', { maximumFractionDigits: 0 });
@@ -22,11 +24,13 @@ export function Resumen() {
   const docs = teachers.filter((t) => t.vacante !== true);
   const vacantes = teachers.length - docs.length;
   const required = units.reduce((t, u) => t + u.horas, 0);
-  const placed = 0; // Los horarios por curso aún no se arman en la plataforma nueva.
-  const pend = useMemo(() => pendingUnits(units), [units]);
+  const ubicadas = useMemo(() => placedByUnit(s.sessions), [s.sessions]);
+  const placed = units.reduce((t, u) => t + Math.min(u.horas, ubicadas.get(u.key) ?? 0), 0);
+  const pend = useMemo(() => pendingUnits(units, ubicadas), [units, ubicadas]);
+  const nChoques = useMemo(() => choques(horarioCtx(s)).size, [s.plan, units, s.sessions, teachers, s.actividades, s.codes, s.fet]); // eslint-disable-line react-hooks/exhaustive-deps
   const { sobre, bajo } = useMemo(() => loadLists(teachers, assignments, tbl), [teachers, assignments, tbl]);
   const diag = useMemo(() => diagnostics(plan, teachers, assignments, units), [plan, teachers, assignments, units]);
-  const steps = suggestedSteps(plan, teachers, assignments, units, { ubicadas: placed, choques: 0 });
+  const steps = suggestedSteps(plan, teachers, assignments, units, { ubicadas: placed, choques: nChoques, actividades: s.actividades.length });
   const summary = useMemo(() => subjectSummary(assignments, plan, s.teacherById), [assignments, plan, s.teacherById]);
   const tot = summary.rows.reduce((t, r) => t + r.horas, 0);
 
@@ -51,7 +55,7 @@ export function Resumen() {
         <Stat value={plan.cursos.length} label="cursos" />
         <Stat value={n0(assignedHours(assignments))} label="horas de aula asignadas" />
         <Stat value={`${placed}/${n0(required)}`} label="horas ubicadas en horarios" />
-        <Stat value={0} label="choques de horario" />
+        <Stat value={nChoques} label="choques de horario" />
         <Stat value={sobre.length} label="docentes sobre el máximo 65/35" />
       </div>
 

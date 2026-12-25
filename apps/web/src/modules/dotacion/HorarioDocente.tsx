@@ -15,7 +15,6 @@ import {
   teacherBlocks,
   weekRows,
   type BloqueTipo,
-  type DocItem,
   type TeacherBlock,
 } from '../../lib/horarioDocente';
 import { fmtMin, shortId } from '../../lib/mantenimiento';
@@ -25,7 +24,7 @@ import { buildXlsx, type Cell } from '../../lib/xlsx';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { DocHeader, fileName, sortedTeachers, teacherOp, TeacherPicker, usePrintSheets, useSelectedTeacher } from './cargaParts';
+import { DocHeader, fileName, sortedTeachers, teacherOp, TeacherPicker, usePrintSheets, useSelectedTeacher, WeekGrid } from './cargaParts';
 import { TeacherEditor } from './editors';
 import { MantPage } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
@@ -159,17 +158,8 @@ export function HorarioDocente() {
   );
 }
 
-function cellClass(i: DocItem) {
-  if (i.tipo === 'clase') return 'is-clase';
-  if (i.tipo === 'actividad') return 'is-act';
-  if (i.tipo === 'COLACION') return 'is-col';
-  if (i.tipo === 'bloqueo') return 'is-bloq';
-  return 'is-nl';
-}
-
 export function HorarioSheet({ s, t, onBlock }: { s: Staffing; t: Rec; onBlock?: (id: string) => void }) {
   const d = docData(s, t);
-  const rows = weekRows(d.items);
   const nlBase = s.est.base_no_lectivas === 'total' ? 'total' : 'S.R.';
   return (
     <article className="m-doc" aria-label={`Horario de ${str(t.nombre)}`}>
@@ -268,56 +258,7 @@ export function HorarioSheet({ s, t, onBlock }: { s: Staffing; t: Rec; onBlock?:
         </table>
       </div>
       <h4 className="m-doc__h4">Horario semanal</h4>
-      {rows.length ? (
-        <table className="m-doc-t m-doc-t--week">
-          <thead>
-            <tr>
-              <th>Hora</th>
-              {DIAS.map((dia) => (
-                <th key={dia}>{dia}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.ini}-${r.fin}`}>
-                <th>
-                  {fmtMin(r.ini)}–{fmtMin(r.fin)}
-                </th>
-                {r.cells.map((cell, di) =>
-                  cell ? (
-                    <td key={di} rowSpan={cell.span > 1 ? cell.span : undefined}>
-                      {cell.items.map((i, k) => {
-                        const body = (
-                          <>
-                            <span className="m-cell__t">{i.titulo}</span>
-                            {i.tipo === 'clase' || i.tipo === 'actividad' ? <span className="m-cell__d">{i.detalle}</span> : null}
-                            {i.sala ? <span className="m-cell__d">{i.sala}</span> : null}
-                          </>
-                        );
-                        return i.bloqueId && onBlock ? (
-                          <button key={k} className={`m-cell ${cellClass(i)}`} onClick={() => onBlock(i.bloqueId!)} title="Editar bloque">
-                            {body}
-                          </button>
-                        ) : (
-                          <div key={k} className={`m-cell ${cellClass(i)}`}>
-                            {body}
-                          </div>
-                        );
-                      })}
-                    </td>
-                  ) : null,
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <div className="m-blank m-blank--doc">
-          <CalendarX size={26} aria-hidden="true" />
-          <p>No hay bloques en este horario todavía.</p>
-        </div>
-      )}
+      <WeekGrid items={d.items} {...(onBlock ? { onBlock } : {})} />
       <table className="m-doc-t m-doc-t--jornada">
         <thead>
           <tr>

@@ -1,8 +1,12 @@
-/** Piezas compartidas por «Horario del docente» y «Entrega de carga»: docente elegido, impresión y guardado. */
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+/** Piezas compartidas por las pantallas de horarios y carga: docente elegido, grilla semanal, impresión y guardado. */
+import { CalendarX, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { MutateOp, Rec } from '../../lib/sync';
-import { str } from '../../ui/context';
+import { DIAS, sessionsOf, weekRows, type DocItem, type Sesion } from '../../lib/horarioDocente';
+import { diffSesiones, type HorarioCtx, type NuevoBloque } from '../../lib/horariosCurso';
+import { chunks } from '../../lib/csv';
+import { fmtMin } from '../../lib/mantenimiento';
+import { newId, type MutateOp, type Rec, type SyncClient } from '../../lib/sync';
+import { str, useApp } from '../../ui/context';
 import type { Staffing } from './useStaffing';
 
 const TEACHER_KEY = 'mch.mant.docente';
@@ -113,3 +117,119 @@ export function DocHeader({ nombre, rbd, comuna }: { nombre: string; rbd: string
 
 /** Nombre de archivo seguro («Horario docente 2027.xlsx»). */
 export const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+function cellClass(i: DocItem) {
+  if (i.tipo === 'clase') return 'is-clase';
+  if (i.tipo === 'actividad') return 'is-act';
+  if (i.tipo === 'COLACION') return 'is-col';
+  if (i.tipo === 'bloqueo') return 'is-bloq';
+  return 'is-nl';
+}
+
+/** Grilla semanal por franjas (horario del docente, ocupación de un espacio). */
+export function WeekGrid({ items, onBlock }: { items: DocItem[]; onBlock?: (id: string) => void }) {
+  const rows = weekRows(items);
+  return rows.length ? (
+        <table className="m-doc-t m-doc-t--week">
+          <thead>
+            <tr>
+              <th>Hora</th>
+              {DIAS.map((dia) => (
+                <th key={dia}>{dia}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.ini}-${r.fin}`}>
+                <th>
+                  {fmtMin(r.ini)}–{fmtMin(r.fin)}
+                </th>
+                {r.cells.map((cell, di) =>
+                  cell ? (
+                    <td key={di} rowSpan={cell.span > 1 ? cell.span : undefined}>
+                      {cell.items.map((i, k) => {
+                        const body = (
+                          <>
+                            <span className="m-cell__t">{i.titulo}</span>
+                            {i.tipo === 'clase' || i.tipo === 'actividad' ? <span className="m-cell__d">{i.detalle}</span> : null}
+                            {i.sala ? <span className="m-cell__d">{i.sala}</span> : null}
+                          </>
+                        );
+                        return i.bloqueId && onBlock ? (
+                          <button key={k} className={`m-cell ${cellClass(i)}`} onClick={() => onBlock(i.bloqueId!)} title="Editar bloque">
+                            {body}
+                          </button>
+                        ) : (
+                          <div key={k} className={`m-cell ${cellClass(i)}`}>
+                            {body}
+                          </div>
+                        );
+                      })}
+                    </td>
+                  ) : null,
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="m-blank m-blank--doc">
+          <CalendarX size={26} aria-hidden="true" />
+          <p>No hay bloques en este horario todavía.</p>
+        </div>
+      );
+}
+
+/** Datos del año para revisar y generar horarios. */
+export const horarioCtx = (s: Staffing): HorarioCtx => ({ plan: s.plan, units: s.units, sessions: s.sessions, teachers: s.teachers, actividades: s.actividades, codes: s.codes, fet: s.fet });
+
+/** Envía los lotes en orden y avisa cuántos registros van confirmados. */
+export async function enviarLotes(sync: SyncClient, lots: MutateOp[][], onSent: (registros: number) => void) {
+  for (const lot of lots) {
+    await sync.mutate(lot);
+    onSent(lot.length);
+  }
+}
+
+export const sesionOp = (anio: number, b: NuevoBloque & { fijo?: boolean }, actual?: Pick<Sesion, 'id' | 'rev'>): MutateOp => ({
+  table: 'staffing_sessions',
+  op: 'upsert',
+  id: actual?.id ?? newId('sts_'),
+  expectedRev: actual?.rev ?? 0,
+  data: { anio, unidad: b.unidad, dia: b.dia, p: b.p, len: b.len, fijo: b.fijo === true },
+});
+export const borrarSesionOp = (x: Pick<Sesion, 'id' | 'rev'>): MutateOp => ({ table: 'staffing_sessions', op: 'delete', id: x.id, expectedRev: x.rev });
+
+/**
+ * Cambia muchos bloques de una vez (generar, traer de FET). `plan` recibe lo vigente, recién sincronizado, y dice qué
+ * bloques se reemplazan (`actual`) por cuáles (`meta`). Solo se envía la diferencia: si se corta, repetir completa.
+ */
+export function useCambiarSesiones(anio: number) {
+  const { sync, run } = useApp();
+  const [problem, setProblem] = useState('');
+  const cambiar = useCallback(
+    (plan: (vigentes: Sesion[]) => { actual: Sesion[]; meta: NuevoBloque[] }) =>
+      run(async () => {
+        setProblem('');
+        let sent = 0;
+        let total: number | null = null;
+        try {
+          await sync.sync(['staffing_sessions']);
+          const { actual, meta } = plan(sessionsOf(sync.select('staffing_sessions'), anio));
+          const d = diffSesiones(actual, meta);
+          const rev = new Map(actual.map((x) => [x.id, x.rev]));
+          const con = (id: string) => ({ id, rev: rev.get(id) ?? 0 });
+          const ops = [...d.borrar.map((x) => borrarSesionOp(con(x.id))), ...d.mover.map((x) => sesionOp(anio, { ...x.a, fijo: x.de.fijo }, con(x.de.id))), ...d.crear.map((x) => sesionOp(anio, x))];
+          total = ops.length;
+          await enviarLotes(sync, chunks(ops, 400), (n) => (sent += n));
+          return true;
+        } catch (err) {
+          setProblem(total === null ? 'No se cambió nada: no se pudo leer el horario desde el servidor. Puede reintentar.' : `El horario quedó a medio guardar: se confirmaron ${sent} de ${total} cambios. Presione «Reintentar» para completar lo que falta.`);
+          throw err;
+        }
+      }),
+    [sync, run, anio],
+  );
+  return { cambiar, problem };
+}
