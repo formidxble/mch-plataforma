@@ -162,7 +162,7 @@ Solo para flujos que requieren lógica atómica de servidor más allá de `mutat
 - `ai.complete` (`API_LIBRO` / `API_MATERIAL`): invoca pool multi-clave de Groq desde `PropertiesService`, exige bandera `anonymized: true` (sin nombres/RUTs) y registra uso en `DB_AUDIT`.
 - `mail.send` (`API_CORE` / `API_LIBRO`): envía correos institucionales con control de cuota diaria (`MailApp.getRemainingDailyQuota()`).
 
-- **Implementado:** `course.setPin` (`{ eventId, minutes? }` → PIN de 6 dígitos mostrado una vez; solo se guarda su HMAC) y `course.checkInPin` (`{ eventId, pin }`, máx. 5 intentos cada 10 min). `ai.complete`: `{ prompt, anonymized: true, purpose? }`, rechaza RUT, correos y teléfonos; claves en `GROQ_KEYS` (separadas por coma) y modelo en `GROQ_MODEL`. `mail.send`: `{ to[] ≤ 10, subject, body }` solo a cuentas del dominio permitido.
+- **Implementado:** `course.setPin` (`{ eventId, minutes? }` → PIN de 6 dígitos mostrado una vez; solo se guarda su HMAC) y `course.checkInPin` (`{ eventId, pin }`, máx. 5 intentos cada 10 min). `ai.complete`: `{ prompt, anonymized: true, purpose? }`, rechaza RUT, correos y teléfonos; claves en `GROQ_KEYS` (separadas por coma) y modelo en `GROQ_MODEL`. `mail.send`: `{ to[] ≤ 10, subject, body }` solo a cuentas del dominio permitido. `event.requestAccess` (`{ id, motivo }`) y `event.setAccess` (`{ id, user_id, allow }`): pedir y dar acceso a un registro reservado (docs/05 §3).
 
 ### 2.7 Administración y Mantenimiento (solo `API_CORE`, lazy-loaded en frontend)
 - `admin.importBatch`: importación validada e idempotente (nómina SIGE, notas desde plataforma, horarios/espacios, catálogo de funcionarios).

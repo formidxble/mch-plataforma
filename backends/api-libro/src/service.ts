@@ -3,9 +3,10 @@ import { adminActions } from '../../shared/admin';
 import { aiActions, mailActions } from '../../shared/ai_mail';
 import type { DriveApi, HttpClient, MailSender } from '../../shared/types';
 import { libroActions } from './actions';
+import { accesoActions } from './entrevistas_rules';
 import { libroFileActions } from './files';
 import { legacyCopyActions } from './legacy';
-import { libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
+import { confidentialAccess, libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
 
 export const LIBRO_VERSION = '0.7.0';
 
@@ -31,6 +32,7 @@ export function libroService(io: { drive: () => DriveApi; http: () => HttpClient
     prepareOps: libroPrepareOps,
     actions: {
       ...libroActions(),
+      ...accesoActions(confidentialAccess),
       ...libroFileActions(io.drive),
       ...aiActions({ perms: ['libro.create_events', 'libro.course_events'], http: io.http }),
       ...mailActions({ perms: ['libro.create_events'], mail: io.mail }),

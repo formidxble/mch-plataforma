@@ -25,15 +25,17 @@
  * Un acuerdo hereda la reserva del registro del que nace (`event_id`): quien no puede leer ese registro no recibe el
  * acuerdo, salvo que sea su responsable.
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
- * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`. El resto con acceso al
+ * - `area`: autor, funcionarios de la misma área, `shared_with[]` y quienes tienen `libro.protocolos`. El resto con acceso al
  *   curso recibe el mismo redactado que `restricted` (marcado `confidentiality: 'area'`), para saber que
  *   existe un registro reservado de otra área sin ver su contenido.
  * - `restricted`: autor, `shared_with[]` y `libro.protocolos`. El resto con acceso al curso recibe solo
  *   `{ id, rev, date, area, kind, student_id, course_id, restricted: true }`. Forzado con `kind = 'protocolo'`
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
+ * - Pedir y dar acceso a lo reservado: `entrevistas_rules.ts`.
  */
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { porAsignar, prepareAttendanceRecord, prepareCertificate } from './asistencia_rules';
+import { conMiSolicitud, sellarCompartir, sinSolicitudes } from './entrevistas_rules';
 import { prepareEvaluation } from './evaluation_rules';
 import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
 import { validation } from '../../shared/errors';
@@ -83,14 +85,14 @@ export function planLevel(r: Record<string, unknown>): string {
 }
 
 /** Nivel de acceso a un registro con confidencialidad: completo, redactado u oculto. */
-function confidentialAccess(u: SessionClaims, r: Record<string, unknown>): 'full' | 'redacted' | 'none' {
+export function confidentialAccess(u: SessionClaims, r: Record<string, unknown>): 'full' | 'redacted' | 'none' {
   const author = r.author_id === u.sub || r.uploaded_by === u.sub;
   const level = str(r.confidentiality) || 'normal';
   if (author || protocolos(u)) return 'full';
   if (quick(u)) return level === 'normal' && roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
   if (level === 'normal') return 'full';
-  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'redacted';
   if (sharedWith(r).includes(u.sub)) return 'full';
+  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'redacted';
   return 'redacted';
 }
 
@@ -145,8 +147,9 @@ export function libroRecordFilter(u: SessionClaims, current?: AccessContext['cur
     const rec = table === 'plans' ? { ...r, confidentiality: planLevel(r) } : r;
     const access = confidentialAccess(u, rec);
     if (access === 'none') return null;
-    if (access === 'full') return rec;
-    return table === 'plans' ? { ...redact(rec), scope_type: r.scope_type, scope_id: r.scope_id } : redact(rec);
+    if (access === 'full') return table === 'student_events' ? sinSolicitudes(u, rec) : rec;
+    if (table === 'plans') return { ...redact(rec), scope_type: r.scope_type, scope_id: r.scope_id };
+    return table === 'student_events' ? conMiSolicitud(u, rec, redact(rec)) : redact(rec);
   };
 }
 
@@ -236,6 +239,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       if (!['normal', 'area', 'restricted'].includes(level)) throw validation('confidentiality inválida');
       if (def?.lockConfidentiality || str(data.kind) === 'protocolo' || flags.confidencial === true) level = 'restricted';
       data.confidentiality = level;
+      sellarCompartir(u, data, cur);
     }
     if (op.table === 'plans') {
       if (!LEVELS.includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');

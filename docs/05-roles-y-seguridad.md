@@ -42,13 +42,15 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 
 Los planes PIE y de convivencia son siempre, al menos, `area`. Un acuerdo hereda la reserva del registro del que nace: solo lo recibe quien puede leer ese registro o quien es su responsable (API_LIBRO 0.6.1).
 1. **`normal`:** visible para todo funcionario autorizado a ver ese estudiante/curso (excepto perfiles `libro.quick_only`).
-2. **`area`:** contenido visible solo para el autor, quienes tienen `libro.protocolos` y funcionarios de la misma área (ej. notas internas de orientación, PIE o salud). El resto con acceso al curso lo ve como **«reservado»** (mismo redactado que `restricted`, con `confidentiality: 'area'`): sabe que existe y de qué área es, pero no ve el contenido ni descarga el archivo. Los perfiles `libro.quick_only` no lo ven.
+2. **`area`:** contenido visible solo para el autor, quienes tienen `libro.protocolos`, funcionarios de la misma área y personas de `shared_with[]` (ej. notas internas de orientación, PIE o salud). El resto con acceso al curso lo ve como **«reservado»** (mismo redactado que `restricted`, con `confidentiality: 'area'`): sabe que existe y de qué área es, pero no ve el contenido ni descarga el archivo. Los perfiles `libro.quick_only` no lo ven.
 3. **`restricted` (Protocolos y casos reservados):**
    - Forzado automáticamente en servidor cuando `kind === 'protocolo'`.
    - Solo el autor, los usuarios explícitamente listados en `shared_with[]` y quienes tengan `libro.protocolos` reciben el contenido.
    - Para el resto de usuarios con acceso al estudiante, el servidor redacta el contenido antes de enviarlo (solo entrega `{ id, date, area, kind, restricted: true }` o lo omite según política).
 
 **Implementación (`backends/api-libro/src/policy.ts`):** el redactado entrega solo `{ id, rev, date, area, kind, student_id, course_id, status, restricted: true }`. Las áreas de cada perfil están en `ROLE_AREAS` (`backends/shared/rbac.ts`). Los perfiles `libro.quick_only` solo ven registros `normal` de su área y los propios, y solo registran `atencion` del área `enfermeria`. Acuerdos, planes y evidencias de un estudiante deben llevar `course_id` para aplicar el alcance.
+
+**Pedir acceso (`backends/api-libro/src/entrevistas_rules.ts`):** quien ve un registro redactado puede pedirlo con un motivo (`event.requestAccess`). Solo su autor o quien tiene `libro.protocolos` lo comparte o deja de compartirlo (`event.setAccess`); ni `admin` ni `libro.edit_fichas` bastan, tampoco por `mutate`. Ambas acciones quedan en la bitácora sin el motivo.
 
 ### Reemplazos docentes (`replaces_user_id`)
 - Cuando un funcionario reemplaza a un titular con licencia médica:
