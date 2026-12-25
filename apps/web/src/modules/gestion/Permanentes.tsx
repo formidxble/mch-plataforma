@@ -73,7 +73,7 @@ export function Permanentes() {
       {canEdit && !closed && g.ready && !all.length && (info.archivedYears ?? []).length ? (
         <div className="alert info">
           <span>
-            {year} todavía no tiene actividades permanentes. Se pueden copiar de un año anterior en <a href="#/datos">Datos y nóminas</a>, pestaña «Preparar año».
+            {year} todavía no tiene actividades permanentes. Se pueden copiar de un año anterior en <a href="#/preparar-anio">Datos y nóminas → Preparar año</a>.
           </span>
         </div>
       ) : null}

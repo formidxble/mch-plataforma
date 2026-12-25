@@ -198,7 +198,7 @@ export function Pme() {
       {pending ? (
         <div className="alert info">
           <span>
-            {pending === 1 ? 'Hay 1 tarea' : `Hay ${pending} tareas`} de {year} en el libro de un año anterior. Se {pending === 1 ? 'trae' : 'traen'} desde <a href="#/datos">Datos y nóminas</a>, pestaña «Preparar año».
+            {pending === 1 ? 'Hay 1 tarea' : `Hay ${pending} tareas`} de {year} en el libro de un año anterior. Se {pending === 1 ? 'trae' : 'traen'} desde <a href="#/preparar-anio">Datos y nóminas → Preparar año</a>.
           </span>
         </div>
       ) : null}

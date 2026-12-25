@@ -52,7 +52,8 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;
   if (path === '/sin-clases' && allowed('/sin-clases')) return <SinClases />;
   // `/personal` y `/permisos` quedan como alias de las direcciones anteriores.
-  if ((path === '/datos' || path === '/personal') && allowed('/datos')) return <Datos />;
+  if ((path === '/datos' || path === '/personal') && allowed('/datos')) return <Datos key="datos" />;
+  if (path === '/preparar-anio' && allowed('/datos')) return <Datos key="preparar" inicial="preparar" />;
   if (path === '/revision-datos' && allowed('/revision-datos')) return <RevisionDatos />;
   if (path === '/permisos-adm' || path === '/permisos') return profile === 'docente' ? <PermisoDocente /> : <PermisosAdm />;
   if (path === '/licencias' && allowed('/licencias')) return <Licencias />;

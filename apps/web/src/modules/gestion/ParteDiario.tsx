@@ -1,9 +1,10 @@
 /** Parte diario: ausencias y coberturas, cursos sin clases, actividades, talleres y cumpleaños de un día. */
 import { useSelectedDay } from '../../lib/vista';
 import { addDays, isoWeekday, longDate, todayIso } from '../../lib/dates';
+import { weekLabel } from '../../lib/semanas';
 import { dailyReport, reportText } from '../../lib/gestionDiaria';
 import { useBooks, YearNotice } from '../../ui/books';
-import { str, useApp, useTables } from '../../ui/context';
+import { useApp, useTables } from '../../ui/context';
 import { Page, Status } from '../../ui/kit';
 import { CORE_TABLES } from './common';
 import { PrintDoc } from './PrintDoc';
@@ -32,8 +33,7 @@ export function ParteDiario() {
     events: g.data.calendar_events ?? [],
     matrix: g.data.weekly_matrix ?? [],
   });
-  const week = (g.data.school_weeks ?? []).find((w) => str(w.inicio) <= date && date <= str(w.fin));
-  const weekLabel = week ? str(week.etiqueta) || `Semana ${Number(str(week.id).slice(-2)) || ''}`.trim() : '';
+  const week = weekLabel(g.data.school_weeks ?? [], date);
   const title = `Parte diario · ${longDate(date)}`;
   const copy = async () => {
     try {
@@ -65,7 +65,7 @@ export function ParteDiario() {
     >
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
-      {g.ready ? <PrintDoc title="Parte diario" subtitle={longDate(date)} right={weekLabel}>
+      {g.ready ? <PrintDoc title="Parte diario" subtitle={longDate(date)} right={week}>
         {groups.length === 0 ? <p className="muted">Sin novedades registradas para este día.</p> : null}
         <table className="report-table">
           <tbody>

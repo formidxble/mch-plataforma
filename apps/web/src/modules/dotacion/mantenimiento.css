@@ -1588,3 +1588,27 @@
   max-height: 180px;
   overflow: auto;
 }
+
+/* «Simular y publicar…» */
+.m-pub-av {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.m-pub-av summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.m-pub-av p {
+  margin: 8px 0 0;
+}
+.m-pub-av ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 220px;
+  overflow: auto;
+}
+.m-pub-cursos .m-field {
+  margin-top: 8px;
+  max-width: 320px;
+}
