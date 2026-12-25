@@ -464,6 +464,35 @@ export function adjuntosDe(ops: MutateOp[], file: { name: string; type: string }
     });
 }
 
+/**
+ * Datos de `files.upload` para un documento subido desde la pestaña Documentos (sin el contenido). Lleva el área
+ * principal de quien lo sube: con confidencialidad «Área» es la que decide quién lo ve (sin área, solo el autor
+ * y el equipo de protocolos lo verían).
+ */
+export function documentoData(
+  u: User,
+  input: { scope: 'student' | 'course'; scopeId: string; courseId: string; studentId?: string; file: { name: string; type: string }; title: string; confidentiality: Nivel },
+  makeId: (prefix: string) => string,
+): Record<string, unknown> {
+  const area = areasFor(u, 'student')[0] ?? '';
+  return {
+    id: makeId('ev_'),
+    name: input.file.name,
+    mimeType: input.file.type || 'application/octet-stream',
+    scope_type: input.scope,
+    scope_id: input.scopeId,
+    ...(input.studentId ? { student_id: input.studentId } : {}),
+    course_id: input.courseId,
+    kind: 'documento',
+    title: (input.title.trim() || input.file.name).slice(0, 200),
+    confidentiality: input.scope === 'student' ? input.confidentiality : 'normal',
+    ...(area ? { area } : {}),
+  };
+}
+
+/** Área con que se registran los documentos del usuario (vacío si no tiene). */
+export const areaDocumentos = (u: User): string => areasFor(u, 'student')[0] ?? '';
+
 /** Adjuntos de cada registro (`evidences` con `event_id`). */
 export function adjuntosPorRegistro(list: Rec[]): Map<string, Rec[]> {
   const out = new Map<string, Rec[]>();

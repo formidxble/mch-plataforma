@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { areaLabel, AREAS, kindLabel, type Scope } from '../../lib/eventForm';
 import { attendanceMonthOps, findAttendance, monthAbsences } from '../../lib/libroDiario';
+import { areaDocumentos, documentoData, type Nivel } from '../../lib/libroRegistro';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { personName, str, useApp } from '../../ui/context';
@@ -191,7 +192,8 @@ export function Evidencias({ scope, scopeId, courseId, studentId, evidences }: {
   const { user, call, run, sync } = useApp();
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
-  const [conf, setConf] = useState('normal');
+  const [conf, setConf] = useState<Nivel>('normal');
+  const miArea = areaDocumentos(user);
   const [busy, setBusy] = useState(false);
   const canUpload = can(user, 'libro.create_events');
 
@@ -207,17 +209,8 @@ export function Evidencias({ scope, scopeId, courseId, studentId, evidences }: {
       const res = await run(
         () =>
           call<{ record: Rec }>('API_LIBRO', 'files.upload', {
-            id: newId('ev_'),
-            name: file.name,
-            mimeType: file.type,
+            ...documentoData(user, { scope, scopeId, courseId, ...(studentId ? { studentId } : {}), file, title, confidentiality: conf }, newId),
             dataBase64,
-            scope_type: scope,
-            scope_id: scopeId,
-            ...(studentId ? { student_id: studentId } : {}),
-            course_id: courseId,
-            kind: 'documento',
-            title: title.trim() || file.name,
-            confidentiality: conf,
           }),
         'Archivo subido.',
       );
@@ -251,7 +244,18 @@ export function Evidencias({ scope, scopeId, courseId, studentId, evidences }: {
       {canUpload ? (
         <div className="row wrap upload-row">
           <TextInput label="Título" value={title} onChange={setTitle} />
-          {scope === 'student' ? <Select label="Confidencialidad" value={conf} onChange={setConf} options={[{ value: 'normal', label: 'Normal' }, { value: 'area', label: 'Área' }, { value: 'restricted', label: 'Restringido' }]} /> : null}
+          {scope === 'student' ? (
+            <Select
+              label="Confidencialidad"
+              value={conf}
+              onChange={(v) => setConf(v as Nivel)}
+              options={[
+                { value: 'normal', label: 'Normal' },
+                ...(miArea ? [{ value: 'area', label: `Área (solo ${areaLabel(miArea)})` }] : []),
+                { value: 'restricted', label: 'Restringido' },
+              ]}
+            />
+          ) : null}
           <div className="field">
             <label htmlFor={`f-${scopeId}`}>Archivo (máx. 10 MB)</label>
             <input id={`f-${scopeId}`} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx,.pptx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
