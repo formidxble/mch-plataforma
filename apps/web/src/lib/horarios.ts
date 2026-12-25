@@ -432,3 +432,54 @@ export function weekLabel(weeks: Rec[], date: string): string {
   const w = schoolWeek(weeks, date);
   return w ? weekTitle(w) : '';
 }
+
+/** Campos propios de un registro, sin los metadatos del motor (para reescribirlo con `expectedRev`). */
+export function ownFields(r: Rec): Record<string, unknown> {
+  const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = r;
+  return rest;
+}
+
+export interface BlockMove {
+  block: Rec;
+  day: number;
+  start: string;
+  end: string;
+}
+
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/**
+ * Arrastrar en la grilla: los bloques de la celda de origen pasan a la de destino y los del destino a la de
+ * origen (intercambio). Cada bloque conserva su duración y se corre lo mismo que separa ambas franjas.
+ * Las celdas son «M3|2» (franja|día).
+ */
+export function swapPlan(base: Rec[], from: string, to: string): { moves: BlockMove[]; swapped?: boolean; error?: string } {
+  if (from === to) return { moves: [] };
+  const [fc, fd] = from.split('|');
+  const [tc, td] = to.split('|');
+  const sf = BLOQUES.find((b) => b.code === fc);
+  const st = BLOQUES.find((b) => b.code === tc);
+  const dayFrom = Number(fd);
+  const dayTo = Number(td);
+  if (!sf || !st || !(dayFrom >= 1 && dayFrom <= 5) || !(dayTo >= 1 && dayTo <= 5)) return { moves: [], error: 'Celda inválida' };
+  const cells = cellsOf(base);
+  const a = cells.get(from) ?? [];
+  if (!a.length) return { moves: [] };
+  const aIds = new Set(a.map((b) => b.id));
+  const b = (cells.get(to) ?? []).filter((x) => !aIds.has(x.id));
+  if ((cells.get(to) ?? []).some((x) => aIds.has(x.id))) return { moves: [], error: 'El bloque ya ocupa ese horario' };
+  const delta = st.a - sf.a;
+  const moves: BlockMove[] = [];
+  for (const [list, day, shift] of [
+    [a, dayTo, delta],
+    [b, dayFrom, -delta],
+  ] as const) {
+    for (const x of list) {
+      const s0 = toMin(x.start) + shift;
+      const e0 = toMin(x.end) + shift;
+      if (!(s0 >= 0 && e0 < 24 * 60)) return { moves: [], error: 'El bloque quedaría fuera del día' };
+      moves.push({ block: x, day, start: hhmm(s0), end: hhmm(e0) });
+    }
+  }
+  return { moves, swapped: b.length > 0 };
+}

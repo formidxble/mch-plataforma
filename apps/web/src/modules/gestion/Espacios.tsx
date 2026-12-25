@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpRight, Check, LayoutGrid, MapPin, Plus } fro
 import { useMemo, useState } from 'react';
 import { BLOQUES, toMin } from '../../lib/cobertura';
 import { formatDate, todayIso } from '../../lib/dates';
-import { buildingLabel, buildingsOf, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, type SpaceData, weekOf } from '../../lib/horarios';
+import { buildingLabel, buildingsOf, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, ownFields, type SpaceData, weekOf } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
@@ -63,7 +63,7 @@ export function Espacios() {
     const ops = order
       .map((id, n) => ({ r: list.find((x) => x.id === id)!, n: n + 1 }))
       .filter(({ r, n }) => Number(r.orden) !== n)
-      .map(({ r, n }) => ({ table: 'spaces', op: 'upsert' as const, id: r.id, expectedRev: r.rev, data: { ...strip(r), orden: n } }));
+      .map(({ r, n }) => ({ table: 'spaces', op: 'upsert' as const, id: r.id, expectedRev: r.rev, data: { ...ownFields(r), orden: n } }));
     if (ops.length) void run(() => sync.mutate(ops), 'Orden guardado.');
   };
 
@@ -149,12 +149,6 @@ export function Espacios() {
       {editing ? <SpaceEditor record={editing === 'new' ? null : editing} building={current} users={core.data.users ?? []} onClose={() => setEditing(null)} /> : null}
     </section>
   );
-}
-
-/** Campos propios del registro (sin metadatos del motor). */
-function strip(r: Rec): Record<string, unknown> {
-  const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = r;
-  return rest;
 }
 
 function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec; data: SpaceData; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
@@ -307,7 +301,7 @@ function SpaceEditor({ record, building, users, onClose }: { record: Rec | null;
   const save = async () => {
     setTried(true);
     if (!f.name.trim()) return;
-    const data = { ...(record ? strip(record) : {}), ...f, name: f.name.trim(), orden: f.orden === '' ? '' : Number(f.orden), capacidad: f.capacidad === '' ? '' : Number(f.capacidad) };
+    const data = { ...(record ? ownFields(record) : {}), ...f, name: f.name.trim(), orden: f.orden === '' ? '' : Number(f.orden), capacidad: f.capacidad === '' ? '' : Number(f.capacidad) };
     const ok = await run(() => sync.mutate([{ table: 'spaces', op: 'upsert', id: record?.id ?? newId('spc_'), expectedRev: record?.rev ?? 0, data }]), 'Espacio guardado.');
     if (ok) onClose();
   };
