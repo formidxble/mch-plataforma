@@ -47,6 +47,8 @@ export interface NavItem {
   hidden?: boolean;
   /** Perfil de vista de Actividades en que aparece en el menú (sin valor: en ambos). Ver `effectiveProfile`. */
   profile?: 'utp' | 'docente';
+  /** Conteo o aviso junto al ítem del menú (lo calcula la aplicación; ver `modules/material/navBadges.ts`). */
+  badge?: string;
   visible: (u: SessionUser) => boolean;
 }
 
@@ -77,14 +79,23 @@ export const NAV: NavItem[] = [
   { path: '/registro', label: 'Registrar', app: 'libro', section: 'Más herramientas', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia del día lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
   { path: '/libro/panel', label: 'Alertas y agenda', app: 'libro', section: 'Más herramientas', icon: 'alertas', keywords: 'panel alertas indicadores agenda entrevistas acuerdos vencidos inasistencias reiteradas', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Más herramientas', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
-  { path: '/planificador', label: 'Planificador', app: 'material', section: 'Planificación de clases', icon: 'planificador', keywords: 'unidades clases oa planificación', visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
-  { path: '/evaluaciones', label: 'Calendario de evaluaciones', app: 'material', section: 'Planificación de clases', icon: 'evaluaciones', keywords: 'pruebas evaluaciones calendario fechas controles trabajos', visible: (u) => canAny(u, ['libro.course_events', 'libro.view_fichas']) },
-  { path: '/banco', label: 'Banco de material', app: 'material', section: 'Banco docente', icon: 'banco', keywords: 'guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
-  { path: '/copias', label: 'Impresión y copias', app: 'material', section: 'Banco docente', icon: 'copias', keywords: 'fotocopias copias imprimir impresión multicopiado solicitud', visible: (u) => canAny(u, ['material.plan_edit', 'material.copies']) },
-  { path: '/revision-material', label: 'Revisión por docente', app: 'material', section: 'Banco docente', icon: 'revision', keywords: 'auditoría revisión calidad material docentes errores hallazgos retroalimentación', visible: (u) => can(u, 'material.relocate') },
-  { path: '/curriculo', label: 'Currículo y SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'curriculo', keywords: 'oa objetivos aprendizaje bases curriculares estándares simce unidades ejes', visible: (u) => can(u, 'material.view') },
-  { path: '/trayectorias', label: 'Trayectorias SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'trayectorias', keywords: 'simce estándares trayectoria ruta escalera niveles subir de nivel progresión oa', visible: (u) => can(u, 'material.view') },
-  { path: '/cobertura', label: 'Cobertura de OA', app: 'material', section: 'Currículo y SIMCE', icon: 'cobertura', keywords: 'cobertura oa objetivos material unidades preparación', visible: (u) => can(u, 'material.view') },
+  // Clases y Material: mismas secciones, orden y nombres que la plataforma publicada.
+  { path: '/mi-planificacion', label: 'Mi planificación', app: 'material', section: 'Planificación de clases', icon: 'miplan', badge: 'plan', keywords: 'clase secuencia momentos inicio desarrollo cierre classroom imprimir cesta', visible: (u) => canAny(u, ['material.view', 'material.plan_edit']) },
+  { path: '/evaluaciones', label: 'Calendario Evaluaciones', app: 'material', section: 'Planificación de clases', icon: 'mevaluaciones', keywords: 'pruebas evaluaciones calendario fechas controles trabajos', visible: (u) => canAny(u, ['libro.course_events', 'libro.view_fichas']) },
+  { path: '/copias', label: 'Enviar material a copiar', app: 'material', section: 'Planificación de clases', icon: 'copias', keywords: 'fotocopias copias imprimir impresión multicopiado solicitud', visible: (u) => canAny(u, ['material.plan_edit', 'material.copies']) },
+  { path: '/banco', label: 'Todos los ciclos', app: 'material', section: 'Banco docente', icon: 'ciclos', badge: 'ciclo:', keywords: 'banco material guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-1-ciclo', label: '1° Ciclo', app: 'material', section: 'Banco docente', icon: 'ciclo', badge: 'ciclo:1° Ciclo', keywords: 'banco kínder primero segundo tercero cuarto básico', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-2-ciclo', label: '2° Ciclo', app: 'material', section: 'Banco docente', icon: 'ciclo', badge: 'ciclo:2° Ciclo', keywords: 'banco quinto sexto séptimo octavo básico', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-media', label: 'Enseñanza Media', app: 'material', section: 'Banco docente', icon: 'media', badge: 'ciclo:Enseñanza Media', keywords: 'banco medio electivos', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-profesores', label: 'Profesores', app: 'material', section: 'Banco docente', icon: 'profesores', badge: 'ciclo:Profesores', keywords: 'banco evaluación docente portafolio formación', visible: (u) => can(u, 'material.view') },
+  { path: '/buscador', label: 'Buscador global', app: 'material', section: 'Banco docente', icon: 'buscador', badge: 'ciclo:', keywords: 'buscar material oa rúbrica guía prueba aportar', visible: (u) => can(u, 'material.view') },
+  { path: '/curriculo', label: 'Estándares SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'estandares', keywords: 'oa objetivos aprendizaje bases curriculares estándares simce unidades ejes currículo', visible: (u) => can(u, 'material.view') },
+  { path: '/trayectorias', label: 'Trayectorias SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'mtrayectorias', keywords: 'simce estándares trayectoria ruta escalera niveles subir de nivel progresión oa', visible: (u) => can(u, 'material.view') },
+  { path: '/resultados-dia', label: 'Resultados DIA', app: 'material', section: 'Currículo y SIMCE', icon: 'dia', badge: 'pronto', keywords: 'dia diagnóstico integral aprendizajes resultados agencia', visible: (u) => can(u, 'material.view') },
+  { path: '/cobertura', label: 'Cobertura OA y privacidad', app: 'material', section: 'Currículo y SIMCE', icon: 'privacidad', keywords: 'cobertura oa objetivos material unidades preparación privacidad pii', visible: (u) => can(u, 'material.view') },
+  { path: '/revision-material', label: 'Revisión docente', app: 'material', section: 'Gestión UTP', icon: 'privacidad', badge: 'revision', keywords: 'auditoría revisión calidad material docentes errores hallazgos retroalimentación', visible: (u) => can(u, 'material.relocate') },
+  { path: '/reubicaciones', label: 'Reubicaciones', app: 'material', section: 'Gestión UTP', icon: 'reubicar', badge: 'reubicaciones', keywords: 'reubicar mover corregir curso asignatura unidad no corresponde cuarentena archivo por revisar aportes', visible: (u) => can(u, 'material.relocate') },
+  { path: '/planificador', label: 'Planificador de unidades', app: 'material', section: 'Planificación de clases', icon: 'planificador', keywords: 'unidades clases oa planificación', hidden: true, visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
   { path: '/dotacion', label: 'Docentes y carga', app: 'admin', section: 'Planificación y dotación', icon: 'dotacion', keywords: 'dotación carga horaria contrato sr sep pie 65/35 jefaturas planificación', visible: (u) => can(u, 'core.dotacion') },
   { path: '/admin/usuarios', label: 'Usuarios y permisos', app: 'admin', section: 'Personas', icon: 'usuarios', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
   { path: '/admin/importar', label: 'Cargas masivas', app: 'admin', section: 'Datos', icon: 'importar', keywords: 'sige importar csv notas horarios', visible: (u) => can(u, 'core.imports') },

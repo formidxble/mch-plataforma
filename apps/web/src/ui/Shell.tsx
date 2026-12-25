@@ -18,6 +18,7 @@ import { Personal } from '../modules/gestion/Personal';
 import { Pme } from '../modules/gestion/Pme';
 import { Semana } from '../modules/gestion/Semana';
 import { SinClases } from '../modules/gestion/SinClases';
+import { useMaterialBadges } from '../modules/material/navBadges';
 import { useApp } from './context';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal } from './kit';
@@ -62,14 +63,9 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if ((path === '/libro/panel' && allowed('/libro/panel')) || (path === '/acuerdos' && allowed('/acuerdos'))) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;
   if ((path === '/estudiantes' && allowed('/estudiantes')) || (match('/estudiantes/:id', path) && (allowed('/estudiantes') || allowed('/cursos')))) return <Libro path={path} />;
-  if (path === '/banco' && allowed('/banco')) return <Material path={path} />;
-  if (path === '/curriculo' && allowed('/curriculo')) return <Material path={path} />;
-  if (path === '/cobertura' && allowed('/cobertura')) return <Material path={path} />;
-  if (path === '/trayectorias' && allowed('/trayectorias')) return <Material path={path} />;
-  if (path === '/copias' && allowed('/copias')) return <Material path={path} />;
-  if (path === '/revision-material' && allowed('/revision-material')) return <Material path={path} />;
-  if (path === '/evaluaciones' && allowed('/evaluaciones')) return <Material path={path} />;
-  if ((path === '/planificador' || match('/planificador/:id', path)) && allowed('/planificador')) return <Material path={path} />;
+  // Clases y Material: cada ítem del menú abre su vista (el permiso lo decide `allowed`).
+  if (items.some((i) => i.app === 'material' && i.path === path)) return <Material path={path} />;
+  if (match('/planificador/:id', path) && allowed('/planificador')) return <Material path={path} />;
   if (path === '/dotacion' && allowed('/dotacion')) return <Dotacion />;
   if (path.startsWith('/admin/') && items.some((i) => i.path === path)) return <Admin path={path} />;
   return (
@@ -160,6 +156,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
   const hasAdmin = apps.some((a) => a.id === 'admin');
   const canUtp = can(user, 'core.gestion_edit');
+  const badges = useMaterialBadges(shownApp === 'material', user);
 
   return (
     <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
@@ -234,6 +231,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label}>
                     <NavIcon name={i.icon} />
                     <span>{i.label}</span>
+                    {i.badge && badges[i.badge] ? <span className={`nav-badge ${badges[i.badge]!.tone}`} aria-hidden="true">{badges[i.badge]!.text}</span> : null}
                   </a>
                 ))}
               </div>
@@ -253,7 +251,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
               <div className="side-status">
                 <span className="side-sync" title="Datos al día">
                   <span className="dot" aria-hidden="true" />
-                  <span className="side-label">Año escolar {info.activeYear}</span>
+                  <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
                 </span>
               </div>
               {shownApp === 'actividades' && canUtp ? null : <span className="side-role side-label">{roleLabel}</span>}

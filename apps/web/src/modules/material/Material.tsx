@@ -1,4 +1,4 @@
-/** Módulo Material (carga diferida): banco en Drive, revisión UTP, planificador de unidades, currículo oficial y cobertura de OA. */
+/** Módulo Clases y Material (carga diferida): mi planificación, banco por ciclo, buscador, currículo y SIMCE, cobertura, revisión UTP y reubicaciones. */
 import { useMemo, useState } from 'react';
 import { anonymize } from '../../lib/anonymize';
 import { displayName, lessonOptions } from '../../lib/banco';
@@ -7,7 +7,14 @@ import { newId, type Rec } from '../../lib/sync';
 import { str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Check, Empty, Page, Select, Status, Table, TextArea, TextInput } from '../../ui/kit';
 import { match, navigate } from '../../ui/router';
-import { Banco, PreviewModal } from './Banco';
+import { cicloDePath } from '../../lib/bancoCiclos';
+import { BancoCiclo } from './BancoCiclo';
+import { useBanco } from './bancoComun';
+import { Buscador } from './Buscador';
+import { MiPlanificacion } from './MiPlanificacion';
+import { ResultadosDia } from './ResultadosDia';
+import { Reubicaciones } from './Reubicaciones';
+import { VistaPrevia } from './VistaPrevia';
 import { Cobertura } from './Cobertura';
 import { Curriculo } from './Curriculo';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
@@ -28,7 +35,11 @@ export default function Material({ path }: { path: string }) {
   if (path === '/copias') return <Copias />;
   if (path === '/revision-material') return <RevisionDocente />;
   if (path === '/evaluaciones') return <Evaluaciones />;
-  return <Banco />;
+  if (path === '/mi-planificacion') return <MiPlanificacion />;
+  if (path === '/buscador') return <Buscador />;
+  if (path === '/resultados-dia') return <ResultadosDia />;
+  if (path === '/reubicaciones') return <Reubicaciones />;
+  return <BancoCiclo key={path} ciclo={cicloDePath(path)} />;
 }
 
 function Planificador() {
@@ -71,6 +82,7 @@ function PlanEditor({ id }: { id: string }) {
   const record = (t.data.unit_plannings ?? []).find((p) => p.id === id);
   const editable = !record || record.author_id === user.id || can(user, 'material.relocate');
   const { index, error: catError } = useCatalog();
+  const banco = useBanco();
   const [f, setF] = useState<{ title: string; curso: string; asignatura: string; unidad: string; anio: number; oas: string[]; observations: string; status: string; lessons: Lesson[] } | null>(null);
   const [aiConsent, setAiConsent] = useState(false);
   const [preview, setPreview] = useState<Rec | null>(null);
@@ -207,7 +219,7 @@ function PlanEditor({ id }: { id: string }) {
           </button>
         </div>
       </Card>
-      {preview ? <PreviewModal material={preview} index={index} onClose={() => setPreview(null)} /> : null}
+      {preview ? <VistaPrevia material={preview} data={banco} onClose={() => setPreview(null)} /> : null}
       {editable ? (
         <div className="row end sticky-actions">
           <button onClick={save} disabled={!form.title.trim()}>

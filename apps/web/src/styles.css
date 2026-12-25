@@ -4070,3 +4070,34 @@ button.icon-sq:hover:not(:disabled),
   background: #22c55e;
   flex: none;
 }
+
+/* ---- Clases y Material: conteos del menú lateral (paridad) ---- */
+.sidebar .nav-group a .nav-badge {
+  margin-left: auto;
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar .nav-group a .nav-badge.err {
+  background: #f43f5e;
+  color: #fff;
+}
+.sidebar .nav-group a .nav-badge.ok {
+  background: #22c55e;
+  color: #052e16;
+}
+.sidebar .nav-group a .nav-badge.warn {
+  background: var(--gold);
+  color: var(--navy-3);
+}
+.sidebar .nav-group a .nav-badge.soon {
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
