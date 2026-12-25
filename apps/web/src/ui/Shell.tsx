@@ -200,7 +200,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
             <span className={appDef.id === 'material' || appDef.id === 'libro' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' || appDef.id === 'libro' ? <AppIcon app={appDef.id} size={18} /> : <Brand />}</span>
             <span className="side-title">
               <strong>{appDef.label}</strong>
-              <small>{appDef.subtitle}</small>
+              <small>{appDef.id === 'actividades' && viewProfile === 'docente' ? 'Portal docente' : appDef.subtitle}</small>
             </span>
             <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
               <ChevronLeft size={16} aria-hidden="true" />

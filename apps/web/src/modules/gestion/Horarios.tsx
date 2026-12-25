@@ -25,6 +25,8 @@ import {
   rowsFor,
   slotsOf,
   sortCourses,
+  swapPlan,
+  ownFields,
   weekLabel,
   weekOf,
   weekRange,
@@ -39,6 +41,7 @@ import { Status } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
 import { DateNav, PHead, Pill } from './PHead';
 import { SuspensionEditor } from './SinClases';
+import { BlockEditor, BlockInfo, type BlockDefaults } from './BlockEditor';
 
 type Tab = 'curso' | 'docente' | 'sabana';
 
@@ -65,7 +68,7 @@ function useView<T extends string>(key: string, fallback: T): [T, (v: T) => void
 }
 
 export function Horarios() {
-  const { user } = useApp();
+  const { user, sync, run, toast } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
   const g = useTables(['schedule_blocks', 'absences', 'class_suspensions', 'school_weeks', 'calendar_events', 'weekly_matrix', 'space_bookings']);
   const [date, setDate] = useSelectedDay();
@@ -89,6 +92,19 @@ export function Horarios() {
   const users = byId(data.users);
   const nameOf = (id: string) => shortName(users.get(id));
   const gestion = can(user, 'core.gestion_edit');
+  const [editor, setEditor] = useState<{ record: Rec | null; defaults?: BlockDefaults } | null>(null);
+  const editing: Editing = {
+    editable: gestion,
+    open: (b) => setEditor({ record: b }),
+    add: (defaults) => setEditor({ record: null, defaults }),
+    move: (base, from, to) => {
+      const plan = swapPlan(base, from, to);
+      if (plan.error) return toast(plan.error, 'error');
+      if (!plan.moves.length) return;
+      const ops = plan.moves.map((m) => ({ table: 'schedule_blocks', op: 'upsert' as const, id: m.block.id, expectedRev: m.block.rev, data: { ...ownFields(m.block), day: m.day, start: m.start, end: m.end } }));
+      void run(() => sync.mutate(ops), plan.swapped ? 'Bloques intercambiados.' : 'Bloque movido.');
+    },
+  };
   const sub = [weekLabel(g.data.school_weeks ?? [], days[0]!), weekRange(days)].filter(Boolean).join(' · ');
 
   return (
@@ -121,9 +137,11 @@ export function Horarios() {
           </Pill>
         </div>
       </div>
-      {tab === 'curso' ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} /> : null}
-      {tab === 'docente' ? <PorDocente data={data} days={days} absent={absent} nameOf={nameOf} /> : null}
+      {tab === 'curso' ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} editing={editing} /> : null}
+      {tab === 'docente' ? <PorDocente data={data} days={days} absent={absent} nameOf={nameOf} editing={editing} /> : null}
       {tab === 'sabana' ? <Sabana data={data} days={days} date={date} absent={absent} nameOf={nameOf} /> : null}
+      {editor && gestion ? <BlockEditor record={editor.record} defaults={editor.defaults} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
+      {editor?.record && !gestion ? <BlockInfo record={editor.record} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
       {newSusp ? <SuspensionEditor record={null} courses={data.courses} onClose={() => setNewSusp(false)} /> : null}
     </section>
   );
@@ -141,11 +159,18 @@ function AbsentMark({ x, nameOf }: { x: Absent; nameOf: (id: string) => string }
   return <em>{who ? `↪ ${who}` : 'Ausente · sin cubrir'}</em>;
 }
 
-/** Grilla de la semana: bloques M1–T7 en filas y lunes a viernes en columnas. */
-function Grid({ rows, cells, days, render }: { rows: BlockRow[]; cells: Map<string, Rec[]>; days: string[]; render: (b: Rec, dayIdx: number) => ReactNode }) {
+/** Edición de la grilla (solo `core.gestion_edit`): arrastrar entre celdas y tocar una celda vacía. */
+interface GridEdit {
+  onMove: (from: string, to: string) => void;
+  onAdd: (code: string, day: number) => void;
+}
+
+/** Grilla de la semana: bloques M1–T7 en filas y lunes a viernes en columnas. Las celdas son «M3|2». */
+function Grid({ rows, cells, days, render, edit }: { rows: BlockRow[]; cells: Map<string, Rec[]>; days: string[]; render: (b: Rec, dayIdx: number, cell: string) => ReactNode; edit?: GridEdit | undefined }) {
   const today = todayIso();
+  const [over, setOver] = useState('');
   return (
-    <div className="hg" role="table" aria-label="Horario semanal">
+    <div className={edit ? 'hg ed' : 'hg'} role="table" aria-label="Horario semanal">
       <div className="hg-c" />
       {days.map((d, i) => (
         <div key={d} className={d === today ? 'hg-d today' : 'hg-d'} role="columnheader">
@@ -164,10 +189,38 @@ function Grid({ rows, cells, days, render }: { rows: BlockRow[]; cells: Map<stri
             </small>
           </div>
           {days.map((_, i) => {
-            const list = (cells.get(`${r.code}|${i + 1}`) ?? []).slice().sort((a, b) => Number(a.type !== 'clase') - Number(b.type !== 'clase'));
+            const key = `${r.code}|${i + 1}`;
+            const list = (cells.get(key) ?? []).slice().sort((a, b) => Number(a.type !== 'clase') - Number(b.type !== 'clase'));
             return (
-              <div key={i} className="hg-cell" role="cell">
-                {list.map((b) => render(b, i))}
+              <div
+                key={i}
+                className={over === key ? 'hg-cell over' : 'hg-cell'}
+                role="cell"
+                data-cell={key}
+                onDragOver={
+                  edit
+                    ? (e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        setOver(key);
+                      }
+                    : undefined
+                }
+                onDragLeave={edit ? () => setOver((o) => (o === key ? '' : o)) : undefined}
+                onDrop={
+                  edit
+                    ? (e) => {
+                        e.preventDefault();
+                        setOver('');
+                        const from = e.dataTransfer.getData('text/plain');
+                        if (from && from !== key) edit.onMove(from, key);
+                      }
+                    : undefined
+                }
+                onClick={edit ? (e) => e.target === e.currentTarget && edit.onAdd(r.code, i + 1) : undefined}
+              >
+                {list.map((b) => render(b, i, key))}
+                {edit && !list.length ? <button className="hg-add" aria-label={`Nuevo bloque ${r.code} ${DIAS[i + 1]}`} onClick={() => edit.onAdd(r.code, i + 1)} /> : null}
               </div>
             );
           })}
@@ -177,7 +230,38 @@ function Grid({ rows, cells, days, render }: { rows: BlockRow[]; cells: Map<stri
   );
 }
 
-function PorCurso({ data, days, absent, nameOf, spaces, events }: GridProps & { data: CoverageData; spaces: Map<string, Rec>; events: Rec[] }) {
+/** Bloque de la grilla: botón que abre su ficha y, si se puede editar, se arrastra desde su celda. */
+function BlockBtn({ b, cell, cls, title, editable, onOpen, children }: { b: Rec; cell: string; cls: string; title: string; editable: boolean; onOpen: (b: Rec) => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className={cls}
+      title={title}
+      draggable={editable}
+      onDragStart={
+        editable
+          ? (e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', cell);
+            }
+          : undefined
+      }
+      onClick={() => onOpen(b)}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Edición compartida por las vistas Por curso y Por docente. */
+interface Editing {
+  editable: boolean;
+  open: (b: Rec) => void;
+  add: (defaults: BlockDefaults) => void;
+  move: (base: Rec[], from: string, to: string) => void;
+}
+
+function PorCurso({ data, days, absent, nameOf, spaces, events, editing }: GridProps & { data: CoverageData; spaces: Map<string, Rec>; events: Rec[]; editing: Editing }) {
   const courses = sortCourses(data.courses);
   const ciclos = ciclosOf(courses);
   const [courseId, setCourseId] = useView('mch:hor-curso', courses[0]?.id ?? '');
@@ -257,29 +341,42 @@ function PorCurso({ data, days, absent, nameOf, spaces, events }: GridProps & { 
           rows={rows}
           cells={cells}
           days={days}
-          render={(b, i) => {
+          edit={
+            editing.editable
+              ? {
+                  onMove: (from, to) => editing.move(blocks, from, to),
+                  onAdd: (code, day) => {
+                    const slot = BLOQUES.find((x) => x.code === code)!;
+                    editing.add({ day, start: slot.start, end: slot.end, course_id: course.id, space_id: str(course.sala_id) });
+                  },
+                }
+              : undefined
+          }
+          render={(b, i, cell) => {
+            const title = `${blockKind(b.type).label} · ${str(b.start)}–${str(b.end)}`;
             if (b.type !== 'clase')
               return (
-                <div key={b.id} className="hb mini" title={`${blockKind(b.type).label} · ${str(b.start)}–${str(b.end)}`}>
+                <BlockBtn key={b.id} b={b} cell={cell} cls="hb mini" title={title} editable={editing.editable} onOpen={editing.open}>
                   PIE · {nameOf(str(b.user_id))}
-                </div>
+                </BlockBtn>
               );
             const x = absent[i]?.get(b.id);
             return (
-              <div key={b.id} className={x ? 'hb aus' : 'hb blue'} title={`${blockKind(b.type).label} · ${str(b.start)}–${str(b.end)}`}>
+              <BlockBtn key={b.id} b={b} cell={cell} cls={x ? 'hb aus' : 'hb blue'} title={title} editable={editing.editable} onOpen={editing.open}>
                 <b>{str(b.subject)}</b>
                 <small>{isElectiveMark(b) ? 'ver electivos' : nameOf(str(b.user_id))}</small>
                 {x ? <AbsentMark x={x} nameOf={nameOf} /> : null}
-              </div>
+              </BlockBtn>
             );
           }}
         />
       </div>
+      {editing.editable ? <p className="muted sm">Arrastra una asignatura sobre otra para intercambiar los bloques. Toca un bloque para editarlo.</p> : null}
     </>
   );
 }
 
-function PorDocente({ data, days, absent, nameOf }: GridProps & { data: CoverageData }) {
+function PorDocente({ data, days, absent, nameOf, editing }: GridProps & { data: CoverageData; editing: Editing }) {
   const groups = peopleGroups(data.users);
   const first = groups[0]?.users[0]?.id ?? '';
   const [uid, setUid] = useView('mch:hor-func', first);
@@ -334,16 +431,27 @@ function PorDocente({ data, days, absent, nameOf }: GridProps & { data: Coverage
           rows={rows}
           cells={cellsOf(blocks)}
           days={days}
-          render={(b, i) => {
+          edit={
+            editing.editable
+              ? {
+                  onMove: (from, to) => editing.move(blocks, from, to),
+                  onAdd: (code, day) => {
+                    const slot = BLOQUES.find((x) => x.code === code)!;
+                    editing.add({ day, start: slot.start, end: slot.end, user_id: u.id });
+                  },
+                }
+              : undefined
+          }
+          render={(b, i, cell) => {
             const k = blockKind(b.type);
             const x = b.type === 'clase' ? absent[i]?.get(b.id) : undefined;
             const course = courses.get(str(b.course_id));
             return (
-              <div key={b.id} className={`hb ${k.cls} ${x ? 'aus' : ''}`} title={`${k.label} · ${str(b.start)}–${str(b.end)}`}>
+              <BlockBtn key={b.id} b={b} cell={cell} cls={`hb ${k.cls} ${x ? 'aus' : ''}`} title={`${k.label} · ${str(b.start)}–${str(b.end)}`} editable={editing.editable} onOpen={editing.open}>
                 <b>{course ? str(course.name) : k.label}</b>
                 <small>{course ? str(b.subject) : str(b.subject) || str(b.detail)}</small>
                 {x ? <AbsentMark x={x} nameOf={nameOf} /> : null}
-              </div>
+              </BlockBtn>
             );
           }}
         />

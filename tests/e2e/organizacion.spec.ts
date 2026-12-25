@@ -45,6 +45,63 @@ test.describe('organización académica', () => {
     await expect(sab.getByText('1° Medio A')).toBeVisible();
   });
 
+  test('horarios editables: arrastrar para mover e intercambiar', async ({ page, login, backend }, testInfo) => {
+    test.skip(testInfo.project.name !== 'escritorio', 'Arrastrar se prueba en escritorio; en móvil se mueve desde el editor.');
+    seedOrganizacion(backend, todayParts().today);
+    await login('utp');
+    await menu(page, 'Horarios');
+    await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
+    await expect(page.getByText('Arrastra una asignatura sobre otra para intercambiar los bloques. Toca un bloque para editarlo.')).toBeVisible();
+    // Origen y destino a la vista: si `dragTo` tiene que desplazar la página entre presionar y soltar, el arrastre
+    // empieza sobre otra celda (la que quedó bajo el puntero) y la prueba movería otro bloque.
+    await page.setViewportSize({ width: 1280, height: 1200 });
+    await page.locator('[data-cell="M6|1"]').scrollIntoViewIfNeeded();
+    const block = (id: string) => backend.rows('DB_GESTION', 'schedule_blocks').find((b) => b.id === id)!;
+
+    // A una celda vacía: el bloque se mueve con su duración.
+    await page.locator('[data-cell="M1|1"]').getByRole('button', { name: /Lenguaje verbal/ }).dragTo(page.locator('[data-cell="M6|1"]'));
+    await expect(page.getByText('Bloque movido.')).toBeVisible();
+    expect(block('blk_pk10')).toMatchObject({ day: 1, start: '12:15', end: '13:00' });
+
+    // Sobre otra asignatura: se intercambian (M2 del lunes con M4 del martes).
+    await page.locator('[data-cell="M2|1"]').getByRole('button', { name: /Lenguaje verbal/ }).dragTo(page.locator('[data-cell="M4|2"]'));
+    await expect(page.getByText('Bloques intercambiados.')).toBeVisible();
+    expect(block('blk_pk11')).toMatchObject({ day: 2, start: '10:30', end: '11:15' });
+    expect(block('blk_pk23')).toMatchObject({ day: 1, start: '08:45', end: '09:30' });
+  });
+
+  test('horarios editables: crear desde una celda vacía, editar y eliminar un bloque', async ({ page, login, backend }) => {
+    seedOrganizacion(backend, todayParts().today);
+    await login('utp');
+    await menu(page, 'Horarios');
+    await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
+
+    await page.getByRole('button', { name: 'Nuevo bloque M6 Miércoles' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Nuevo bloque' });
+    await expect(dlg.getByLabel('Inicio')).toHaveValue('12:15');
+    await dlg.getByLabel('Funcionario/a').selectOption('usr_educ');
+    await dlg.getByLabel('Asignatura / detalle').fill('Artes visuales');
+    await dlg.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Bloque creado.')).toBeVisible();
+    const created = backend.rows('DB_GESTION', 'schedule_blocks').find((b) => b.subject === 'Artes visuales');
+    expect(created).toMatchObject({ day: 3, start: '12:15', end: '13:00', course_id: 'crs_pk', space_id: 'spc_s1', user_id: 'usr_educ', type: 'clase' });
+
+    await page.locator('[data-cell="M6|3"]').getByRole('button', { name: /Artes visuales/ }).click();
+    const ed = page.getByRole('dialog', { name: 'Editar bloque' });
+    await ed.getByLabel('Asignatura / detalle').fill('Artes visuales y música');
+    await ed.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Bloque actualizado.')).toBeVisible();
+    const edited = backend.rows('DB_GESTION', 'schedule_blocks').find((b) => b.id === created!.id)!;
+    expect(edited.subject).toBe('Artes visuales y música');
+    expect(Number(edited.rev)).toBeGreaterThan(Number(created!.rev));
+
+    page.once('dialog', (d) => void d.accept());
+    await page.locator('[data-cell="M6|3"]').getByRole('button', { name: /Artes visuales/ }).click();
+    await ed.getByRole('button', { name: 'Eliminar' }).click();
+    await expect(page.getByText('Bloque eliminado.')).toBeVisible();
+    expect(backend.rows('DB_GESTION', 'schedule_blocks').find((b) => b.id === created!.id)).toBeUndefined();
+  });
+
   test('actividades permanentes: categorías, vigencia y edición con revisión', async ({ page, login, backend }) => {
     seedOrganizacion(backend, todayParts().today);
     await login('utp');
@@ -134,10 +191,34 @@ test.describe('perfil docente', () => {
     await expect(page.getByText('Mi horario')).toBeVisible();
   });
 
+  test('subtítulo del menú según el perfil y horario de solo lectura para el docente', async ({ page, login, backend }) => {
+    seedOrganizacion(backend, todayParts().today);
+    await login('docente');
+    const toggle = page.getByRole('button', { name: 'Menú' });
+    if (await toggle.isVisible()) await toggle.click();
+    const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+    await expect(nav.locator('.side-title small')).toHaveText('Portal docente');
+    await page.goto('/#/horarios');
+    await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
+    await expect(page.getByText(/Arrastra una asignatura/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Nuevo bloque/ })).toHaveCount(0);
+    await page.locator('[data-cell="M1|1"]').getByRole('button', { name: /Lenguaje verbal/ }).click();
+    const info = page.getByRole('dialog', { name: 'Bloque' });
+    await expect(info.getByText('Lenguaje verbal')).toBeVisible();
+    await expect(info.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+  });
+
   test('UTP en vista docente: ver como otra persona y volver a la gestión', async ({ page, login, backend }) => {
     seedOrganizacion(backend, todayParts().today);
     await login('utp');
+    const toggle = page.getByRole('button', { name: 'Menú' });
+    if (await toggle.isVisible()) await toggle.click();
+    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).locator('.side-title small')).toHaveText('Operación diaria');
+    if (await toggle.isVisible()) await toggle.click();
     await verComoDocente(page);
+    if (await toggle.isVisible()) await toggle.click();
+    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).locator('.side-title small')).toHaveText('Portal docente');
+    if (await toggle.isVisible()) await toggle.click();
     await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
     await page.getByLabel('Ver como').selectOption('usr_educ');
     await expect(page.getByText(/Elisa Prueba/).first()).toBeVisible();
