@@ -5,6 +5,8 @@ Comparación entre la plataforma que el colegio usa hoy (`plataforma.colegiomari
 - **Sin copiar código:** el inventario se hizo mirando módulos, pantallas y la marca de la plataforma actual. Todo se reescribe desde cero según `docs/` y `schemas/`.
 - **Datos públicos:** los catálogos del MINEDUC (OA, ejes, estándares SIMCE) pueden importarse como datos.
 
+Ver la [revisión del 25 de diciembre de 2026](10-revision-paridad.md) para distinguir la cobertura local de la validación en producción.
+
 Leyenda: ✅ existe · 🟡 parcial · ❌ falta.
 
 ## 1. Diseño y marca
@@ -112,7 +114,7 @@ No se reimplementaron, a propósito: lectura automática de documentos escaneado
 | Buscador global | ✅ | «Buscador Rápido»: tarjetas o tabla paginadas, curso, asignatura y tipo, «Más filtros» (ciclo, unidad, origen, año o versiones, agrupar versiones, solo mis aportes) y «Aportar material» |
 | Mi planificación | ✅ | Reemplaza la cesta: cabecera de la clase, OA consolidados, recursos por momento (inicio, desarrollo, cierre) con nota, copiar para Classroom, ficha `.md`, imprimir y «Llevar al Planificador». Se guarda en la pestaña (`sessionStorage`), no en `localStorage` como antes |
 | Reubicaciones | ✅ | La reubicación se aplica de inmediato en el servidor (`expectedRev`) y queda en el historial del material (`relocation_log`, últimas 20), con «Reportado por» opcional: pestañas Correcciones (con «Deshacer»), Por revisar (aportes de docentes) y Archivo y cuarentena. Antes era una cola en cada navegador |
-| Resultados DIA | 🟡 | Pantalla con su estructura y estado vacío; faltan los datos del DIA |
+| Resultados DIA | ✅ | Comparte la vista de resultados del Libro según los permisos de acceso a las fichas. Hay pruebas de carga, revisión y reemplazo sin duplicar |
 | Tablero de planificación (tipo hoja de cálculo, colores SR/SEP/PIE) | ✅ | Es «Docentes y carga» de Mantenimiento: ver §4 |
 | Calendario de evaluaciones | ✅ | «Calendario Evaluaciones» igual al publicado: formulario «Agendar» en la página (fecha, curso, asignatura, tipo, título u OA, observaciones y OA del catálogo opcionales), aviso de carga diaria y pestañas Lista y Calendario con filtros por curso y mes. Compartido en el servidor (tabla `evaluations`, API_LIBRO 0.6.0); antes era un historial en cada navegador |
 | Catálogo de OA por unidad y ejes (Bases Curriculares, incl. electivos HC) | ✅ | «Currículo y SIMCE» y selección de OA en el Planificador (catálogo 2026.1) |
