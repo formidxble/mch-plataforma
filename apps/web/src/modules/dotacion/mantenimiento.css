@@ -1584,3 +1584,7 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+.m-fet-dif {
+  max-height: 180px;
+  overflow: auto;
+}

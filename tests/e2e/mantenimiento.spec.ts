@@ -401,6 +401,11 @@ test.describe('mantenimiento', () => {
     await ventanas.fill('4');
     await ventanas.blur();
     await expect.poll(() => (config(backend) as unknown as { fet?: Record<string, unknown> }).fet?.ventanas).toBe(4);
+    // Vaciar «Repartir…» vuelve a su valor por defecto, también a la vista.
+    const repartir = page.getByLabel('Repartir una asignatura en días distintos (importancia %)');
+    await repartir.fill('');
+    await repartir.blur();
+    await expect(repartir).toHaveValue('95');
     const dias = page.getByLabel('Días máx. por semana de Ana María Prueba Ejemplo');
     await dias.fill('4');
     await dias.blur();
@@ -440,6 +445,19 @@ test.describe('mantenimiento', () => {
     await dlg.getByRole('button', { name: 'Reintentar' }).click();
     await expect(page.getByText(`${n} bloques de FET en los horarios por curso.`)).toBeVisible();
     expect(sesiones(backend)).toHaveLength(n);
+    expect(sesiones(backend).reduce((t, x) => t + (x.len as number), 0)).toBe(27);
+
+    // Orientación (1 h) se fija en otro lugar después de exportar: se avisa antes de aplicar y no queda con horas de más.
+    const ori = backend.rows('DB_CORE', 'staffing_sessions').find((x) => x.unidad === 'A:sta_ori_a')!;
+    const { rev: _rev, id: oriId, ...datos } = ori;
+    const p = ori.p === 0 ? 1 : 0;
+    backend.edit('DB_CORE', 'staffing_sessions', oriId, { ...datos, p, fijo: true });
+    await page.getByLabel('Importar resultado de FET').setInputFiles({ name: 'x_data_and_timetable.fet', mimeType: 'application/xml', buffer: Buffer.from(res) });
+    await expect(dlg.getByText('Una asignación queda con diferencias por bloques fijados u horas cambiadas después de exportar')).toBeVisible();
+    await expect(dlg.getByRole('listitem').filter({ hasText: /^Orientación \(1° Medio A\): no se aplica/ })).toBeVisible();
+    await dlg.getByRole('button', { name: `Aplicar ${n - 1} bloques` }).click();
+    await expect(page.getByText('Una asignación quedó con diferencias: revise Horarios por curso.', { exact: false })).toBeVisible();
+    expect(sesiones(backend).filter((x) => x.unidad === 'A:sta_ori_a')).toEqual([{ unidad: 'A:sta_ori_a', dia: ori.dia, p, len: 1, fijo: true }]);
     expect(sesiones(backend).reduce((t, x) => t + (x.len as number), 0)).toBe(27);
   });
 });

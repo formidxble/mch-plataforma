@@ -279,6 +279,57 @@ export function diffSesiones(actual: Bloque[], meta: NuevoBloque[]): CambioSesio
   return { borrar: libres, mover, crear };
 }
 
+/** Asignación cuyo resultado externo no se aplica completo por sus bloques fijados. */
+export interface DiferenciaResultado {
+  unit: Unit;
+  omitidos: NuevoBloque[];
+  /** Horas de la asignación que quedan sin ubicar. */
+  faltan: number;
+}
+export interface PlanResultado {
+  /** Bloques vigentes no fijados que se reemplazan. */
+  actual: Bloque[];
+  meta: NuevoBloque[];
+  /** Bloques del resultado que quedan en el horario (los de `meta` y los que ya estaban fijados igual). */
+  quedan: number;
+  diferencias: DiferenciaResultado[];
+}
+/**
+ * Cómo aplicar un resultado externo (FET) sobre lo vigente. Los bloques fijados mandan, aunque se hayan fijado después de
+ * exportar: no se aplica un bloque que se cruce con uno fijado de su asignación, y lo fijado más lo aplicado no supera sus
+ * horas (redondeadas, como al exportar). Depende solo del resultado y de lo fijado: repetirlo tras un corte da lo mismo.
+ */
+export function planResultado(vigentes: Bloque[], bloques: NuevoBloque[], units: Unit[]): PlanResultado {
+  const por = new Map(units.map((u) => [u.key, u]));
+  const out: PlanResultado = { actual: [], meta: [], quedan: 0, diferencias: [] };
+  for (const key of new Set(bloques.map((b) => b.unidad))) {
+    const unit = por.get(key);
+    if (!unit) continue;
+    const suyos = vigentes.filter((s) => s.unidad === key);
+    const fijos = suyos.filter((s) => s.fijo);
+    out.actual.push(...suyos.filter((s) => !s.fijo));
+    const cruza = (b: NuevoBloque) => fijos.some((f) => f.dia === b.dia && f.p < b.p + b.len && b.p < f.p + f.len);
+    const cubierto = (b: NuevoBloque) => Array.from({ length: b.len }, (_, k) => b.p + k).every((p) => fijos.some((f) => f.dia === b.dia && f.p <= p && p < f.p + f.len));
+    const propios = bloques.filter((b) => b.unidad === key);
+    const iguales = propios.filter(cubierto);
+    const libres = propios.filter((b) => !cruza(b));
+    const horasFijas = fijos.reduce((n, f) => n + f.len, 0);
+    const cupo = Math.max(0, Math.round(unit.horas) - horasFijas);
+    // La combinación que más horas completa sin pasarse; a igualdad, deja fuera los del mismo día que un bloque fijado.
+    const enDiaFijo = (b: NuevoBloque) => Number(fijos.some((f) => f.dia === b.dia));
+    const suma = new Map<number, NuevoBloque[]>([[0, []]]);
+    for (const b of [...libres].sort((x, y) => enDiaFijo(x) - enDiaFijo(y)))
+      for (const [h, xs] of [...suma]) if (h + b.len <= cupo && !suma.has(h + b.len)) suma.set(h + b.len, [...xs, b]);
+    const horas = Math.max(...suma.keys());
+    const van = new Set(suma.get(horas));
+    out.meta.push(...libres.filter((b) => van.has(b)));
+    out.quedan += van.size + iguales.length;
+    const omitidos = propios.filter((b) => !van.has(b) && !iguales.includes(b));
+    if (omitidos.length) out.diferencias.push({ unit, omitidos, faltan: cupo - horas });
+  }
+  return out;
+}
+
 /* ───────────────────────── Grilla del curso ───────────────────────── */
 
 export interface CeldaCurso {

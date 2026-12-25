@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportFet, fetGrid, importFet } from '../../apps/web/src/lib/fet';
 import { DEFAULT_FET, type Actividad } from '../../apps/web/src/lib/horarioDocente';
-import { calcularSinClases, choques, contiguous, courseCells, diffSesiones, disponibilidad, generarHorario, ocupacion, periodsOf, piecesOf, placedByUnit, resumenEspacios, unitRooms, type Bloque, type HorarioCtx } from '../../apps/web/src/lib/horariosCurso';
+import { calcularSinClases, choques, contiguous, courseCells, diffSesiones, disponibilidad, generarHorario, ocupacion, periodsOf, piecesOf, placedByUnit, planResultado, resumenEspacios, unitRooms, type Bloque, type HorarioCtx } from '../../apps/web/src/lib/horariosCurso';
 import { planConfig, scheduleUnits } from '../../apps/web/src/lib/mantenimiento';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -203,6 +203,60 @@ describe('FET', () => {
     for (const x of out.bloques) horas.set(x.unidad, (horas.get(x.unidad) ?? 0) + x.len);
     for (const u of c.units) expect(horas.get(u.key)).toBe(u.horas);
     for (const x of out.bloques) expect(contiguous(periodsOf(c.plan, c.plan.cursos.find((k) => k.id === unit(c, x.unidad).cursos[0])), x.p, x.len)).toBe(true);
+  });
+
+  it('aplica el resultado respetando los bloques fijados después de exportar', () => {
+    const c = ctx();
+    const n = (dia: number, p: number, len = 2, unidad = 'A:sta_len') => ({ unidad, dia, p, len });
+    const res = [n(0, 0), n(1, 0), n(2, 0), n(3, 2, 2, 'A:sta_mat'), n(4, 2, 2, 'A:sta_mat')]; // Lenguaje 6 h, Matemática 4 h
+    const mat = b('sts_m', 'A:sta_mat', 0, 4, 2);
+    const otra = b('sts_o', 'A:sta_len_b', 0, 0, 2);
+
+    // Fijado igual al resultado: no se duplica ni hay diferencias; lo suelto se reemplaza y lo ajeno no se toca.
+    const igual = planResultado([b('sts_1', 'A:sta_len', 1, 0, 2, true), mat, otra], res, c.units);
+    expect(igual).toEqual({ actual: [mat], meta: [res[0], res[2], res[3], res[4]], quedan: 5, diferencias: [] });
+
+    // Fijado en otro lugar: sale un bloque del resultado, de preferencia el del mismo día, y no sobran horas.
+    const lejos = planResultado([b('sts_1', 'A:sta_len', 1, 4, 2, true)], res, c.units);
+    expect(lejos.meta.filter((x) => x.unidad === 'A:sta_len')).toEqual([res[0], res[2]]);
+    expect(lejos.diferencias).toMatchObject([{ unit: { key: 'A:sta_len' }, omitidos: [res[1]], faltan: 0 }]);
+
+    // Se cruza en parte: el bloque no se aplica y se avisa lo que queda por ubicar.
+    const cruce = planResultado([b('sts_1', 'A:sta_len', 0, 1, 1, true)], res, c.units);
+    expect(cruce.meta.filter((x) => x.unidad === 'A:sta_len')).toEqual([res[1], res[2]]);
+    expect(cruce.diferencias).toMatchObject([{ omitidos: [res[0]], faltan: 1 }]);
+
+    // Todo fijado en otra parte: no se aplica nada de esa asignación.
+    const todo = planResultado([b('sts_1', 'A:sta_mat', 0, 0, 2, true), b('sts_2', 'A:sta_mat', 1, 0, 2, true)], res, c.units);
+    expect(todo.meta.some((x) => x.unidad === 'A:sta_mat')).toBe(false);
+    expect(todo.diferencias).toMatchObject([{ omitidos: [res[3], res[4]], faltan: 0 }]);
+  });
+
+  it('si la asignación bajó de horas después de exportar, no se aplican horas de más', () => {
+    const c = ctx({ asignaciones: [asig('sta_len', 'len', 3, ['1MA'], 'stt_ana')] });
+    const res = [0, 1, 2].map((dia) => ({ unidad: 'A:sta_len', dia, p: 0, len: 2 }));
+    const out = planResultado([], res, c.units);
+    expect(out.meta).toEqual([res[0]]);
+    expect(out.diferencias).toMatchObject([{ omitidos: [res[1], res[2]], faltan: 1 }]);
+  });
+
+  it('repetir la aplicación tras un corte completa lo que falta, sin duplicar', () => {
+    const c = ctx();
+    const res = [0, 1, 2].map((dia) => ({ unidad: 'A:sta_len', dia, p: 0, len: 2 }));
+    const fijo = b('sts_f', 'A:sta_len', 3, 2, 2, true);
+    const antes = [fijo, b('sts_a', 'A:sta_len', 4, 0, 2), b('sts_b', 'A:sta_len', 4, 2, 1)];
+    const uno = planResultado(antes, res, c.units);
+    const d = diffSesiones(uno.actual, uno.meta);
+    expect([d.borrar.length, d.mover.length, d.crear.length]).toEqual([0, 2, 0]);
+    // Solo alcanzó a guardarse el primer cambio.
+    const cortado = antes.map((s) => (s.id === d.mover[0]!.de.id ? { ...s, ...d.mover[0]!.a } : s));
+    const dos = planResultado(cortado, res, c.units);
+    expect(dos.meta).toEqual(uno.meta);
+    const e = diffSesiones(dos.actual, dos.meta);
+    expect([e.borrar.length, e.mover.length, e.crear.length]).toEqual([0, 1, 0]);
+    const final = cortado.map((s) => (s.id === e.mover[0]!.de.id ? { ...s, ...e.mover[0]!.a } : s));
+    expect(placedByUnit(final).get('A:sta_len')).toBe(6);
+    expect(diffSesiones(planResultado(final, res, c.units).actual, uno.meta)).toEqual({ borrar: [], mover: [], crear: [] });
   });
 
   it('explica los archivos que no sirven y las asignaciones que ya no existen', () => {

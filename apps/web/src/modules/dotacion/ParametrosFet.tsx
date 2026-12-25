@@ -1,12 +1,12 @@
 /** Parámetros de horario y FET: reglas generales y por docente, exportación `.fet` y lectura del resultado. */
 import { FileDown, Pencil, SlidersHorizontal, UserCog, Workflow } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatDateTime } from '../../lib/dates';
 import { downloadBytes } from '../../lib/descarga';
 import { fmtN, teacherLoad } from '../../lib/dotacion';
 import { exportFet, fetGrid, importFet } from '../../lib/fet';
-import { DIAS_CORTOS, noDisponible, type FetReglas } from '../../lib/horarioDocente';
-import { reglasDocente, type NuevoBloque, type ReglasDocente } from '../../lib/horariosCurso';
+import { DIAS, DIAS_CORTOS, noDisponible, type FetReglas } from '../../lib/horarioDocente';
+import { planResultado, reglasDocente, type NuevoBloque, type PlanResultado, type ReglasDocente } from '../../lib/horariosCurso';
 import { fmtMin } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';
@@ -25,7 +25,8 @@ const entero = (v: string, min: number, max: number): number | null => {
   return v.trim() === '' || !Number.isFinite(n) ? null : Math.min(max, Math.max(min, Math.round(n)));
 };
 
-function Regla({ label, hint, value, min, max, onSave }: { label: string; hint: string; value: number | null; min: number; max: number; onSave: (n: number | null) => void }) {
+/** `vacio`: valor que toma la regla si se borra el campo (`null` = sin límite). */
+function Regla({ label, hint, value, vacio = null, min, max, onSave }: { label: string; hint: string; value: number | null; vacio?: number | null; min: number; max: number; onSave: (n: number | null) => void }) {
   return (
     <label className="m-field m-field--regla" key={`${label}-${value ?? ''}`}>
       <span className="m-field__label">{label}</span>
@@ -36,7 +37,7 @@ function Regla({ label, hint, value, min, max, onSave }: { label: string; hint: 
         max={max}
         defaultValue={value ?? ''}
         onBlur={(e) => {
-          const n = entero(e.target.value, min, max);
+          const n = entero(e.target.value, min, max) ?? vacio;
           e.target.value = n === null ? '' : String(n);
           if (n !== value) onSave(n);
         }}
@@ -102,7 +103,7 @@ export function ParametrosFet() {
           <PanelTitle icon={<SlidersHorizontal size={18} aria-hidden="true" />}>Reglas generales</PanelTitle>
           <Regla label="Horas libres (ventanas) por semana, máximo por docente" hint="Bloques de 45 min sin clase entre clases. Vacío = sin límite. Los recreos no cuentan. Solo para FET." value={fet.ventanas} min={0} max={40} onSave={(n) => save({ ventanas: n })} />
           <Regla label="Bloques de clase por día, máximo por docente" hint="Vacío = sin límite." value={fet.bloques_dia} min={1} max={16} onSave={(n) => save({ bloques_dia: n })} />
-          <Regla label="Repartir una asignatura en días distintos (importancia %)" hint="0 = no exigir; 95 = casi siempre; 100 = obligatorio (puede no tener solución). Solo para FET." value={fet.repartir} min={0} max={100} onSave={(n) => save({ repartir: n ?? 95 })} />
+          <Regla label="Repartir una asignatura en días distintos (importancia %)" hint="0 = no exigir; 95 = casi siempre; 100 = obligatorio (puede no tener solución). Solo para FET." value={fet.repartir} vacio={95} min={0} max={100} onSave={(n) => save({ repartir: n ?? 95 })} />
           <Regla label="Cambios de sede por día, máximo por docente (si hay más de 1 sede)" hint="Vacío = sin límite. Solo para FET, y requiere considerar salas y recintos." value={fet.cambios_sede} min={0} max={10} onSave={(n) => save({ cambios_sede: n })} />
           <label className="m-check">
             <input type="checkbox" checked={fet.cursos_sin_ventanas} onChange={(e) => save({ cursos_sin_ventanas: e.target.checked })} /> Los cursos no tienen horas libres entre clases
@@ -211,19 +212,25 @@ function FilaDocente({ s, t, onEdit }: { s: Staffing; t: Rec; onEdit: () => void
 function ResultadoFet({ s, result, onClose }: { s: Staffing; result: { bloques: NuevoBloque[]; errores: string[] }; onClose: () => void }) {
   const { notify } = useNotice();
   const { cambiar, problem } = useCambiarSesiones(s.anio);
-  const [busy, setBusy] = useState(false);
+  const { refresh, sessions, plan, units } = s;
+  // Al abrir se relee el horario: otra persona puede haber fijado bloques después de exportar.
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let vivo = true;
+    void refresh().finally(() => vivo && setBusy(false));
+    return () => {
+      vivo = false;
+    };
+  }, [refresh]);
+  const { quedan, diferencias } = useMemo(() => planResultado(sessions, result.bloques, units), [sessions, result, units]);
   const aplicar = async () => {
     setBusy(true);
-    const unidades = new Set(result.bloques.map((b) => b.unidad));
-    const igual = (a: NuevoBloque, b: NuevoBloque) => a.unidad === b.unidad && a.dia === b.dia && a.p === b.p && a.len === b.len;
-    // Los bloques fijados no se tocan, aunque se hayan fijado después de exportar.
-    const ok = await cambiar((vigentes) => {
-      const fijos = vigentes.filter((x) => x.fijo && unidades.has(x.unidad));
-      return { actual: vigentes.filter((x) => !x.fijo && unidades.has(x.unidad)), meta: result.bloques.filter((b) => !fijos.some((f) => igual(f, b))) };
-    });
+    let hecho: PlanResultado | null = null;
+    const ok = await cambiar((vigentes) => (hecho = planResultado(vigentes, result.bloques, units)));
     setBusy(false);
     if (!ok) return;
-    await notify(`${result.bloques.length} bloques de FET en los horarios por curso.`);
+    const { quedan: n, diferencias: d } = hecho ?? { quedan, diferencias };
+    await notify(`${n} bloques de FET en los horarios por curso.${d.length ? ` ${d.length === 1 ? 'Una asignación quedó' : `${d.length} asignaciones quedaron`} con diferencias: revise Horarios por curso.` : ''}`);
     onClose();
   };
   return (
@@ -242,6 +249,19 @@ function ResultadoFet({ s, result, onClose }: { s: Staffing; result: { bloques: 
             </ul>
           </div>
         ) : null}
+        {diferencias.length ? (
+          <div className="alert warn" role="status">
+            <strong>{diferencias.length === 1 ? 'Una asignación queda con diferencias' : `${diferencias.length} asignaciones quedan con diferencias`} por bloques fijados u horas cambiadas después de exportar</strong>
+            <ul className="m-fet-dif">
+              {diferencias.map((d) => (
+                <li key={d.unit.key}>
+                  {d.unit.etiqueta} ({d.unit.cursos.map((id) => plan.cursos.find((c) => c.id === id)?.nombre ?? id).join(', ')}): no se {d.omitidos.length === 1 ? 'aplica' : 'aplican'}{' '}
+                  {d.omitidos.map((b) => `${DIAS[b.dia]}, bloque ${b.p + 1} (${b.len} h)`).join('; ')}.{d.faltan ? ` Quedan ${fmtN(d.faltan)} h por ubicar.` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {problem ? (
           <div className="alert error" role="alert">
             {problem}
@@ -251,8 +271,8 @@ function ResultadoFet({ s, result, onClose }: { s: Staffing; result: { bloques: 
           <button className="ghost" onClick={onClose} disabled={busy}>
             {problem ? 'Cerrar' : 'Cancelar'}
           </button>
-          <button onClick={() => void aplicar()} disabled={busy || !result.bloques.length}>
-            {problem ? 'Reintentar' : `Aplicar ${result.bloques.length} bloques`}
+          <button onClick={() => void aplicar()} disabled={busy || !quedan}>
+            {problem ? 'Reintentar' : `Aplicar ${quedan} bloques`}
           </button>
         </div>
       </div>
