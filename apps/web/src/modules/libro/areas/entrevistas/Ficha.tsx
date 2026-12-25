@@ -3,7 +3,7 @@ import { Printer } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import { areaLabel } from '../../../../lib/eventForm';
-import { apoderadoDe, entrevistadorDe, ESTADO_ACUERDO, esCita, firmadasPorEntrevista, textoAcuerdos, valoresCorreo } from '../../../../lib/libroEntrevistas';
+import { acompananDe, apoderadoDe, entrevistadorDe, ESTADO_ACUERDO, esCita, firmadasPorEntrevista, presentesDe, textoAcuerdos, valoresCorreo } from '../../../../lib/libroEntrevistas';
 import { anulado, fechaCorta } from '../../../../lib/libroRegistro';
 import type { Rec } from '../../../../lib/sync';
 import { displayName } from '../../../../lib/session';
@@ -49,10 +49,10 @@ function Hoja({ d, student, e, acuerdos, copia }: { d: Datos; student: Rec | und
         <Dato label="Curso">{d.curso(e?.course_id ?? student?.course_id)}</Dato>
         <Dato label="Fecha y hora">{e ? `${formatDate(e.date)} ${str(det.hora)}`.trim() : ''}</Dato>
         <Dato label="Lugar">{str(det.lugar)}</Dato>
-        <Dato label="Entrevista a">{e ? [str(det.participantes), str(det.presentes)].filter(Boolean).join(': ') : ''}</Dato>
+        <Dato label="Entrevista a">{e ? [str(det.participantes), presentesDe(e)].filter(Boolean).join(': ') : ''}</Dato>
         <Dato label="Apoderado(a)">{ap.nombre}</Dato>
         <Dato label="Entrevistador(a)">{entrevistador}</Dato>
-        <Dato label="Acompaña(n)">{str(det.acompanan) || (e ? '—' : '')}</Dato>
+        <Dato label="Acompaña(n)">{e ? acompananDe(e) || '—' : ''}</Dato>
       </dl>
       <h3>Motivo</h3>
       {e ? <p className="pre">{str(det.motivo)}</p> : <Lineas n={2} />}
@@ -211,7 +211,7 @@ export function ListaEntrevistas({ d, studentId, enlaces }: { d: Datos; studentI
             <h3>
               {fechaCorta(e.date)} · {str(det.motivo) || 'Entrevista'}
             </h3>
-            <p className="muted small">{[d.persona(entrevistadorDe(e)), str(det.participantes), str(det.presentes)].filter(Boolean).join(' · ')}</p>
+            <p className="muted small">{[d.persona(entrevistadorDe(e)), str(det.participantes), presentesDe(e)].filter(Boolean).join(' · ')}</p>
             <p className="pre">{str(e.summary)}</p>
             {acuerdos.length ? (
               <ul>

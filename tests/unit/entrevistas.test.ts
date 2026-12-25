@@ -61,6 +61,18 @@ beforeEach(() => {
 });
 
 describe('acceso a una entrevista reservada', () => {
+  it('al compartirla o dejar de hacerlo, el delta entrega o retira también sus acuerdos', () => {
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'agreements', op: 'upsert', id: 'agr_1', expectedRev: 0, data: { scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', event_id: 'sev_r', text: 'Acuerdo reservado', status: 'pendiente', responsible_id: 'usr_doc' } }] }))).toBe('OK');
+    expect(rows(DOC_B, 'agreements')).toEqual([]);
+    const delta = (sinceRev: number) => (post(DOC_B, 'sync', { sinceRev, tables: ['student_events', 'agreements'] }) as ApiSuccess).data as { rev: number; changes: Record<string, { upserts: HeadlessRecord[]; deletes: string[] }> };
+    const antes = delta(0).rev;
+    expect(code(compartir(DOC, 'usr_docb'))).toBe('OK');
+    const con = delta(antes);
+    expect(con.changes.agreements!.upserts).toEqual([expect.objectContaining({ id: 'agr_1', text: 'Acuerdo reservado' })]);
+    expect(code(compartir(DOC, 'usr_docb', false))).toBe('OK');
+    expect(delta(con.rev).changes.agreements).toEqual({ upserts: [], deletes: ['agr_1'] });
+  });
+
   it('quien la ve redactada la pide; solo ve el estado de su solicitud y el autor recibe el motivo', () => {
     expect(rows(DOC_B)[0]).toMatchObject({ id: 'sev_r', restricted: true });
     expect(code(pedir(DOC_B))).toBe('OK');

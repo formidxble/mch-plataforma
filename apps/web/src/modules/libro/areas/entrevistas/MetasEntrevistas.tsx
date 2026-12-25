@@ -1,6 +1,6 @@
 /** Metas de entrevistas por persona (`libro_config`, `lcf_metas_entrevistas`). También la usa Configuración. */
 import { useState } from 'react';
-import { METAS_ID, metasDe, opConfig, type MetaPersona, type Metas } from '../../../../lib/libroEntrevistas';
+import { METAS_ID, metaGeneral, metasDe, opConfig, type MetaPersona, type Metas } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
 import { byId, personName, str, useApp, useTables } from '../../../../ui/context';
 import { Empty, Status, Table } from '../../../../ui/kit';
@@ -13,20 +13,25 @@ export function MetasEntrevistas() {
   const users = byId(core.data.users ?? []);
   const jefaturas = new Map((core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && c.profesor_jefe_id).map((c) => [str(c.profesor_jefe_id), str(c.name)]));
   const [borrador, setBorrador] = useState<Metas | null>(null);
-  const [paraJefes, setParaJefes] = useState('1');
+  const [paraJefes, setParaJefes] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const metas = borrador ?? metasDe(config);
+  const general = Math.max(1, Math.min(20, Math.floor(Number(paraJefes ?? metaGeneral(config))) || 1));
   const puede = can(user, 'libro.edit_fichas');
   const activos = [...users.values()].filter((u) => u.status === 'active').sort((a, b) => personName(a).localeCompare(personName(b)));
   const set = (id: string, m: MetaPersona | null) => {
     const { [id]: _x, ...resto } = metas;
     setBorrador(m ? { ...resto, [id]: m } : resto);
   };
+  const descartar = () => {
+    setBorrador(null);
+    setParaJefes(null);
+  };
   const guardar = async () => {
     setBusy(true);
     try {
       const prev = config.find((c) => c.id === METAS_ID);
-      if (await run(() => sync.mutate([opConfig(prev, METAS_ID, { personas: metas })]), 'Metas guardadas.')) setBorrador(null);
+      if (await run(() => sync.mutate([opConfig(prev, METAS_ID, { personas: metas, por_semestre: general })]), 'Metas guardadas.')) descartar();
     } finally {
       setBusy(false);
     }
@@ -39,7 +44,7 @@ export function MetasEntrevistas() {
       <Status loading={core.loading} error={core.error} onRetry={() => void core.refresh()} />
       <p className="muted small">Entrevistas por estudiante en cada semestre; el año pide el doble. Quien no aparece aquí no tiene meta.</p>
       <div className="lib-filtros">
-        <select aria-label="Agregar persona" value="" onChange={(e) => e.target.value && set(e.target.value, { por_estudiante: 1, alcance: jefaturas.has(e.target.value) ? 'jefatura' : 'asignados' })}>
+        <select aria-label="Agregar persona" value="" onChange={(e) => e.target.value && set(e.target.value, { por_estudiante: general, alcance: jefaturas.has(e.target.value) ? 'jefatura' : 'asignados' })}>
           <option value="">Agregar persona…</option>
           {activos
             .filter((u) => !metas[u.id])
@@ -50,9 +55,9 @@ export function MetasEntrevistas() {
             ))}
         </select>
         <span className="ent-lote">
-          <input type="number" min={1} max={20} aria-label="Entrevistas por estudiante para profesores jefes" value={paraJefes} onChange={(e) => setParaJefes(e.target.value)} />
-          <span className="small">por estudiante</span>
-          <button type="button" className="ghost" disabled={!(Number(paraJefes) >= 1)} onClick={() => setBorrador({ ...metas, ...Object.fromEntries(activos.filter((u) => jefaturas.has(u.id)).map((u) => [u.id, { por_estudiante: Math.min(20, Math.floor(Number(paraJefes))), alcance: 'jefatura' as const }])) })}>
+          <input type="number" min={1} max={20} aria-label="Meta general por estudiante" value={paraJefes ?? general} onChange={(e) => setParaJefes(e.target.value)} />
+          <span className="small">por estudiante (meta general)</span>
+          <button type="button" className="ghost" onClick={() => setBorrador({ ...metas, ...Object.fromEntries(activos.filter((u) => jefaturas.has(u.id)).map((u) => [u.id, { por_estudiante: general, alcance: 'jefatura' as const }])) })}>
             Aplicar a los profesores jefes
           </button>
         </span>
@@ -79,12 +84,12 @@ export function MetasEntrevistas() {
         })}
       />
       <div className="row end">
-        {borrador ? (
-          <button className="ghost" onClick={() => setBorrador(null)}>
+        {borrador || paraJefes !== null ? (
+          <button className="ghost" onClick={descartar}>
             Descartar cambios
           </button>
         ) : null}
-        <button disabled={!borrador || busy} onClick={() => void guardar()}>
+        <button disabled={(!borrador && paraJefes === null) || busy} onClick={() => void guardar()}>
           Guardar metas
         </button>
       </div>

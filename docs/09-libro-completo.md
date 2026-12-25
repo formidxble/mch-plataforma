@@ -42,7 +42,7 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 - **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
 - **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
 - **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos` y `calendario`.
-  - `metas_entrevistas`: `personas: { [user_id]: { por_estudiante, alcance: 'jefatura' | 'asignados' } }`. La meta es por semestre; en el año se exige el doble.
+  - `metas_entrevistas`: `por_semestre` (meta general) y `personas: { [user_id]: { por_estudiante, alcance: 'jefatura' | 'asignados' } }`. La meta es por semestre; en el año se exige el doble.
   - `plantillas_correos`: `plantillas: { citacion | no_asistencia | reagendamiento | acuerdos: { asunto, texto } }` con marcadores `{ESTUDIANTE}`, `{FECHA}`… Los correos a apoderados son borradores que envía la persona desde su cuenta.
 
 ## Datos migrados del sistema anterior

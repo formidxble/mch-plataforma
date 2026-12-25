@@ -71,11 +71,16 @@ export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Rec
     const u = ctx.user as SessionClaims;
     const id = str(ctx.payload.id);
     if (!/^sev_[A-Za-z0-9_-]+$/.test(id)) throw validation('id inválido (sev_…)', { field: 'id' });
-    const { changes } = ctx.openBook('DB_LIBRO').sync({ sinceRev: 0, tables: ['student_events', 'evidences'] });
+    const { changes } = ctx.openBook('DB_LIBRO').sync({ sinceRev: 0, tables: ['student_events', 'evidences', 'agreements'] });
     const ev = (changes.student_events?.upserts ?? []).find((r) => r.id === id);
     const visible = !!ev && hasPerm(u, 'libro.view_fichas') && (isAdmin(u) || u.courses.includes('*') || u.courses.includes(str(ev.course_id)));
     if (!ev || !visible || access(u, ev) === 'none') throw validation('El registro no existe', { id });
-    return { u, ev, adjuntos: (changes.evidences?.upserts ?? []).filter((e) => e.event_id === id && nivel(e) !== 'normal') };
+    return {
+      u,
+      ev,
+      adjuntos: (changes.evidences?.upserts ?? []).filter((e) => e.event_id === id && nivel(e) !== 'normal'),
+      acuerdos: (changes.agreements?.upserts ?? []).filter((a) => a.event_id === id),
+    };
   };
   const guardar = (ctx: ActionContext, u: SessionClaims, ops: MutateOp[], action: string, summary: string) => {
     const res = ctx.openBook('DB_LIBRO').mutate(ops, { userId: u.sub });
@@ -104,7 +109,7 @@ export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Rec
     'event.setAccess': {
       handler: (ctx) =>
         conReintento(() => {
-          const { u, ev, adjuntos } = leer(ctx);
+          const { u, ev, adjuntos, acuerdos } = leer(ctx);
           const persona = str(ctx.payload.user_id);
           const allow = ctx.payload.allow;
           if (!puedeCompartir(u, ev)) throw new ApiError('FORBIDDEN', 'Solo quien registró puede compartirlo.');
@@ -119,6 +124,8 @@ export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Rec
           const access_requests = solicitudes(ev).map((s) => (s.user_id === persona ? { ...s, estado: allow ? 'compartida' : 'rechazada', by: u.sub, resuelta_at: ctx.deps.clock.now() } : s));
           const ops: MutateOp[] = [{ table: 'student_events', op: 'upsert', id: ev.id, expectedRev: ev.rev, data: { ...ev, shared_with: cambiar(ev), ...(access_requests.length ? { access_requests } : {}) } }];
           for (const a of adjuntos) ops.push({ table: 'evidences', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, shared_with: cambiar(a) } });
+          // Los acuerdos heredan la reserva: se vuelven a guardar para que el delta los entregue (o los retire) junto con el registro.
+          for (const a of acuerdos) ops.push({ table: 'agreements', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a } });
           const rev = guardar(ctx, u, ops, 'event.setAccess', `${allow ? 'comparte' : 'quita'}=${persona}`);
           return { ok: true, rev, data: { shared_with: cambiar(ev) } };
         }),

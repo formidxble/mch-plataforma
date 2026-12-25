@@ -156,6 +156,32 @@ describe('registro, profesores jefes y papel', () => {
     expect(i.filas[1]).toMatchObject({ jefe: 1, otros: 2, porConfirmar: 1 });
   });
 
+  it('datos migrados: quién entrevistó, su cargo, la planilla y la copia firmada', () => {
+    const migrada = (id: string, extra: Record<string, unknown>) => ent(id, { area: 'convivencia', author_id: 'usr_x', origen: 'v1', ...extra });
+    const l = L.filasRegistro(
+      [
+        migrada('m1', { details: { profesional: 'Psicólogo/a / Dupla: Nombre Inventado' } }),
+        migrada('m2', { details: { profesional: 'Encargado/a Convivencia' } }),
+        migrada('m3', { professional_id: 'usr_jefe', details: { profesional: 'Trabajador/a Social' } }),
+        migrada('m4', { details: { estado_agenda: 'agendada' } }),
+      ],
+      [],
+      dir,
+      L.rangoPeriodo(2026, 'anio'),
+    );
+    expect(Object.fromEntries(l.map((x) => [x.id, x.estamento]))).toEqual({ m1: 'psicologia', m2: 'convivencia', m3: 'profesor_jefe' });
+    const prev = rec('res_1', { filas: [{ student_id: 'stu_1', conteos: { pie: 1 }, total: 1, obs: '1=pie' }, { student_id: 'stu_2', total: 0, obs: 'No asiste' }] });
+    expect(L.conteosPapel([prev]).get('stu_2')).toEqual({});
+    expect(L.opPapel(prev, 'crs_1a', 2026, [{ student_id: 'stu_1', conteos: { pie: 2 } }, { student_id: 'stu_2', conteos: {} }], 'manual').data!.filas).toEqual([
+      { student_id: 'stu_1', conteos: { pie: 2 }, total: 2, obs: '1=pie' },
+      { student_id: 'stu_2', conteos: {}, total: 0, obs: 'No asiste' },
+    ]);
+    expect(L.firmadasPorEntrevista([rec('ev_1', { kind: 'Ficha de entrevista firmada', event_id: 'm1' })]).has('m1')).toBe(true);
+    const config = [rec(L.METAS_ID, { por_semestre: 2, personas: { usr_jefe: { alcance: 'jefatura' } } })];
+    expect(L.metaGeneral(config)).toBe(2);
+    expect(L.metasDe(config).usr_jefe!.por_estudiante).toBe(2);
+  });
+
   it('metas: el año exige el doble y cada estudiante aporta hasta su meta', () => {
     const metas = L.metasDe([rec(L.METAS_ID, { personas: { usr_jefe: { por_estudiante: 1, alcance: 'jefatura' }, usr_utp: { por_estudiante: 0 } } })]);
     expect(metas).toEqual({ usr_jefe: { por_estudiante: 1, alcance: 'jefatura' } });

@@ -48,16 +48,21 @@ export const estamentoLabel = (id: string) => ESTAMENTOS.find((e) => e.id === id
 export type Conteos = Partial<Record<Estamento, number>>;
 export const sumaConteos = (c: Conteos | undefined) => ESTAMENTOS.reduce((n, e) => n + (c?.[e.id] ?? 0), 0);
 
-/** Quien hizo la entrevista: el autor, salvo que se haya registrado a nombre de otra persona (copias firmadas). */
-export const entrevistadorDe = (e: Rec) => s(obj(e.entrevista).realizada_por) || s(e.author_id);
+/** Quien hizo la entrevista: el autor, salvo que se haya registrado a nombre de otra persona (copias firmadas y datos migrados). */
+export const entrevistadorDe = (e: Rec) => s(obj(e.entrevista).realizada_por) || s(e.professional_id) || s(e.entrevistador_id) || s(e.author_id);
+/** Quiénes asistieron y quiénes acompañaron: los datos migrados usan otros nombres de campo. */
+export const presentesDe = (e: Rec) => s(obj(e.details).presentes) || s(obj(e.details).asistentes);
+export const acompananDe = (e: Rec) => s(obj(e.details).acompanan) || s(obj(e.details).apoyo);
 
 export interface Directorio {
   users: Map<string, Rec>;
   courses: Map<string, Rec>;
 }
 
-function estamentoPersona(userId: string, courseId: string, area: string, d: Directorio): Estamento {
+function estamentoPersona(userId: string, courseId: string, area: string, d: Directorio, profesional = ''): Estamento {
   if (userId && s(d.courses.get(courseId)?.profesor_jefe_id) === userId) return 'profesor_jefe';
+  // En lo migrado el área no distingue a quien entrevistó; el cargo escrito en la entrevista, sí.
+  if (profesional) return estamentoTexto(profesional) ?? 'otro';
   const u = d.users.get(userId);
   if (/^psico(log|logo)/.test(norm(u?.cargo))) return 'psicologia';
   if (area === 'inspectoria' || area === 'utp' || area === 'convivencia' || area === 'pie') return area;
@@ -349,12 +354,13 @@ export function filasRegistro(events: Rec[], agreements: Rec[], d: Directorio, [
   const enRango = (x: string) => x >= desde && x <= hasta;
   const out: FilaRegistro[] = [];
   for (const e of events) {
-    if (tipoDeEvento(e) !== 'entrevista' || anulado(e) || !enRango(s(e.date))) continue;
+    // `estado_agenda: agendada` (dato migrado) es una entrevista que aún no se hacía.
+    if (tipoDeEvento(e) !== 'entrevista' || anulado(e) || !enRango(s(e.date)) || obj(e.details).estado_agenda === 'agendada') continue;
     const reservada = e.restricted === true;
     const userId = reservada ? '' : entrevistadorDe(e);
     // A nombre de otra persona, el área del registro es la de quien lo cargó.
     const area = !reservada && userId !== s(e.author_id) ? '' : s(e.area);
-    out.push({ id: e.id, tipo: 'entrevista', date: s(e.date), studentId: s(e.student_id), courseId: s(e.course_id), userId, estamento: estamentoPersona(userId, s(e.course_id), area, d), reservada, motivo: reservada ? '' : s(obj(e.details).motivo), rec: e });
+    out.push({ id: e.id, tipo: 'entrevista', date: s(e.date), studentId: s(e.student_id), courseId: s(e.course_id), userId, estamento: estamentoPersona(userId, s(e.course_id), area, d, s(obj(e.details).profesional)), reservada, motivo: reservada ? '' : s(obj(e.details).motivo), rec: e });
   }
   for (const a of agreements) {
     if (!esCita(a) || estadoCita(a, '') !== 'no_asistio' || !enRango(s(a.due_date))) continue;
@@ -414,13 +420,15 @@ export function conteosPapel(recs: Iterable<Rec>): Map<string, Conteos> {
   return out;
 }
 
-export function opPapel(prev: Rec | undefined, courseId: string, year: number, filas: { student_id: string; conteos: Conteos }[], origen: string): MutateOp {
+/** Al corregir a mano se conservan las observaciones de la planilla; una carga nueva reemplaza todo. */
+export function opPapel(prev: Rec | undefined, courseId: string, year: number, filas: { student_id: string; conteos: Conteos }[], origen: 'manual' | 'excel'): MutateOp {
+  const obs = new Map(origen === 'manual' ? arr(prev?.filas).map(obj).filter((f) => s(f.obs)).map((f) => [s(f.student_id), s(f.obs)]) : []);
   return {
     table: 'results',
     op: 'upsert',
     id: prev?.id ?? `res_entprev_${year}_${courseId}`,
     expectedRev: prev?.rev ?? 0,
-    data: { ...(prev ?? {}), course_id: courseId, kind: 'entrevistas_previas', periodo: String(year), origen, filas: filas.filter((f) => sumaConteos(f.conteos) > 0) },
+    data: { ...(prev ?? {}), course_id: courseId, kind: 'entrevistas_previas', periodo: String(year), origen, filas: filas.filter((f) => sumaConteos(f.conteos) > 0 || obs.has(f.student_id)).map((f) => ({ ...f, total: sumaConteos(f.conteos), ...(obs.has(f.student_id) ? { obs: obs.get(f.student_id) } : {}) })) },
   };
 }
 
@@ -428,7 +436,7 @@ const COLUMNAS: [Estamento, RegExp][] = [
   ['profesor_jefe', /^(p|prof|profesor|profesora|prof a) ?jefe|^jefatura/],
   ['inspectoria', /^(i ?general|igral|insp|ig$)/],
   ['utp', /^(utp|jefe tecnico|jefa tecnica|unidad tecnica)/],
-  ['convivencia', /^(conv|encargad[oa] de conv)/],
+  ['convivencia', /^(conv|encargad[oa] (a )?(de )?conv)/],
   ['pie', /^(pie|educador|educadora dif|equipo pie)/],
   ['psicologia', /^(psic|dupla)/],
   ['otro', /^otr/],
@@ -574,11 +582,14 @@ export interface MetaPersona {
 export type Metas = Record<string, MetaPersona>;
 export const METAS_ID = 'lcf_metas_entrevistas';
 
-/** Metas por semestre de cada persona (`libro_config`). Sin meta definida no se mide. */
+/** Meta general (`por_semestre`): vale para quien tiene meta sin un número propio. */
+export const metaGeneral = (config: Rec[]) => Math.min(20, Math.max(1, Math.floor(Number(config.find((c) => c.id === METAS_ID)?.por_semestre)) || 1));
+
+/** Metas por semestre de cada persona (`libro_config`). Quien no está en `personas` no tiene meta. */
 export function metasDe(config: Rec[]): Metas {
   const out: Metas = {};
   for (const [id, v] of Object.entries(obj(config.find((c) => c.id === METAS_ID)?.personas))) {
-    const n = Math.floor(Number(obj(v).por_estudiante));
+    const n = Math.floor(Number(obj(v).por_estudiante ?? metaGeneral(config)));
     if (n > 0) out[id] = { por_estudiante: Math.min(n, 20), alcance: obj(v).alcance === 'asignados' ? 'asignados' : 'jefatura' };
   }
   return out;
@@ -815,11 +826,13 @@ export const hayAviso = (a: Aviso) => a.vencidos.length + a.porVencer.length + a
 /* ---------- Copias firmadas ---------- */
 
 export const FIRMADA = 'entrevista_firmada';
+/** Reconoce también el nombre que traen los datos migrados («Ficha de entrevista firmada»). */
+const esFirmada = (e: Rec) => e.kind === FIRMADA || /entrevista.*firmad/.test(norm(e.kind));
 
 /** Copias firmadas por entrevista. */
 export function firmadasPorEntrevista(evidences: Rec[]): Map<string, Rec[]> {
   const out = new Map<string, Rec[]>();
-  for (const e of evidences) if (e.kind === FIRMADA && s(e.event_id)) out.set(s(e.event_id), [...(out.get(s(e.event_id)) ?? []), e]);
+  for (const e of evidences) if (esFirmada(e) && s(e.event_id)) out.set(s(e.event_id), [...(out.get(s(e.event_id)) ?? []), e]);
   return out;
 }
 
