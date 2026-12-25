@@ -36,7 +36,12 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 - **Ficha de curso:** `course_sections`, una fila por sección. `ficha: 'traspaso_AAAA' | 'riesgos_AAAA' | 'plan_AAAA'`, `seccion`, `status: 'pendiente' | 'en_proceso' | 'lista'`, `due_date`, `texto`, `items: [{ texto, student_id? }]`, `data`. La conclusión final sigue siendo un `course_events` `cierre_traspaso`.
 - **Curso nuevo:** `course_sections` con `ficha: 'traspaso_AAAA'`, `seccion: 'curso_nuevo'` y `data: { nombre, course_id, student_ids[] }`.
 - **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
-- **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
+- **Reunión y consejo:** `course_events` `reunion_lineal`, `reunion_apoderados` y `consejo_evaluacion`:
+  - `title`, `date`, `time`, `place`, `participants: [{ user_id, nombre, cargo }]` (`{ externo: true, nombre, cargo }` si no es funcionario), `attendees[]` (PIN, solo servidor) y `attendance_manual: { [user_id | "nombre:…"]: presente | justificado | ausente }`.
+  - `details.bloques: { [clave]: texto }`, `details.bloques_por: { [clave]: { by, at } }` (última edición, la sella el servidor) y `details.proxima: { fecha, temas }`.
+  - `details.casos: [{ student_id, texto, medidas_texto, … }]`. En el consejo, además: `motivos[]`, `promedio`, `asistencia` (foto de los datos), `progreso`, `brecha`, `socioemocional`, `vision_estudiante`, `vision_apoderado`, `fuentes`, `resolucion` (`promueve`, `repite` o vacío), `texto` (fundamento) y `medidas[]`.
+  - Consejo: `anio` (año escolar analizado; puede registrarse con el libro siguiente ya abierto) y `details.base: { dias }`. El acta firmada es una evidencia `kind: 'acta_firmada'` con `event_id`; su plan, `plans` `dec67` con `details.event_id`.
+  - `closed_at`, `closed_by` y `reopened[]` los escribe solo el servidor (`course.close`, `course.reopen`). PIN con `course.setPin` / `course.checkInPin`. Reglas en `backends/api-libro/src/reuniones_rules.ts`.
 - **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`.
 
 ## Reglas

@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, GraduationCap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { closePlan, isDiag, type Diags } from '../../lib/cierre';
 import { todayIso } from '../../lib/dates';
+import { propuestaRepite, repitenciasAcordadas } from '../../lib/libroConsejo';
 import { nombreLista } from '../../lib/libroRegistro';
 import { ACCION_LABEL, armarPedido, cursoOrigen, decisionInicial, decode, destinosCercanos, EGRESADO, encode, estaActivo, POR_ESTUDIANTE, proponerDestino, yaPaso, type Accion, type Decision, type Pedido, type VistaPrevia } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
@@ -51,6 +52,12 @@ function Editor({ toYear }: { toYear: number }) {
   const [included, setIncluded] = useState<string[]>([]);
   const [open, setOpen] = useState('');
   const [preview, setPreview] = useState<Pedido | null>(null);
+  // Repitencias acordadas en consejos de promoción cerrados: se proponen, y la persona las aplica y puede cambiarlas.
+  const cerrado = useTables(['course_events'], { year: from });
+  const activo = useTables(['course_events']);
+  const acordadas = useMemo(() => repitenciasAcordadas([...(cerrado.data.course_events ?? []), ...(activo.data.course_events ?? [])], from), [cerrado.data, activo.data, from]);
+  const propuesta = propuestaRepite(acordadas, students, toYear, exceptions);
+  const nPropuesta = Object.keys(propuesta).length;
   const mapa = useMemo(() => Object.fromEntries(courses.map((c) => [c.id, mapEdits[c.id] ?? proponerDestino(c, courses)])), [courses, mapEdits]);
   const byOrigin = useMemo(() => {
     const m = new Map<string, Rec[]>();
@@ -79,6 +86,14 @@ function Editor({ toYear }: { toYear: number }) {
       <p className="m-muted" data-testid="paso-avance">
         {total} con el paso hecho · {restan} todavía en su curso de {from}
       </p>
+      {nPropuesta ? (
+        <div className="alert" role="status">
+          El consejo de promoción acordó que {nPropuesta === 1 ? '1 estudiante repita' : `${nPropuesta} estudiantes repitan`}: {students.filter((s) => propuesta[s.id]).map((s) => `${nombreLista(s)} (${names.get(str(s.course_id))})`).join('; ')}.{' '}
+          <button className="m-btn m-btn--sm" onClick={() => setExceptions((x) => ({ ...x, ...propuesta }))}>
+            Marcar como «repite»
+          </button>
+        </div>
+      ) : null}
       <div className="m-table-wrap">
         <table className="m-table m-paso-tabla" aria-label="Cursos y su curso siguiente">
           <thead>
@@ -131,7 +146,7 @@ function Editor({ toYear }: { toYear: number }) {
                 isOpen ? (
                   <tr key={`${c.id}-lista`}>
                     <td colSpan={5}>
-                      <Lista course={c} students={byOrigin.get(c.id) ?? []} toYear={toYear} names={names} near={near} mapa={destino(mapa[c.id]!)} mapaId={mapa[c.id]!} exceptions={exceptions} onChange={(id, d) => setExceptions((x) => ({ ...x, [id]: d }))} />
+                      <Lista course={c} students={byOrigin.get(c.id) ?? []} toYear={toYear} names={names} near={near} mapa={destino(mapa[c.id]!)} mapaId={mapa[c.id]!} exceptions={exceptions} acordadas={acordadas} onChange={(id, d) => setExceptions((x) => ({ ...x, [id]: d }))} />
                     </td>
                   </tr>
                 ) : null,
@@ -158,7 +173,7 @@ function Editor({ toYear }: { toYear: number }) {
   );
 }
 
-function Lista({ course, students, toYear, names, near, mapa, mapaId, exceptions, onChange }: { course: Rec; students: Rec[]; toYear: number; names: Map<string, string>; near: ReturnType<typeof destinosCercanos>; mapa: string; mapaId: string; exceptions: Record<string, Decision | null>; onChange: (id: string, d: Decision | null) => void }) {
+function Lista({ course, students, toYear, names, near, mapa, mapaId, exceptions, acordadas, onChange }: { course: Rec; students: Rec[]; toYear: number; names: Map<string, string>; near: ReturnType<typeof destinosCercanos>; mapa: string; mapaId: string; exceptions: Record<string, Decision | null>; acordadas: ReturnType<typeof repitenciasAcordadas>; onChange: (id: string, d: Decision | null) => void }) {
   const groups = (skip: string) => (
     <>
       <optgroup label="Pasa a">
@@ -207,6 +222,7 @@ function Lista({ course, students, toYear, names, near, mapa, mapaId, exceptions
           <li key={s.id} className={d ? 'on' : ''}>
             <span>
               {name}
+              {acordadas.has(s.id) ? <small className="m-muted"> · el consejo acordó que repita</small> : null}
               {retiro ? <small className="m-muted"> · en la matrícula figura como retirado</small> : null}
             </span>
             <select className="m-input" aria-label={`Situación de ${name}`} value={encode(d)} onChange={(e) => onChange(s.id, decode(e.target.value))}>

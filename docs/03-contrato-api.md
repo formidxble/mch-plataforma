@@ -157,6 +157,7 @@ Reemplaza `save`, `batch`, `remove` y decenas de endpoints ad-hoc.
 ### 2.6 Acciones de dominio especializadas (mínimas y acotadas)
 Solo para flujos que requieren lógica atómica de servidor más allá de `mutate`:
 - `course.checkInPin` (`API_LIBRO`): valida PIN temporal de una reunión de curso abierta y marca asistencia del usuario autenticado sin exponer la edición completa de la reunión.
+- `course.close { eventId, expectedRev }` y `course.reopen { eventId, expectedRev, reason }` (`API_LIBRO`): cierre (quien dirige; un consejo exige la resolución de cada estudiante) y reapertura (`libro.edit_fichas`) de una reunión de curso. Cerrada, no admite cambios, PIN ni asistencia, y sus acuerdos solo cambian de cumplimiento. En una reunión abierta, los participantes escriben solo `summary` y `details`, y una versión atrasada responde `CONFLICT`.
 - `leave.resolve` (`API_CORE`): aprueba/rechaza una solicitud docente y crea atómicamente la ausencia + notas de material en los bloques afectados.
 - `ai.complete` (`API_LIBRO` / `API_MATERIAL`): invoca pool multi-clave de Groq desde `PropertiesService`, exige bandera `anonymized: true` (sin nombres/RUTs) y registra uso en `DB_AUDIT`.
 - `mail.send` (`API_CORE` / `API_LIBRO`): envía correos institucionales con control de cuota diaria (`MailApp.getRemainingDailyQuota()`).

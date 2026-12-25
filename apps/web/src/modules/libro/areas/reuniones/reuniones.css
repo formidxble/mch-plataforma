@@ -1,0 +1,581 @@
+/* Reuniones, consejo de promoción y cursos sin reportes. */
+.reu-lista,
+.reu-asistencia,
+.reu-acuerdos,
+.reu-elegir ul,
+.reu-avisos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reu-lista a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.reu-lista li:last-child a {
+  border-bottom: 0;
+}
+.reu-lista a:hover {
+  background: var(--bg);
+}
+.reu-fecha {
+  flex: none;
+  width: 84px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.reu-que {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.reu-hoy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.reu-hoy a {
+  color: #fff;
+  text-decoration: none;
+  height: auto;
+  padding: 8px 16px;
+}
+.page-actions a.lib-btn,
+.reu-col a.lib-btn {
+  text-decoration: none;
+}
+.reu-migas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.reu-aviso {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--info-bd);
+  border-radius: 10px;
+  background: var(--info-bg);
+  font-size: 14px;
+}
+.reu-avisos {
+  margin: 0 0 14px;
+  display: grid;
+  gap: 6px;
+}
+.reu-avisos li {
+  padding: 8px 12px;
+  border: 1px solid var(--warn-bd);
+  border-radius: 9px;
+  background: var(--warn-bg);
+  font-size: 14px;
+}
+.reu-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.reu-col {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.reu-dos,
+.reu-tres {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.reu-tres {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.reu-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.reu-cab .lib-h2 {
+  margin: 0;
+}
+.reu-datos {
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13.5px;
+}
+.reu-datos dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 10px;
+}
+.reu-datos dt {
+  font-size: 12px;
+  color: #475569;
+}
+.reu-datos dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--navy);
+}
+.reu-datos details {
+  margin-bottom: 10px;
+}
+.reu-datos details ul {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.reu-texto {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.reu-texto + .reu-texto {
+  margin-top: 12px;
+}
+.reu-texto label {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.reu-texto textarea {
+  width: 100%;
+  resize: vertical;
+}
+.reu-texto p {
+  margin: 0;
+}
+.reu-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reu-choque {
+  padding: 12px;
+  border: 1px solid var(--warn-bd);
+  border-radius: 10px;
+  background: var(--warn-bg);
+  font-size: 14px;
+}
+.reu-choque p {
+  margin: 0 0 8px;
+}
+.reu-choque svg {
+  vertical-align: -3px;
+}
+.reu-choque pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0 0 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reu-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+  font-size: 14px;
+}
+.reu-pin {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  background: var(--gold-soft);
+  text-align: center;
+}
+.reu-pin strong {
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--navy);
+}
+.reu-asistencia li,
+.reu-acuerdos li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.reu-asistencia li:last-child,
+.reu-acuerdos li:last-child {
+  border-bottom: 0;
+}
+.reu-asistencia li > span:first-child,
+.reu-acuerdos li > span:first-child {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.reu-asistencia strong {
+  font-weight: 500;
+}
+.reu-asistencia select,
+.reu-acuerdos select {
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+}
+.reu-mueve {
+  flex-basis: 100%;
+}
+.reu-vencido {
+  color: var(--danger);
+}
+.reu-nuevo-acuerdo {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.reu-elegir {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.reu-elegir legend {
+  padding: 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.reu-elegir ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 14px;
+  max-height: 280px;
+  overflow: auto;
+}
+.reu-elegir .lib-check {
+  align-items: flex-start;
+}
+.reu-elegir small {
+  display: block;
+}
+.reu-invitar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.reu-invitar > select,
+.reu-invitar input {
+  width: auto;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.reu-caso {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.row.reu-agregar {
+  align-items: center;
+}
+.field + .reu-texto {
+  margin-top: 12px;
+}
+.reu-agregar select {
+  width: auto;
+  max-width: 100%;
+}
+.reu-peligro {
+  color: var(--danger);
+}
+.reu-marcar {
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: center;
+}
+.reu-marcar form {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 18px;
+}
+.reu-marcar input {
+  height: 64px;
+  font-size: 34px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.reu-marcar .lib-primary {
+  justify-content: center;
+  min-height: 48px;
+  font-size: 16px;
+}
+.reu-ok {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ok);
+}
+
+/* Consejo de promoción */
+.con-decreto {
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.con-decreto summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy);
+}
+.con-decreto ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.con-num {
+  width: 84px;
+}
+.con-curso > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 13px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+.con-curso > summary::-webkit-details-marker {
+  display: none;
+}
+.con-curso > summary strong {
+  flex: 1 1 130px;
+  color: var(--navy);
+}
+.con-curso[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.con-curso > div {
+  padding: 14px 18px;
+}
+.con-cursos {
+  display: grid;
+  gap: 10px;
+}
+.con-lista {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.con-lista li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.con-lista small {
+  display: block;
+}
+.con-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.con-caso > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  cursor: pointer;
+}
+.con-caso > summary strong {
+  flex: 1 1 200px;
+  color: var(--navy);
+}
+.con-caso[open] > summary {
+  margin-bottom: 14px;
+}
+.con-brecha {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.con-brecha th,
+.con-brecha td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.con-brecha th:first-child,
+.con-brecha td:first-child {
+  text-align: left;
+}
+.con-brecha .bajo {
+  color: var(--danger);
+  font-weight: 600;
+}
+.con-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.con-opciones legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.con-resolucion {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.con-opciones input {
+  flex: none;
+  width: auto;
+  min-height: 0;
+}
+.reu-col > .con-decreto {
+  margin-bottom: 0;
+}
+
+/* Cursos sin reportes */
+.sin-tabla {
+  overflow-x: auto;
+}
+.sin-tabla table {
+  min-width: 100%;
+}
+.sin-tabla th,
+.sin-tabla td {
+  white-space: nowrap;
+}
+.sin-tabla .max {
+  background: var(--gold-soft);
+  font-weight: 600;
+}
+
+/* Acta */
+.reu-acta {
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.reu-acta h3 {
+  margin: 14px 0 5px;
+  font-size: 14px;
+  color: var(--navy);
+}
+.reu-acta h3.reu-acta-t {
+  font-size: 17px;
+}
+.reu-acta p {
+  margin: 0 0 6px;
+}
+.reu-acta table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.reu-acta th,
+.reu-acta td {
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  text-align: left;
+  vertical-align: top;
+}
+.reu-acta tr:last-child td {
+  border-bottom: 1px solid var(--line-strong);
+}
+.reu-acta .acta-caso {
+  break-inside: avoid-page;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+.reu-firmas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 46px 26px;
+  margin-top: 60px;
+}
+.reu-firmas > div {
+  display: grid;
+  justify-items: center;
+  break-inside: avoid;
+  text-align: center;
+}
+.reu-firmas span {
+  width: 100%;
+  margin-bottom: 5px;
+  border-top: 1px solid var(--ink);
+}
+
+@media (max-width: 1000px) {
+  .reu-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .reu-dos,
+  .reu-tres {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reu-lista a {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .reu-que {
+    flex-basis: 100%;
+    order: 3;
+  }
+  .reu-lista a > svg {
+    display: none;
+  }
+  .reu-firmas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
