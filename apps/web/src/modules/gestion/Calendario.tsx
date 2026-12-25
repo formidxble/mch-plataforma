@@ -2,8 +2,9 @@
  * Calendario mensual de Actividades, como en la plataforma publicada: hitos del mes por sección, píldoras de
  * meses con su cantidad, filtros por sección, la rutina semanal opcional y arrastrar un evento para cambiarlo de día.
  */
-import { Plus } from 'lucide-react';
+import { CopyCheck, Plus } from 'lucide-react';
 import { useMemo, useState, type DragEvent } from 'react';
+import { repeatedPairs } from '../../lib/choques';
 import { isoWeekday, todayIso } from '../../lib/dates';
 import { SECTION_CLASS, SECTION_LABEL } from '../../lib/detalle';
 import { can } from '../../lib/nav';
@@ -15,6 +16,7 @@ import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { EventBubble } from './HoyUtp';
+import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
 import './semana.css';
 
@@ -23,7 +25,7 @@ const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábad
 const BASE_LEGEND: [string, string][] = SECTION_IDS.map((id) => [SECTION_CLASS[id]!, SECTION_LABEL[id]!]);
 
 export function Calendario() {
-  const { user, sync, run } = useApp();
+  const { user, sync, run, toast } = useApp();
   const [selected] = useSelectedDay();
   const g = useTables(['calendar_events', 'weekly_matrix', 'school_weeks']);
   const editable = can(user, 'core.gestion_edit');
@@ -36,6 +38,12 @@ export function Calendario() {
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
+  const reviewRepeated = () => {
+    const list = repeatedPairs(events);
+    if (list.length) setPairs(list);
+    else toast('No hay hitos del mensual repetidos en la semana.', 'ok');
+  };
 
   const counts = useMemo(() => monthCounts(events), [events]);
   const grid = useMemo(() => monthGrid(ym), [ym]);
@@ -74,6 +82,9 @@ export function Calendario() {
         </div>
         {editable ? (
           <div className="pacts">
+            <button type="button" className="btn" onClick={reviewRepeated} title="Hitos del mensual que también están como actividad de la semana">
+              <CopyCheck size={15} aria-hidden="true" /> Revisar y unir repetidos
+            </button>
             <button type="button" className="btn dark" onClick={() => setForm({ record: null, defaults: { date: ym === today.slice(0, 7) ? today : `${ym}-01`, monthly: true } })}>
               <Plus size={15} aria-hidden="true" /> Evento
             </button>
@@ -190,6 +201,7 @@ export function Calendario() {
       </div>
       <Legend items={routine ? [...BASE_LEGEND, ['k-ref', 'Reforzamiento'], ['k-tal', 'Taller extraescolar']] : BASE_LEGEND} />
       {form && editable ? <ActividadForm record={form.record} defaults={form.defaults} onClose={() => setForm(null)} /> : null}
+      {pairs ? <RepetidosModal pairs={pairs} onClose={() => setPairs(null)} /> : null}
       {form?.record && !editable ? <ReadOnlyEvent e={form.record} onClose={() => setForm(null)} /> : null}
     </section>
   );

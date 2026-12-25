@@ -2,10 +2,12 @@
  * Formulario de una actividad del calendario (`calendar_events`), igual en Hoy, Semana y Calendario:
  * actividad, fecha, horario, sección, si es hito del mes, página web y el detalle por líneas y subsecciones.
  */
-import { CalendarDays, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
+import { evaluationClashes, placeClashes, shortList } from '../../lib/choques';
 import { addDays, isoWeekday, sameWeekday } from '../../lib/dates';
 import { parseDetail, SECTION_LABEL } from '../../lib/detalle';
+import { canAny } from '../../lib/nav';
 import { isMonthly, SECTION_IDS, sectionOf, serializeDetail, shortName, type DetailRow } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
@@ -17,6 +19,10 @@ export interface ActividadDefaults {
   date: string;
   section?: string;
   monthly?: boolean;
+  title?: string;
+  time?: string;
+  /** Campos extra de una actividad nueva (p. ej. `fixed_override_id` al cambiar una reunión fija solo ese día). */
+  extra?: Record<string, unknown>;
 }
 
 const DAY_NAMES = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -41,12 +47,14 @@ export function Seg({ label, value, options, onChange, hint }: { label: string; 
 }
 
 export function ActividadForm({ record, defaults, onClose }: { record: Rec | null; defaults: ActividadDefaults; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { user, sync, run } = useApp();
   const core = useTables(['courses', 'spaces', 'users']);
+  const g = useTables(['calendar_events', 'weekly_matrix', 'schedule_blocks', 'space_bookings', 'class_suspensions', 'school_weeks']);
+  const ev = useTables(['evaluations'], { enabled: canAny(user, ['libro.course_events', 'libro.view_fichas']) });
   const [f, setF] = useState(() => ({
-    title: str(record?.title),
+    title: str(record?.title) || str(defaults.title),
     date: str(record?.date) || defaults.date,
-    time: str(record?.time),
+    time: str(record?.time) || (record ? '' : str(defaults.time)),
     section: record ? sectionOf(record) : defaults.section && (SECTION_IDS as readonly string[]).includes(defaults.section) ? defaults.section : 'ESTUDIANTES',
     monthly: record ? isMonthly(record) : !!defaults.monthly,
     web: record?.web === true || record?.web === 'true',
@@ -64,7 +72,7 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
   const listId = useId();
 
   const data = () => ({
-    ...(record ?? {}),
+    ...(record ?? defaults.extra ?? {}),
     title: f.title.trim(),
     date: f.date,
     time: f.time.trim(),
@@ -74,6 +82,22 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
     public_detail: f.web ? f.public_detail.trim() : str(record?.public_detail),
     detail_lines: serializeDetail(rows),
   });
+  const draftKey = JSON.stringify({ id: record?.id ?? '', rev: record?.rev ?? 0, ...data() });
+  const clashes = useMemo(() => {
+    const input = {
+      events: g.data.calendar_events ?? [],
+      matrix: g.data.weekly_matrix ?? [],
+      blocks: g.data.schedule_blocks ?? [],
+      bookings: g.data.space_bookings ?? [],
+      suspensions: g.data.class_suspensions ?? [],
+      weeks: g.data.school_weeks ?? [],
+      evaluations: ev.data.evaluations ?? [],
+      spaces: core.data.spaces ?? [],
+      courses: core.data.courses ?? [],
+    };
+    const e = JSON.parse(draftKey) as Rec;
+    return { place: placeClashes(e, input), evals: evaluationClashes(e, input) };
+  }, [draftKey, g.data, ev.data, core.data]);
   const valid = f.title.trim() !== '' && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
   const save = async () => {
     setTried(true);
@@ -207,6 +231,31 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
             ))}
           </datalist>
         </div>
+        {clashes.place.length || clashes.evals.length ? (
+          <div className="act-colis" role="alert">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <div>
+              <b className="pr-t">Cosas por resolver</b>
+              {(
+                [
+                  ['Lugar ocupado', clashes.place],
+                  ['Curso con evaluación ese día', clashes.evals],
+                ] as const
+              ).map(([title, list]) =>
+                list.length ? (
+                  <div key={title} className="colis-g">
+                    <b>{title}</b>
+                    <ul>
+                      {shortList(list).map((x) => (
+                        <li key={x}>{x}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
       <div className="modal-foot">
         {record ? (

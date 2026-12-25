@@ -75,35 +75,47 @@ export function EventCard({ e, fixed = null, names, dup, tools, onOpen, draggabl
   );
 }
 
-function Lines({ items, names, title }: { items: Rec[]; names: Names; title: (m: Rec) => string }) {
+/** Líneas de una tarjeta de actividades fijas; con `onLine` cada una se puede tocar para cambiarla. */
+function Lines({ items, names, title, onLine }: { items: Rec[]; names: Names; title: (m: Rec) => string; onLine?: (m: Rec) => void }) {
   return (
     <>
-      {items.map((m) => (
-        <div key={m.id} className="gl">
-          <b>{str(m.start)}</b> {title(m)}
-          {str(m.space_id) && names.space(str(m.space_id)) ? <span className="lug"> ({names.space(str(m.space_id))})</span> : null}
-        </div>
-      ))}
+      {items.map((m) => {
+        const body = (
+          <>
+            <b>{str(m.start)}</b> {title(m)}
+            {str(m.space_id) && names.space(str(m.space_id)) ? <span className="lug"> ({names.space(str(m.space_id))})</span> : null}
+          </>
+        );
+        return onLine ? (
+          <button key={m.id} type="button" className="gl fija" title="Cambiar solo este día o desde una fecha" onClick={() => onLine(m)}>
+            {body}
+          </button>
+        ) : (
+          <div key={m.id} className="gl">
+            {body}
+          </div>
+        );
+      })}
     </>
   );
 }
 
 /** Reuniones fijas del mismo tipo en una sola tarjeta. */
-export function GroupCard({ b, names }: { b: Extract<Block, { kind: 'group' }>; names: Names }) {
+export function GroupCard({ b, names, onLine }: { b: Extract<Block, { kind: 'group' }>; names: Names; onLine?: (m: Rec) => void }) {
   return (
     <div className={`ev grp lst ${SECTION_CLASS[b.section] ?? 'k-func'}`}>
       <b className="gt">{b.label}</b>
-      <Lines items={b.items} names={names} title={b.meeting === 'GEN' ? (m) => str(m.title) : meetingShortTitle} />
+      <Lines items={b.items} names={names} title={b.meeting === 'GEN' ? (m) => str(m.title) : meetingShortTitle} onLine={onLine} />
     </div>
   );
 }
 
-export function RoutineCard({ kind, items, names }: { kind: 'ref' | 'tal'; items: Rec[]; names: Names }) {
+export function RoutineCard({ kind, items, names, onLine }: { kind: 'ref' | 'tal'; items: Rec[]; names: Names; onLine?: (m: Rec) => void }) {
   if (!items.length) return null;
   return (
     <div className={`ev grp lst ${kind === 'ref' ? 'k-ref' : 'k-tal'}`}>
       <b className="gt">{kind === 'ref' ? 'Reforzamiento' : 'Talleres extraescolares'}</b>
-      <Lines items={items} names={names} title={routineShortTitle} />
+      <Lines items={items} names={names} title={routineShortTitle} onLine={onLine} />
     </div>
   );
 }
@@ -136,10 +148,10 @@ export function BirthdayCard({ list, onPick }: { list: Birthday[]; onPick?: (u: 
 }
 
 /** Bloque de un día (evento, reuniones agrupadas o talleres). */
-export function BlockCard({ b, names, render }: { b: Block; names: Names; render: (e: Rec, fixed: Rec | null) => ReactNode }) {
+export function BlockCard({ b, names, render, onLine }: { b: Block; names: Names; render: (e: Rec, fixed: Rec | null) => ReactNode; onLine?: (m: Rec) => void }) {
   if (b.kind === 'event') return <>{render(b.e, b.fixed)}</>;
-  if (b.kind === 'group') return <GroupCard b={b} names={names} />;
-  return <RoutineCard kind={b.kind} items={b.items} names={names} />;
+  if (b.kind === 'group') return <GroupCard b={b} names={names} onLine={onLine} />;
+  return <RoutineCard kind={b.kind} items={b.items} names={names} onLine={onLine} />;
 }
 
 export const LEGEND: [string, string][] = [

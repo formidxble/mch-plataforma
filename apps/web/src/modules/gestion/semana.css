@@ -345,7 +345,9 @@ button.add:hover:not(:disabled),
   outline-offset: 1px;
 }
 button.gl.cumn,
-button.gl.cumn:hover:not(:disabled) {
+button.gl.cumn:hover:not(:disabled),
+button.gl.fija,
+button.gl.fija:hover:not(:disabled) {
   min-height: 0;
   padding: 1px 0;
   border: 0;
@@ -357,8 +359,20 @@ button.gl.cumn:hover:not(:disabled) {
   font-size: 12.5px;
   justify-content: flex-start;
 }
-button.gl.cumn:hover:not(:disabled) {
+button.gl.cumn:hover:not(:disabled),
+button.gl.fija:hover:not(:disabled) {
   text-decoration: underline;
+}
+.ev.grp.lst button.gl.fija {
+  padding: 2px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+  cursor: pointer;
+}
+.ev.grp.lst .gt + button.gl.fija {
+  border-top: 0;
+}
+button.gl.fija b {
+  margin-right: 3px;
 }
 /* Colores por sección: más específicos que `.ev.grp` y `.cal .ev`, que traen el azul por defecto. */
 .ev.grp.k-nota,
@@ -1016,4 +1030,95 @@ button.lnk-hor:hover:not(:disabled) {
   .hoja .wk2 .wk-cell {
     break-inside: avoid;
   }
+}
+
+/* ---------- Cosas por resolver (formulario de actividad) ---------- */
+.act-colis {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border: 1px solid #f7c4d6;
+  border-radius: 14px;
+  background: #fdf1f5;
+  color: #5b1530;
+  font-size: 14px;
+}
+.act-colis > svg {
+  flex: none;
+  margin-top: 2px;
+  color: #c2185b;
+}
+.act-colis .pr-t {
+  display: block;
+  margin-bottom: 2px;
+}
+.act-colis .colis-g + .colis-g {
+  margin-top: 6px;
+}
+.act-colis ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+.act-colis li {
+  margin: 1px 0;
+}
+
+/* ---------- Eventos repetidos ---------- */
+.rep-acts {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.rep-list {
+  display: grid;
+  gap: 6px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.rep-par {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: start;
+  padding: 8px 12px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.rep-par:has(input:checked) {
+  border-color: #b7791f;
+  background: #fffaf0;
+}
+.rep-par input {
+  margin-top: 3px;
+}
+.rep-par .rep-f {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.rep-par .rep-t {
+  display: block;
+  font-size: 13.5px;
+}
+.rep-par .rep-t i {
+  font-style: normal;
+  opacity: 0.7;
+}
+
+/* ---------- Cambiar una actividad fija ---------- */
+.fija-info p {
+  margin: 0 0 8px;
+}
+.fija-desde {
+  max-width: 240px;
+}
+.editbar > .btn {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  white-space: nowrap;
 }

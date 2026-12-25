@@ -54,17 +54,22 @@ export function noClassesEvent(events: Rec[], date: string): Rec | undefined {
   return events.find((e) => e.date === date && RE_NO_CLASSES.test(norm(e.title)) && !/^recuperacion\b/.test(norm(e.title)));
 }
 
+/** Día con clases: de lunes a viernes, en semana lectiva (si hay calendario cargado) y sin feriado ni receso. */
+export function hasClasses(input: { events: Rec[]; weeks: Rec[] }, date: string): boolean {
+  if (isoWeekday(date) > 5) return false;
+  if (input.weeks.length) {
+    const w = schoolWeek(input.weeks, date);
+    if (!w || !w.lectiva) return false;
+  }
+  return !noClassesEvent(input.events, date);
+}
+
 /**
  * Actividades permanentes de una fecha: de lunes a viernes, en semanas lectivas (si hay calendario cargado),
  * fuera de feriados, dentro de su vigencia y sin las fechas quitadas.
  */
 export function routineOn(input: { matrix: Rec[]; events: Rec[]; weeks: Rec[] }, date: string, categories: string[]): Rec[] {
-  if (isoWeekday(date) > 5) return [];
-  if (input.weeks.length) {
-    const w = schoolWeek(input.weeks, date);
-    if (!w || !w.lectiva) return [];
-  }
-  if (noClassesEvent(input.events, date)) return [];
+  if (!hasClasses(input, date)) return [];
   return input.matrix
     .filter((m) => categories.includes(s(m.category)) && sameWeekday(m.day, date))
     .filter((m) => inRange(date, m.valid_from || '0000-01-01', m.valid_to || '9999-12-31'))
@@ -112,6 +117,37 @@ export function routineShortTitle(m: Rec): string {
   const t = s(m.title);
   const out = s(m.category) === 'REFORZAMIENTO' ? t.replace(/^reforzamiento\s+/i, '') : t.replace(/^taller(es)?\s+(de\s+)?/i, '');
   return out.trim() || t;
+}
+
+/* ---------- Cambiar una actividad fija en una fecha ---------- */
+
+/** Quitarla solo esa fecha (queda en `excluded_dates`). */
+export function skipDate(m: Rec, date: string): Rec {
+  return { ...m, excluded_dates: [...new Set([...arr(m.excluded_dates), date])].sort() };
+}
+
+/**
+ * Dejar de hacerla desde una fecha: vigente hasta el día anterior y sin las fechas quitadas posteriores.
+ * Si no alcanzó a empezar, devuelve `null` (corresponde eliminarla).
+ */
+export function endFrom(m: Rec, date: string): Rec | null {
+  const until = addDays(date, -1);
+  if (s(m.valid_from) && until < s(m.valid_from)) return null;
+  return { ...m, valid_to: until, excluded_dates: arr(m.excluded_dates).filter((d) => d <= until) };
+}
+
+/** Datos de la actividad que reemplaza una reunión fija solo esa fecha. */
+export function overrideOf(m: Rec, date: string): Record<string, unknown> {
+  return {
+    date,
+    title: s(m.title),
+    time: `${s(m.start)}-${s(m.end)}`,
+    section: s(m.category) === 'REUNION_FIJA' ? MEETING_GROUPS[meetingKind(m.title)].section : 'COLEGIO',
+    monthly: false,
+    space_id: s(m.space_id),
+    fixed_override_id: m.id,
+    origin: `Reunión fija · ${m.id}`,
+  };
 }
 
 /* ---------- Bloques de cada día ---------- */

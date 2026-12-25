@@ -4,12 +4,13 @@
  * (información y cumpleaños, estudiantes, funcionarios, talleres y reforzamientos). Incluye el modo edición,
  * el orden cronológico, el PDF carta, el boletín del viernes y los cumpleaños.
  */
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileText, Mail, Pencil, Plus, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, CopyCheck, FileText, Mail, Pencil, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { repeatedPairs } from '../../lib/choques';
 import { addDays, isoWeekday, mondayOf, todayIso } from '../../lib/dates';
 import { SECTION_LABEL } from '../../lib/detalle';
 import { can } from '../../lib/nav';
-import { bulletin, MONTHS, SECTION_IDS, sectionOf, shortName, weekModel, type WeekDay } from '../../lib/semana';
+import { bulletin, MONTHS, overrideOf, SECTION_IDS, sectionOf, shortName, weekModel, type WeekDay } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
@@ -17,7 +18,9 @@ import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { ActividadForm, Seg, type ActividadDefaults } from './ActividadForm';
+import { CambiarFija, type Undoable } from './CambiarFija';
 import { DayBar, nextWorkday, stepWorkday } from './DayBar';
+import { RepetidosModal } from './Repetidos';
 import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard, type Names } from './SemanaCards';
 import './semana.css';
 
@@ -57,8 +60,10 @@ export function Semana() {
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
   const [bday, setBday] = useState<{ user: Rec | null } | null>(null);
   const [showBulletin, setShowBulletin] = useState(false);
-  const [routineDay, setRoutineDay] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ rec: Rec; rev: number } | null>(null);
+  const [routine, setRoutine] = useState<{ date: string; record: Rec | null } | null>(null);
+  const [fija, setFija] = useState<{ m: Rec; date: string } | null>(null);
+  const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
+  const [undo, setUndo] = useState<Undoable | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,14 +90,17 @@ export function Semana() {
   const save = (e: Rec, patch: Record<string, unknown>, okText: string) => run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: e.id, expectedRev: e.rev, data: { ...e, ...patch } }]), okText);
   const remove = async (e: Rec) => {
     const res = await run(() => sync.mutate([{ table: 'calendar_events', op: 'delete', id: e.id, expectedRev: e.rev }]));
-    if (res?.[0]) setUndo({ rec: e, rev: res[0].rev });
+    if (res?.[0]) setUndo({ table: 'calendar_events', rec: e, rev: res[0].rev, text: `Eliminado: ${str(e.title).slice(0, 40)}` });
   };
   const restore = async () => {
     if (!undo) return;
-    const { rec, rev } = undo;
+    const { table, rec, rev } = undo;
     setUndo(null);
-    await run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: rec.id, expectedRev: rev, data: rec }]), 'Actividad restaurada.');
+    await run(() => sync.mutate([{ table, op: 'upsert', id: rec.id, expectedRev: rev, data: rec }]), table === 'calendar_events' ? 'Actividad restaurada.' : 'Cambio deshecho.');
   };
+  const onLine = editable ? (date: string) => (m: Rec) => setFija({ m, date }) : undefined;
+  const weekDates = new Set(model.days.map((d) => d.date));
+  const weekPairs = edit ? repeatedPairs(events.filter((e) => weekDates.has(str(e.date)))) : [];
   const dropOn = (day: string, band: Band) => (ev: DragEvent) => {
     ev.preventDefault();
     const e = drag ? byEvent.get(drag) : undefined;
@@ -154,7 +162,7 @@ export function Semana() {
           {d.info.map((e) => card(e, null))}
           <BirthdayCard list={d.birthdays} onPick={pickBirthday} />
           {d.chrono.map((b, n) => (
-            <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} />
+            <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine?.(d.date)} />
           ))}
         </>
       );
@@ -166,8 +174,8 @@ export function Semana() {
         </>
       );
     else if (band === 'ESTUDIANTES') body = d.students.map((e) => card(e, null));
-    else if (band === 'FUNCIONARIOS') body = d.staff.map((b, n) => <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} />);
-    else body = <RoutineCard kind={band === 'REF' ? 'ref' : 'tal'} items={band === 'REF' ? d.ref : d.tal} names={names} />;
+    else if (band === 'FUNCIONARIOS') body = d.staff.map((b, n) => <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine?.(d.date)} />);
+    else body = <RoutineCard kind={band === 'REF' ? 'ref' : 'tal'} items={band === 'REF' ? d.ref : d.tal} names={names} onLine={onLine?.(d.date)} />;
     const fixedRow = band === 'REF' || band === 'TAL';
     const showAdd = editable && (fixedRow ? band === 'TAL' : band !== 'INFO' || edit);
     return (
@@ -188,7 +196,7 @@ export function Semana() {
             aria-label={fixedRow ? 'Agregar taller o reforzamiento' : 'Agregar actividad'}
             title={fixedRow ? 'Agregar taller o reforzamiento' : 'Agregar actividad'}
             onClick={() =>
-              fixedRow ? setRoutineDay(d.date) : setForm({ record: null, defaults: { date: d.date, monthly: false, ...(band === 'INFO' || band === 'ESTUDIANTES' ? { section: band } : band === 'FUNCIONARIOS' ? { section: 'UTP' } : {}) } })
+              fixedRow ? setRoutine({ date: d.date, record: null }) : setForm({ record: null, defaults: { date: d.date, monthly: false, ...(band === 'INFO' || band === 'ESTUDIANTES' ? { section: band } : band === 'FUNCIONARIOS' ? { section: 'UTP' } : {}) } })
             }
           >
             <Plus size={14} aria-hidden="true" />
@@ -267,6 +275,11 @@ export function Semana() {
             ) : null}
             .
           </div>
+          {weekPairs.length ? (
+            <button type="button" className="btn sm" onClick={() => setPairs(weekPairs)}>
+              <CopyCheck size={14} aria-hidden="true" /> Unir repetidos ({weekPairs.length})
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className={`card nopad semana${edit ? ' editing' : ''}${chrono ? ' crono' : ''}`}>
@@ -306,7 +319,7 @@ export function Semana() {
       <Legend items={LEGEND} />
       {undo ? (
         <div className="undo-bar" role="status">
-          <span>Eliminado: {str(undo.rec.title).slice(0, 40)}</span>
+          <span>{undo.text}</span>
           <button type="button" className="lnk" onClick={() => void restore()}>
             Deshacer
           </button>
@@ -321,7 +334,26 @@ export function Semana() {
           onClose={() => setShowBulletin(false)}
         />
       ) : null}
-      {routineDay ? <RoutineForm date={routineDay} onClose={() => setRoutineDay(null)} /> : null}
+      {routine ? <RoutineForm date={routine.date} record={routine.record} onClose={() => setRoutine(null)} /> : null}
+      {fija ? (
+        <CambiarFija
+          m={fija.m}
+          date={fija.date}
+          space={names.space(str(fija.m.space_id))}
+          onDone={setUndo}
+          onClose={() => setFija(null)}
+          onChangeDay={() => {
+            const o = overrideOf(fija.m, fija.date);
+            setFija(null);
+            setForm({ record: null, defaults: { date: fija.date, section: str(o.section), monthly: false, title: str(o.title), time: str(o.time), extra: o } });
+          }}
+          onEditAll={() => {
+            setFija(null);
+            setRoutine({ date: fija.date, record: fija.m });
+          }}
+        />
+      ) : null}
+      {pairs ? <RepetidosModal pairs={pairs} onClose={() => setPairs(null)} /> : null}
     </section>
   );
 }
@@ -424,30 +456,32 @@ function BirthdayForm({ user, users, monday, onClose }: { user: Rec | null; user
 }
 
 /** Nuevo taller extraescolar o reforzamiento semanal (actividad permanente en `weekly_matrix`). */
-function RoutineForm({ date, onClose }: { date: string; onClose: () => void }) {
+function RoutineForm({ date, record = null, onClose }: { date: string; record?: Rec | null; onClose: () => void }) {
   const { sync, run } = useApp();
   const core = useTables(['spaces']);
-  const [f, setF] = useState({ category: 'TALLER_ACLE', title: '', start: '', end: '', space_id: '' });
+  const [f, setF] = useState(() => ({ category: str(record?.category) || 'TALLER_ACLE', title: str(record?.title), start: str(record?.start), end: str(record?.end), space_id: str(record?.space_id) }));
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const valid = f.title.trim() !== '' && /^\d{2}:\d{2}$/.test(f.start) && /^\d{2}:\d{2}$/.test(f.end) && f.end > f.start;
   const save = async () => {
     if (!valid) return;
-    const data = { ...f, title: f.title.trim(), day: isoWeekday(date), group: '', valid_from: '', valid_to: '', participant_ids: [], excluded_dates: [] };
-    const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: newId('mtx_'), expectedRev: 0, data }]), 'Actividad permanente agregada.');
+    const data = record ? { ...record, ...f, title: f.title.trim() } : { ...f, title: f.title.trim(), day: isoWeekday(date), group: '', valid_from: '', valid_to: '', participant_ids: [], excluded_dates: [] };
+    const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }]), record ? 'Cambiada en todas las semanas.' : 'Actividad permanente agregada.');
     if (ok) onClose();
   };
   return (
-    <Modal title={`Taller o reforzamiento · todos los ${DAYS[isoWeekday(date) - 1]?.toLowerCase() ?? ''}`} onClose={onClose}>
+    <Modal title={`${record ? str(record.title) : 'Taller o reforzamiento'} · todos los ${DAYS[isoWeekday(date) - 1]?.toLowerCase() ?? ''}`} onClose={onClose}>
       <div className="act-form">
-        <Seg
-          label="Tipo"
-          value={f.category}
-          onChange={set('category')}
-          options={[
-            { value: 'TALLER_ACLE', label: 'Taller extraescolar' },
-            { value: 'REFORZAMIENTO', label: 'Reforzamiento' },
-          ]}
-        />
+        {f.category === 'REUNION_FIJA' ? null : (
+          <Seg
+            label="Tipo"
+            value={f.category}
+            onChange={set('category')}
+            options={[
+              { value: 'TALLER_ACLE', label: 'Taller extraescolar' },
+              { value: 'REFORZAMIENTO', label: 'Reforzamiento' },
+            ]}
+          />
+        )}
         <label className="fld">
           <span className="fld-l">Nombre</span>
           <input value={f.title} onChange={(e) => set('title')(e.target.value)} placeholder="Ej.: Ajedrez - 2° ciclo" />
