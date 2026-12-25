@@ -305,7 +305,7 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
         casos={casosDe(e)
           .sort((a, b) => nombre(a.student_id).localeCompare(nombre(b.student_id)))
           .map((x) => (
-            <CasoActa key={x.student_id} caso={x} nombre={nombre(x.student_id)} brechas={curso.sit.has(x.student_id) ? brechas(x.student_id, curso.sit) : []} />
+            <CasoActa key={x.student_id} caso={x} nombre={nombre(x.student_id)} />
           ))}
       />
     );

@@ -1,5 +1,5 @@
 /** Partes del acta propias del consejo de promoción. */
-import { CRITERIOS, D67, fmtNota, fmtPct, medidaLabel, RESOLUCION_LABEL, textoBrecha, textoDias, type Brecha, type Caso, type Dias } from '../../../../lib/libroConsejo';
+import { CRITERIOS, D67, fmtNota, fmtPct, medidaLabel, RESOLUCION_LABEL, textoDias, type Caso, type Dias } from '../../../../lib/libroConsejo';
 import { str } from '../../../../ui/context';
 
 /** Marco normativo y tabla con las resoluciones. */
@@ -39,7 +39,7 @@ export function MarcoActa({ dias, casos, nombre }: { dias: Dias; casos: Caso[]; 
   );
 }
 
-export function CasoActa({ caso, nombre, brechas }: { caso: Caso; nombre: string; brechas: Brecha[] }) {
+export function CasoActa({ caso, nombre }: { caso: Caso; nombre: string }) {
   const medidas = [...(caso.medidas ?? []).map(medidaLabel), ...str(caso.medidas_texto).split('\n').map((x) => x.trim())].filter(Boolean);
   const fila = (label: string, v: string) =>
     v.trim() ? (
@@ -51,7 +51,7 @@ export function CasoActa({ caso, nombre, brechas }: { caso: Caso; nombre: string
     <section className="acta-caso">
       <h3>{nombre}</h3>
       {fila('Motivo del análisis', (caso.motivos ?? []).join('. '))}
-      {CRITERIOS.map((x) => fila(x.label, str(caso[x.id]) || (x.id === 'brecha' ? textoBrecha(brechas) : '')))}
+      {CRITERIOS.map((x) => fila(x.label, str(caso[x.id])))}
       {fila('Visión del estudiante', str(caso.vision_estudiante))}
       {fila('Visión del apoderado', str(caso.vision_apoderado))}
       {fila('Fuentes consideradas', str(caso.fuentes))}

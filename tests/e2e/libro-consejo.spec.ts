@@ -82,6 +82,18 @@ test('el docente ve solo sus cursos y no inicia el consejo', async ({ page, logi
   await expect(page.getByText('El consejo lo inicia UTP')).toBeVisible();
 });
 
+test('el acta trae solo lo escrito por el consejo', async ({ page, login, backend }) => {
+  sembrar(backend);
+  backend.seed('DB_LIBRO', 'course_events', [
+    { id: 'cev_a', kind: 'consejo_evaluacion', course_id: 'crs_1a', area: 'utp', date: `${backend.year}-12-18`, anio: backend.year, title: 'Consejo de promoción', author_id: 'usr_utp', participants: [], details: { casos: [{ student_id: 'stu_2', resolucion: 'repite', texto: 'Fundado' }] } },
+  ]);
+  await login('utp');
+  await page.goto('/#/libro/consejo/cev_a/acta');
+  const acta = page.getByRole('article');
+  await expect(acta).toContainText('Fundamento: Fundado');
+  await expect(acta).not.toContainText('Brecha');
+});
+
 test.describe('después del cambio de año', () => {
   test.use({ simulador: { now: Date.UTC(2026, 11, 27, 14, 0, 0), separate: true } });
 
