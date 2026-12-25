@@ -5,7 +5,8 @@
  * solo se ve y se escribe dentro de los cursos del JWT (`'*'` = todo el colegio). En `agreements`, `plans`
  * y `evidences` de un estudiante, el cliente debe enviar también `course_id`.
  *
- * Asistencia: el servidor valida los días y calcula los totales (`shared/attendance.ts`).
+ * Asistencia: el servidor valida los días y calcula los totales (`shared/attendance.ts`, `asistencia_rules.ts`).
+ * Un certificado sin estudiante (`evidences` con `scope_type: 'por_asignar'`) solo lo manejan quienes tienen todos los cursos.
  *
  * Calendario de evaluaciones (`evaluations`): lo ven quienes ven el curso (`libro.course_events` o
  * `libro.view_fichas`); lo registran quienes tienen `libro.course_events`, y cada autor edita las suyas
@@ -32,7 +33,7 @@
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
  */
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
-import { prepareAttendance } from '../../shared/attendance';
+import { porAsignar, prepareAttendanceRecord, prepareCertificate } from './asistencia_rules';
 import { prepareEvaluation } from './evaluation_rules';
 import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
 import { validation } from '../../shared/errors';
@@ -133,7 +134,7 @@ function canReadAgreement(u: SessionClaims, r: Record<string, unknown>, current?
 
 export function libroRecordFilter(u: SessionClaims, current?: AccessContext['current']): RecordFilter {
   return (table, r) => {
-    if (!isAdmin(u) && !inScope(u, courseOf(r))) return null;
+    if (!isAdmin(u) && !inScope(u, courseOf(r)) && !porAsignar(u, table, r)) return null;
     if (table === 'course_events') {
       const { pin_hash: _pin, ...rest } = r;
       return rest as HeadlessRecord;
@@ -198,8 +199,10 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
       continue;
     }
     if (!authorizeAcuerdo(op, cur, (id) => ctx.current('course_events').get(id))) return false;
-    if (op.expectedRev > 0 && (!cur || cur.rev !== op.expectedRev)) return false; // eliminado o desactualizado
-    if (cur && !isAdmin(u) && !inScope(u, courseOf(cur))) return false;
+    // Eliminado: sin permiso. Desactualizado: sigue hasta el motor, que responde CONFLICT (409), después de comprobar el
+    // acceso al registro vigente; así el cliente distingue un choque de una falta de permiso.
+    if (op.expectedRev > 0 && !cur) return false;
+    if (cur && !isAdmin(u) && !inScope(u, courseOf(cur)) && !porAsignar(u, op.table, cur)) return false;
     const authorField = AUTHOR_FIELD[op.table];
     if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
     if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) {
@@ -212,7 +215,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (op.table === 'agreements' && cur && !canReadAgreement(u, cur, ctx.current)) return false;
     if (op.op === 'delete') continue;
     const data = op.data ?? {};
-    if (!isAdmin(u) && !inScope(u, courseOf(data))) return false;
+    if (!isAdmin(u) && !inScope(u, courseOf(data)) && !porAsignar(u, op.table, data)) return false;
     if (!areaAllowed(u, op.table, str(data.area), str(data.kind))) return false;
   }
   return true;
@@ -242,9 +245,10 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       if (!['normal', 'area', 'restricted'].includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');
       // El archivo en Drive solo lo fija files.upload (o una importación): no se puede apuntar a otro archivo.
       for (const f of ['drive_id', 'file_name', 'mime_type', 'size']) data[f] = cur ? (cur[f] ?? null) : null;
+      return { ...op, data: prepareCertificate(data) };
     }
     if (op.table === 'attendance') {
-      const att = prepareAttendance(data, cur);
+      const att = prepareAttendanceRecord(data, cur);
       // Los totales son del año: tras el cierre, marcar un día de diciembre no puede sumar al año nuevo.
       if (ctx.year && !str(att.month).startsWith(`${ctx.year}-`)) throw validation(`El libro de ${ctx.year} solo recibe asistencia de ${ctx.year}`, { field: 'month' });
       return { ...op, data: att };

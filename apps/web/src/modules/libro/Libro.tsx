@@ -5,7 +5,7 @@
  * pestañas de las fichas o en «Más herramientas».
  */
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
@@ -24,6 +24,8 @@ import { LibroProvider, useLibro } from './RegistroModal';
 import { Registrar } from './Registrar';
 import { Card, Empty, Page, Plan, Status } from './ui';
 import './libro.css';
+
+const PorcentajeAsistencia = lazy(() => import('./areas/asistencia/PestanaEstudiante'));
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 
@@ -580,7 +582,14 @@ function Estudiante({ id }: { id: string }) {
           <Evidencias scope="student" scopeId={id} courseId={str(s?.course_id)} studentId={id} evidences={mine('evidences')} />
         </section>
       ) : null}
-      {tab === 'asistencia' ? <Asistencia courseId={str(s?.course_id)} students={s ? [s] : []} attendance={libro.data.attendance ?? []} /> : null}
+      {tab === 'asistencia' && s ? (
+        <>
+          <Suspense fallback={<p className="muted">Cargando…</p>}>
+            <PorcentajeAsistencia student={s} />
+          </Suspense>
+          <Asistencia courseId={str(s.course_id)} students={[s]} attendance={libro.data.attendance ?? []} />
+        </>
+      ) : null}
       {tab === 'notas' ? <Notas grades={mine('grades')} /> : null}
       {tab === 'historial' && s ? <Historial s={s} users={users} courses={byId(core.data.courses ?? [])} /> : null}
       {tab === 'ficha' && s ? <FichaMatricula s={s} courses={byId(core.data.courses ?? [])} /> : null}
