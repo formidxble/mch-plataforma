@@ -15,7 +15,8 @@
  * asignan y editan todo; quien tiene una sección asignada (`responsible_id`) solo escribe la suya y no la reasigna.
  *
  * Resultados de evaluaciones externas (`results`: DIA, dominio lector, prebásica…): los ve `libro.view_fichas` en sus
- * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos.
+ * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos. Las conclusiones y la lista de
+ * atención las edita cualquiera de ellos en su curso (`results_rules.ts`).
  *
  * Confidencialidad (`student_events`, `evidences`):
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
@@ -29,6 +30,7 @@
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { prepareAttendance } from '../../shared/attendance';
 import { prepareEvaluation } from './evaluation_rules';
+import { prepareResult, soloNotasDeResultado } from './results_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -167,7 +169,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (op.expectedRev > 0 && (!cur || cur.rev !== op.expectedRev)) return false; // eliminado o desactualizado
     if (cur && !isAdmin(u) && !inScope(u, courseOf(cur))) return false;
     const authorField = AUTHOR_FIELD[op.table];
-    if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
+    if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !(op.table === 'results' && op.op !== 'delete' && soloNotasDeResultado(cur, op.data ?? {}))) return false;
     if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) {
       // Solo la sección que tiene asignada, sin cambiarla de curso, ficha, sección ni responsable.
       if (!cur || cur.responsible_id !== u.sub || op.op === 'delete') return false;
@@ -209,6 +211,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       if (ctx.year && !str(att.month).startsWith(`${ctx.year}-`)) throw validation(`El libro de ${ctx.year} solo recibe asistencia de ${ctx.year}`, { field: 'month' });
       return { ...op, data: att };
     }
+    if (op.table === 'results') return { ...op, data: prepareResult(u, data, cur, new Date().toISOString()) };
     if (op.table === 'evaluations') return { ...op, data: prepareEvaluation(data) };
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
