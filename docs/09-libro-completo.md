@@ -1,0 +1,46 @@
+# 09 · Libro de Clases completo (funciones de la Trayectoria anterior)
+
+El Libro nuevo reemplaza por completo a la Trayectoria v1 y v2: no hay enlace a «versión anterior». Este documento fija
+dónde vive cada función y el formato de los datos que comparten las áreas. Actualiza las decisiones de `docs/06 §2`: el
+colegio pidió conservar todas las funciones, reescritas desde cero.
+
+## Áreas (`apps/web/src/modules/libro/areas/<área>`)
+
+| Área | Ruta | Reemplaza |
+|---|---|---|
+| Entrevistas | `/libro/entrevistas` | agenda, calendario, no asistió, registro por profesional, profesores jefes, metas, entrevistas previas y firmadas |
+| Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados, control |
+| Enfermería | `/libro/enfermeria` | atención rápida, accidente escolar, declaraciones, estadísticas |
+| Cartas y actas | `/libro/cartas` | formatos, cartas, actas firmadas |
+| PIE y planes | `/libro/pie` | planes individuales y de curso, PAI/PACI, Decreto 67, documentos PIE |
+| Ficha de traspaso | `/libro/traspaso` | ficha por secciones, asignaciones, plazo, curso nuevo, cierre de ciclo |
+| Riesgos | `/libro/riesgos` | riesgos académicos y de convivencia del curso |
+| Resultados | `/libro/resultados` | DIA, condiciones, dominio lector, prebásica |
+| Reuniones | `/libro/reuniones` | reuniones de nivel con PIN, casos, acta, cierre |
+| Consejo | `/libro/consejo` | consejo de promoción (Decreto 67), informe y acta |
+| Cursos sin reportes | `/libro/sin-reportes` | estudiantes sin registros y resumen de cursos |
+| Informes | `/libro/informes` | imprimir y reportes, presentaciones, historial de funcionario |
+| Mis acciones | `/libro/mis-acciones` | lo registrado por cada persona |
+| Cargas masivas | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
+| Configuración | `/libro/configuracion` | plantillas, correos, firmantes, metas, normativas |
+
+## Formatos compartidos
+
+Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
+
+- **Entrevista agendada:** `agreements` con `kind: 'entrevista'`, `due_date`, `time`, `status` y, si no se realizó, `outcome: { asistio: false, motivo, reagendada_a }`.
+- **Entrevistas en papel:** van en `results` con `kind: 'entrevistas_previas'`, `periodo: 'AAAA'` y `filas: [{ student_id, conteos: { profesor_jefe, inspectoria, utp, convivencia, pie, psicologia, otro } }]` por curso.
+- **Accidente escolar:** `student_events` de enfermería con `flags.seguro_escolar: true` y `details.seguro` (hora, lugar, tipo, circunstancias, testigos, `activado`, `declaracion_evidence_id`).
+- **Justificación de inasistencia:** en `attendance.days` el estado `J`; el respaldo en `evidences` (`kind: 'certificado_medico'` o `'justificativo'`, `cert_dates: { inicio, termino, dias_habiles }`). Los días justificados que solo existen como total van en `attendance.totals.justificados`.
+- **Plan:** `plans` con `type` (`apoyo`, `pai`, `paci`, `dec67`, `convivencia`, `curso`…), `objective`, `actions: [{ texto, responsable_id, plazo, estado }]`, `strategies[]`, `evaluation[]`, `signatures: [{ cargo, nombre, fecha }]`, `approval`, `socializado_el`, `details` propio del tipo y `evidence_ids[]`.
+- **Ficha de curso:** `course_sections`, una fila por sección. `ficha: 'traspaso_AAAA' | 'riesgos_AAAA' | 'plan_AAAA'`, `seccion`, `status: 'pendiente' | 'en_proceso' | 'lista'`, `due_date`, `texto`, `items: [{ texto, student_id? }]`, `data`. La conclusión final sigue siendo un `course_events` `cierre_traspaso`.
+- **Curso nuevo:** `course_sections` con `ficha: 'traspaso_AAAA'`, `seccion: 'curso_nuevo'` y `data: { nombre, course_id, student_ids[] }`.
+- **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
+- **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
+- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`.
+
+## Reglas
+
+- La confidencialidad del servidor manda: un informe, resumen o texto para IA nunca incluye registros con `restricted: true`.
+- IA solo con `ai.complete` y texto anonimizado (`lib/anonymize.ts`), con revisión humana antes de guardar.
+- Se imprime con hojas de estilo de impresión (PDF del navegador). Sin OCR ni lectura de colores o negritas de Excel.

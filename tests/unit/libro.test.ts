@@ -411,3 +411,30 @@ describe('API_LIBRO · calendario de evaluaciones', () => {
     expect(code(post(ENF, 'sync', { tables: ['evaluations'] }))).toBe('FORBIDDEN');
   });
 });
+
+describe('ficha de curso por secciones y resultados', () => {
+  const up = (table: string, id: string, expectedRev: number, d: Record<string, unknown>) => ({ ops: [{ table, op: 'upsert', id, expectedRev, data: d }] });
+  const cse = { course_id: 'crs_1a', ficha: 'traspaso_2026', seccion: 'convivencia', responsible_id: 'usr_doc', status: 'pendiente', texto: '' };
+
+  it('UTP crea y asigna; el responsable solo escribe la suya y no la reasigna', () => {
+    expect(code(post(DOC, 'mutate', up('course_sections', 'cse_1', 0, cse)))).toBe('FORBIDDEN');
+    const rev = (post(UTP, 'mutate', up('course_sections', 'cse_1', 0, cse)) as ApiSuccess).rev!;
+    expect(code(post(DOC_B, 'mutate', up('course_sections', 'cse_1', rev, { ...cse, texto: 'x' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', up('course_sections', 'cse_1', rev, { ...cse, responsible_id: 'usr_docb' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'course_sections', op: 'delete', id: 'cse_1', expectedRev: rev }] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', up('course_sections', 'cse_1', rev, { ...cse, texto: 'Avance', status: 'lista' })))).toBe('OK');
+    expect(rows(DOC_B, 'course_sections')).toHaveLength(1);
+    expect(rows(DOC_2, 'course_sections')).toHaveLength(0);
+    expect(code(post(ENF, 'sync', { tables: ['course_sections'] }))).toBe('FORBIDDEN');
+  });
+
+  it('los resultados respetan el curso y la autoría', () => {
+    const res = { course_id: 'crs_1a', kind: 'dia', asignatura: 'mat', periodo: 'inicial', author_id: 'usr_otro' };
+    expect(code(post(DOC_2, 'mutate', up('results', 'res_1', 0, res)))).toBe('FORBIDDEN');
+    const rev = (post(DOC, 'mutate', up('results', 'res_1', 0, res)) as ApiSuccess).rev!;
+    expect(rows(DOC, 'results')[0]!.author_id).toBe('usr_doc');
+    expect(code(post(DOC_B, 'mutate', up('results', 'res_1', rev, res)))).toBe('FORBIDDEN');
+    expect(rows(DOC_2, 'results')).toHaveLength(0);
+    expect(code(post(ENF, 'sync', { tables: ['results'] }))).toBe('FORBIDDEN');
+  });
+});

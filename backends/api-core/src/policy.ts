@@ -8,6 +8,7 @@
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
+ * - `libro_config` (plantillas, firmantes, metas y normativas del Libro; sin datos de estudiantes): quien usa el Libro.
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
  *
  * Escritura (`mutate`):
@@ -57,6 +58,7 @@ const WRITE_PERM: Record<string, string[]> = {
   staffing_teachers: ['core.dotacion'],
   staffing_assignments: ['core.dotacion'],
   staffing_sessions: ['core.dotacion'],
+  libro_config: ['libro.edit_fichas'],
   leave_requests: ['core.gestion_edit'],
   space_bookings: ['core.gestion_edit'],
 };
@@ -84,6 +86,7 @@ function canReadTable(u: SessionClaims, table: string): boolean {
   if (table === 'students') return canReadStudents(u);
   if (table === 'pme_projects' || table === 'pme_tasks') return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
   if (table.startsWith('staffing_')) return anyPerm(u, ['core.dotacion']);
+  if (table === 'libro_config') return anyPerm(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']);
   return isAdmin(u);
 }
 
@@ -171,6 +174,7 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   staffing_teachers: ['core.dotacion'],
   staffing_assignments: ['core.dotacion'],
   staffing_sessions: ['core.dotacion'],
+  libro_config: ['core.imports'],
 };
 
 /** Campos que una importación no borra si no los trae: una nómina nueva no debe hacer pasar de curso dos veces. */

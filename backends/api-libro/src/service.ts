@@ -18,6 +18,8 @@ export const LIBRO_IMPORT_TABLES: Record<string, string[]> = {
   grades: ['core.imports'],
   plans: ['core.imports'],
   evidences: ['core.imports'],
+  course_sections: ['core.imports'],
+  results: ['core.imports'],
 };
 
 export function libroService(io: { drive: () => DriveApi; http: () => HttpClient; mail: () => MailSender }) {

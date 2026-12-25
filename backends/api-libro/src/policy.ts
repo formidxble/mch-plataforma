@@ -11,6 +11,12 @@
  * `libro.view_fichas`); lo registran quienes tienen `libro.course_events`, y cada autor edita las suyas
  * (UTP con `libro.edit_fichas` y admin, todas).
  *
+ * Ficha de curso por secciones (`course_sections`): la ve quien ve el curso; UTP con `libro.edit_fichas` y admin crean,
+ * asignan y editan todo; quien tiene una sección asignada (`responsible_id`) solo escribe la suya y no la reasigna.
+ *
+ * Resultados de evaluaciones externas (`results`: DIA, dominio lector, prebásica…): los ve `libro.view_fichas` en sus
+ * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos.
+ *
  * Confidencialidad (`student_events`, `evidences`):
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
  * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`. El resto con acceso al
@@ -90,8 +96,10 @@ function canReadTable(u: SessionClaims, table: string): boolean {
     case 'plans':
     case 'agreements':
     case 'evidences':
+    case 'results':
       return hasPerm(u, 'libro.view_fichas');
     case 'course_events':
+    case 'course_sections':
     case 'evaluations':
       return hasPerm(u, 'libro.course_events') || hasPerm(u, 'libro.view_fichas');
     default:
@@ -121,7 +129,9 @@ function writePerm(u: SessionClaims, table: string): boolean {
     case 'evidences':
       return hasPerm(u, 'libro.create_events');
     case 'course_events':
+    case 'course_sections':
     case 'evaluations':
+    case 'results':
       return hasPerm(u, 'libro.course_events');
     case 'attendance':
       return hasPerm(u, 'libro.attendance_edit');
@@ -147,7 +157,7 @@ function areaAllowed(u: SessionClaims, table: string, area: string, kind: string
 }
 
 /** Campo de autoría por tabla (solo el autor o quien tenga `libro.edit_fichas` edita lo ajeno). */
-const AUTHOR_FIELD: Record<string, string> = { student_events: 'author_id', course_events: 'author_id', evaluations: 'author_id', evidences: 'uploaded_by' };
+const AUTHOR_FIELD: Record<string, string> = { student_events: 'author_id', course_events: 'author_id', evaluations: 'author_id', results: 'author_id', evidences: 'uploaded_by' };
 
 export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') return ctx.tables.every((t) => canReadTable(u, t));
@@ -158,6 +168,11 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (cur && !isAdmin(u) && !inScope(u, courseOf(cur))) return false;
     const authorField = AUTHOR_FIELD[op.table];
     if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
+    if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) {
+      // Solo la sección que tiene asignada, sin cambiarla de curso, ficha, sección ni responsable.
+      if (!cur || cur.responsible_id !== u.sub || op.op === 'delete') return false;
+      if (['course_id', 'ficha', 'seccion', 'responsible_id'].some((f) => op.data?.[f] !== cur[f])) return false;
+    }
     if (cur && CONFIDENTIAL_TABLES.has(op.table) && confidentialAccess(u, cur) !== 'full') return false;
     if (op.op === 'delete') continue;
     const data = op.data ?? {};

@@ -5,7 +5,7 @@
  * pestañas de las fichas o en «Más herramientas».
  */
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
@@ -14,6 +14,7 @@ import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
+import { areaDe, PESTANAS_CURSO, PESTANAS_ESTUDIANTE } from './areas';
 import { EventForm } from './EventForm';
 import { Historial } from './Historial';
 import { Alertas, AgendarEntrevista, Inicio } from './Inicio';
@@ -51,6 +52,13 @@ function Vista({ path }: { path: string }) {
   if (student) return <Estudiante id={student.id!} />;
   if (path === '/estudiantes') return <Estudiantes />;
   if (path === '/acuerdos') return <Acuerdos />;
+  const Area = areaDe(path);
+  if (Area)
+    return (
+      <Suspense fallback={<p className="muted">Cargando…</p>}>
+        <Area path={path} />
+      </Suspense>
+    );
   return <Cursos />;
 }
 
@@ -158,7 +166,9 @@ function Curso({ id }: { id: string }) {
     ...(tables.includes('course_events') ? [{ id: 'paneo', label: 'Paneo y reuniones' }] : []),
     ...(tables.includes('agreements') ? [{ id: 'acuerdos', label: 'Acuerdos' }] : []),
     ...(tables.includes('evidences') && can(user, 'libro.view_fichas') ? [{ id: 'documentos', label: 'Documentos y DIA' }] : []),
+    ...PESTANAS_CURSO.filter((p) => p.visible(user)).map(({ id: t, label }) => ({ id: t, label })),
   ];
+  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user))?.Component;
 
   const empezar = (m: 'A' | 'T') => {
     setTab('resumen');
@@ -267,6 +277,11 @@ function Curso({ id }: { id: string }) {
         </div>
       ) : null}
       {tab === 'asistencia' ? <Asistencia courseId={id} students={students} attendance={libro.data.attendance ?? []} /> : null}
+      {Extra && course ? (
+        <Suspense fallback={<p className="muted">Cargando…</p>}>
+          <Extra course={course} students={students} />
+        </Suspense>
+      ) : null}
       {tab === 'paneo' ? (
         <>
           {can(user, 'libro.course_events') ? (
@@ -395,7 +410,9 @@ function Estudiante({ id }: { id: string }) {
         ]
       : []),
     ...(!quick && (info.archivedYears ?? []).length ? [{ id: 'historial', label: 'Años anteriores' }] : []),
+    ...PESTANAS_ESTUDIANTE.filter((p) => p.visible(user)).map(({ id: t, label }) => ({ id: t, label })),
   ];
+  const Extra = PESTANAS_ESTUDIANTE.find((p) => p.id === tab && p.visible(user))?.Component;
 
   if (!s && !studentsT.loading) return <Page title="Estudiante">{<Empty>No se encontró el estudiante o no está en sus cursos.</Empty>}</Page>;
   const flags = obj(s?.flags);
@@ -567,6 +584,11 @@ function Estudiante({ id }: { id: string }) {
       {tab === 'notas' ? <Notas grades={mine('grades')} /> : null}
       {tab === 'historial' && s ? <Historial s={s} users={users} courses={byId(core.data.courses ?? [])} /> : null}
       {tab === 'ficha' && s ? <FichaMatricula s={s} courses={byId(core.data.courses ?? [])} /> : null}
+      {Extra && s ? (
+        <Suspense fallback={<p className="muted">Cargando…</p>}>
+          <Extra student={s} />
+        </Suspense>
+      ) : null}
     </Page>
   );
 }

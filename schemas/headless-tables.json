@@ -64,6 +64,11 @@
           "idPrefix": "sts_",
           "indexColumns": ["id", "rev", "anio", "unidad", "dia", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "libro_config": {
+          "idPrefix": "lcf_",
+          "indexColumns": ["id", "rev", "clave", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
         }
       }
     },
@@ -177,6 +182,16 @@
         "evaluations": {
           "idPrefix": "evl_",
           "indexColumns": ["id", "rev", "date", "course_id", "asignatura", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "course_sections": {
+          "idPrefix": "cse_",
+          "indexColumns": ["id", "rev", "course_id", "ficha", "seccion", "responsible_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "results": {
+          "idPrefix": "res_",
+          "indexColumns": ["id", "rev", "course_id", "kind", "asignatura", "periodo", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
         }
       }
