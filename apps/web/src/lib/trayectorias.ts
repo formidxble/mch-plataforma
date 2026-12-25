@@ -42,7 +42,11 @@ export function courseRank(cat: Catalog): (curso: string) => number {
   return (curso) => order.get(curso) ?? 999;
 }
 
-const codeOrder = (a: CatEstandar, b: CatEstandar) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true });
+/** Orden de lectura de los estándares: por línea (Números, Álgebra, Geometría, Medición, Datos; Localizar, Interpretar, Reflexionar) y código. */
+export const codeOrder = (a: CatEstandar, b: CatEstandar) => {
+  const rank = (s: CatEstandar) => Object.keys(FAMILY_LABEL).indexOf(lineOf(s)) + 1 || 99;
+  return rank(a) - rank(b) || a.codigo.localeCompare(b.codigo, 'es', { numeric: true });
+};
 
 export function pruebas(cat: Catalog): Prueba[] {
   const rank = courseRank(cat);

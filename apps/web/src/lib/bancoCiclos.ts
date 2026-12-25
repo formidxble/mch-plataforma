@@ -26,6 +26,8 @@ export const cicloPath = (ciclo: string): string => CICLOS.find((c) => c.id === 
 export const cicloDePath = (path: string): string => CICLOS.find((c) => c.path === path)?.id ?? '';
 
 const NIVEL_CICLO: Record<string, string> = { k: '1° Ciclo', pk: '1° Ciclo', '1b': '1° Ciclo', '2b': '1° Ciclo', '3b': '1° Ciclo', '4b': '1° Ciclo', '5b': '2° Ciclo', '6b': '2° Ciclo', '7b': '2° Ciclo', '8b': '2° Ciclo', '1m': 'Enseñanza Media', '2m': 'Enseñanza Media', '3m': 'Enseñanza Media', '4m': 'Enseñanza Media', '3m4m': 'Enseñanza Media', hc: 'Enseñanza Media' };
+/** Ciclo de un curso del catálogo (`4b` → «1° Ciclo»). */
+export const cicloDeNivel = (nivel: string): string => NIVEL_CICLO[nivel] ?? '';
 
 /** Ciclo del material: el guardado o, si falta, el que corresponde a su curso. */
 export function cicloOf(m: Rec): string {

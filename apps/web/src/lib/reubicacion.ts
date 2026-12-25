@@ -37,6 +37,8 @@ export interface LogEntry {
   by: string;
   action: RelocationAction | 'deshacer' | 'publicar';
   reason: string;
+  /** Quién avisó del error (texto libre, opcional; sin datos de estudiantes). */
+  reported_by?: string;
   from?: Place;
   to?: Place;
 }

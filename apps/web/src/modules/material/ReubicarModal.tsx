@@ -26,6 +26,7 @@ export function ReubicarModal({ material: m, data, onClose }: { material: Rec; d
   const [unidad, setUnidad] = useState(unitKey(m) || '1');
   const [oas, setOas] = useState<string[]>(Array.isArray(m.oas) ? (m.oas as string[]) : []);
   const [reason, setReason] = useState('');
+  const [reporter, setReporter] = useState('');
   const [busy, setBusy] = useState(false);
 
   const inCat = (c: string) => Boolean(index?.cat.cursos.some((x) => x.id === c));
@@ -87,7 +88,7 @@ export function ReubicarModal({ material: m, data, onClose }: { material: Rec; d
 
   const submit = async () => {
     setBusy(true);
-    const entry = { at: new Date().toISOString(), by: user.id, reason: reason.trim() };
+    const entry = { at: new Date().toISOString(), by: user.id, reason: reason.trim(), ...(reporter.trim() ? { reported_by: reporter.trim() } : {}) };
     try {
       if (action === 'reubicar') {
         const ok = await run(() => sync.mutate([{ table: 'materials', op: 'upsert', id: m.id, expectedRev: Number(m.rev ?? 0), data: relocated(m, target, { ...entry, reason: entry.reason || 'Reubicación curricular solicitada por UTP' }) }]), `Reubicado a ${placeText(target, names)}.`);
@@ -225,6 +226,10 @@ export function ReubicarModal({ material: m, data, onClose }: { material: Rec; d
         <label className="mt-field">
           <span className="mt-step">Motivo / observación</span>
           <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder={action === 'reubicar' ? 'Ej. El encabezado corresponde a 3° Medio Unidad 2' : action === 'pii' ? 'Sin copiar los datos personales' : 'Ej. Archivo repetido o no corresponde al nivel'} />
+        </label>
+        <label className="mt-field">
+          <span className="mt-step">Reportado por (opcional)</span>
+          <input value={reporter} onChange={(e) => setReporter(e.target.value)} maxLength={80} placeholder="Ej. Docente de 3° Medio o UTP" />
         </label>
         <div className="mt-dialog-foot">
           <button className="mt-btn" onClick={onClose}>

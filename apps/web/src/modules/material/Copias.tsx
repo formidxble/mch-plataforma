@@ -1,20 +1,22 @@
 /**
- * Impresión y copias: el docente pide fotocopias de un material del banco o de un archivo propio, y quien
- * atiende el multicopiado (permiso `material.copies`) las toma, las marca listas y entregadas.
+ * Enviar material a copiar: el docente prepara la solicitud de fotocopiado (de Mi planificación, del banco o con un
+ * enlace propio) y la envía; queda en su historial y en la cola de quien atiende el multicopiado (permiso
+ * `material.copies`), que la toma, la marca lista y entregada. También puede copiar el texto o abrir un correo.
  */
-import { Copy, Plus, Printer } from 'lucide-react';
-import { useState } from 'react';
+import { Copy, Mail, Printer, Send } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { displayName, driveLinks } from '../../lib/banco';
 import { COLORS, FINISH, formatText, nextStatus, queue, QUEUE_FILTERS, requestText, SIDES, statusLabel, statusTone, totals, urgency, validateRequest, type QueueFilter } from '../../lib/copias';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
-import { Badge, Empty, Modal, Page, Status, Table, Tabs, TextArea, TextInput } from '../../ui/kit';
+import { Badge, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { PrintDoc } from '../gestion/PrintDoc';
+import { MtField, MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 
 let pendingMaterials: string[] | null = null;
-/** Abre «Impresión y copias» con una solicitud nueva para esos materiales del banco. */
+/** Abre «Enviar material a copiar» con una solicitud nueva para esos materiales del banco. */
 export function openCopiasWith(materialIds: string[]): void {
   pendingMaterials = materialIds;
   navigate('/copias');
@@ -31,32 +33,23 @@ const tomorrow = () => {
 };
 const fmt = (d: unknown) => (typeof d === 'string' && d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '—');
 
-function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
-  return (
-    <span className="seg-buttons" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} className={`seg-btn ${value === o.value ? 'on' : ''}`} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-          {o.label}
-        </button>
-      ))}
-    </span>
-  );
-}
-
 export function Copias() {
-  const { user, toast } = useApp();
+  const { user } = useApp();
+  const copy = useCopy();
   const t = useTables(['copy_requests']);
   const mats = useTables(['materials']);
-  const core = useTables(['users']);
+  const core = useTables(['users', 'courses']);
   const processor = can(user, 'material.copies');
-  const [tab, setTab] = useState(processor ? 'cola' : 'mias');
-  const [filter, setFilter] = useState<QueueFilter>('activas');
-  const [editing, setEditing] = useState<{ rec: Rec | null; materials: string[] } | null>(() => {
-    const m = pendingMaterials;
+  const [preselected] = useState<string[]>(() => {
+    const m = pendingMaterials ?? [];
     pendingMaterials = null;
-    return m ? { rec: null, materials: m } : null;
+    return m;
   });
+  const [tab, setTab] = useState<'solicitar' | 'cola'>(processor && !preselected.length ? 'cola' : 'solicitar');
+  const [filter, setFilter] = useState<QueueFilter>('activas');
+  const [editing, setEditing] = useState<Rec | null>(null);
   const users = byId(core.data.users ?? []);
+  const courses = useMemo(() => (core.data.courses ?? []).filter((c) => c.status !== 'inactivo').sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name), 'es')), [core.data.courses]);
   const materials = mats.data.materials ?? [];
   const all = t.data.copy_requests ?? [];
   const mine = queue(
@@ -66,109 +59,164 @@ export function Copias() {
   const list = queue(all, filter);
   const sum = totals(list);
   const who = (r: Rec) => personName(users.get(str(r.author_id))) || '—';
-
-  const copyText = async (r: Rec) => {
-    try {
-      await navigator.clipboard.writeText(requestText(r, who(r)));
-      toast('Solicitud copiada.', 'ok');
-    } catch {
-      toast('No se pudo copiar.', 'error');
-    }
-  };
+  const copyText = (r: Rec) => copy(requestText(r, who(r)), 'Solicitud copiada.');
 
   return (
-    <Page
-      title="Impresión y copias"
-      subtitle={processor ? 'Solicitudes de fotocopiado del colegio' : 'Pida fotocopias del material de sus clases'}
-      actions={
-        <>
-          {processor && tab === 'cola' ? (
-            <button className="ghost" onClick={() => window.print()}>
-              <Printer size={15} aria-hidden="true" /> Imprimir cola
+    <section className="mt-page" aria-label="Enviar material a copiar">
+      <MtHead
+        title="Enviar material a copiar"
+        subtitle="Prepara solicitudes de fotocopiado desde Mi planificación o con un enlace externo."
+        actions={
+          <>
+            {processor && tab === 'cola' ? (
+              <button className="mt-btn sm" onClick={() => window.print()}>
+                <Printer size={14} aria-hidden="true" /> Imprimir cola
+              </button>
+            ) : null}
+            <button className="mt-btn sm" onClick={() => navigate('/banco')}>
+              Ir al Banco Docente
             </button>
-          ) : null}
-          <button onClick={() => setEditing({ rec: null, materials: [] })}>
-            <Plus size={15} aria-hidden="true" /> Nueva solicitud
-          </button>
-        </>
-      }
-    >
+          </>
+        }
+      />
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
       {processor ? (
-        <Tabs
-          tabs={[
-            { id: 'cola', label: 'Cola de impresión' },
-            { id: 'mias', label: 'Mis solicitudes' },
-          ]}
+        <MtTabs
+          label="Secciones"
+          className="tabs"
           value={tab}
           onChange={setTab}
+          tabs={[
+            { id: 'solicitar', label: 'Solicitar copias' },
+            { id: 'cola', label: `Cola de impresión (${queue(all, 'activas').length})` },
+          ]}
         />
       ) : null}
+
       {tab === 'cola' && processor ? (
-        <>
-          <div className="row wrap filters">
-            <Seg label="Estado" value={filter} options={QUEUE_FILTERS} onChange={setFilter} />
-            <span className="muted small" role="status">
-              {sum.solicitudes} {sum.solicitudes === 1 ? 'solicitud' : 'solicitudes'} · {sum.copias} copias
-            </span>
+        <div className="mt-panel mt-list-panel">
+          <div className="mt-panel-head">
+            <h2 className="mt-panel-title">
+              <Printer size={17} aria-hidden="true" /> Cola de impresión
+            </h2>
+            <div className="mt-panel-tools">
+              <MtPills label="Estado" value={filter} options={QUEUE_FILTERS.map((f) => ({ value: f.value, label: f.label }))} onChange={setFilter} />
+              <span className="mt-summary" role="status">
+                {sum.solicitudes} {sum.solicitudes === 1 ? 'solicitud' : 'solicitudes'} · {sum.copias} copias
+              </span>
+            </div>
           </div>
           <PrintDoc title="Cola de impresión" subtitle={`${QUEUE_FILTERS.find((f) => f.value === filter)!.label} · ${fmt(today())}`} printOnlyHead>
             {list.length === 0 ? (
-              <Empty>No hay solicitudes en esta lista.</Empty>
+              <p className="mt-muted center">No hay solicitudes en esta lista.</p>
             ) : (
-              <Table
-                head={['Entrega', 'Solicita', 'Material', 'Curso', 'Copias', 'Formato', 'Estado', '']}
-                rows={list.map((r) => [
-                  <span className="cpy-date">
-                    {fmt(r.needed_by)} {urgency(r, today()) === 'atrasada' ? <Badge tone="danger">Atrasada</Badge> : urgency(r, today()) === 'hoy' ? <Badge tone="warn">Hoy</Badge> : null}
-                  </span>,
-                  who(r),
-                  <MaterialCell r={r} materials={materials} />,
-                  str(r.curso) || '—',
-                  <strong>{Number(r.copias) || 0}</strong>,
-                  <span className="small">
-                    {formatText(r)}
-                    {r.paginas ? <span className="block muted">Págs. {str(r.paginas)}</span> : null}
-                    {r.observaciones ? <span className="block muted">{str(r.observaciones)}</span> : null}
-                  </span>,
-                  <StatusCell r={r} />,
-                  <QueueActions r={r} onCopy={() => void copyText(r)} />,
-                ])}
-              />
+              <div className="mt-table-wrap">
+                <table className="mt-table">
+                  <thead>
+                    <tr>
+                      <th>Entrega</th>
+                      <th>Solicita</th>
+                      <th>Material</th>
+                      <th>Curso</th>
+                      <th>Copias</th>
+                      <th>Formato</th>
+                      <th>Estado</th>
+                      <th className="right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.map((r) => (
+                      <tr key={r.id}>
+                        <td className="tabular nowrap">
+                          {fmt(r.needed_by)} {urgency(r, today()) === 'atrasada' ? <Badge tone="danger">Atrasada</Badge> : urgency(r, today()) === 'hoy' ? <Badge tone="warn">Hoy</Badge> : null}
+                        </td>
+                        <td>{who(r)}</td>
+                        <td>
+                          <MaterialCell r={r} materials={materials} />
+                        </td>
+                        <td>{str(r.curso) || '—'}</td>
+                        <td className="tabular">
+                          <strong>{Number(r.copias) || 0}</strong>
+                        </td>
+                        <td className="small">
+                          {formatText(r)}
+                          {r.paginas ? <span className="block mt-muted small">Págs. {str(r.paginas)}</span> : null}
+                          {r.observaciones ? <span className="block mt-muted small">{str(r.observaciones)}</span> : null}
+                        </td>
+                        <td>
+                          <StatusCell r={r} />
+                        </td>
+                        <td>
+                          <QueueActions r={r} onCopy={() => copyText(r)} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </PrintDoc>
-        </>
+        </div>
       ) : (
         <>
-          {mine.length === 0 ? (
-            <Empty>Aún no ha pedido copias. Use «Nueva solicitud» o «Solicitar copias» desde el banco o la cesta.</Empty>
-          ) : (
-            <Table
-              head={['Entrega', 'Material', 'Curso', 'Copias', 'Formato', 'Estado', '']}
-              rows={mine.map((r) => [
-                fmt(r.needed_by),
-                <MaterialCell r={r} materials={materials} />,
-                str(r.curso) || '—',
-                Number(r.copias) || 0,
-                <span className="small">{formatText(r)}</span>,
-                <StatusCell r={r} />,
-                <span className="row nowrap">
-                  <button className="ghost small" onClick={() => void copyText(r)} aria-label={`Copiar texto de ${str(r.recurso)}`}>
-                    <Copy size={13} aria-hidden="true" />
-                  </button>
-                  {r.status === 'pendiente' || !r.status ? (
-                    <button className="ghost small" onClick={() => setEditing({ rec: r, materials: [] })}>
-                      Editar
-                    </button>
-                  ) : null}
-                </span>,
-              ])}
-            />
-          )}
+          <CopyForm key={editing?.id ?? 'nueva'} rec={editing} preselected={editing ? [] : preselected} materials={materials} courses={courses} onDone={() => setEditing(null)} />
+          <div className="mt-panel mt-list-panel">
+            <div className="mt-panel-head">
+              <h2 className="mt-panel-title">
+                <Printer size={17} aria-hidden="true" /> Historial de solicitudes ({mine.length})
+              </h2>
+            </div>
+            {mine.length === 0 ? (
+              <p className="mt-muted center">Las solicitudes que envíes quedarán guardadas aquí y las verá quien atiende el multicopiado.</p>
+            ) : (
+              <div className="mt-table-wrap">
+                <table className="mt-table">
+                  <thead>
+                    <tr>
+                      <th>Entrega</th>
+                      <th>Material</th>
+                      <th>Curso</th>
+                      <th>Copias</th>
+                      <th>Formato</th>
+                      <th>Estado</th>
+                      <th className="right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mine.map((r) => (
+                      <tr key={r.id}>
+                        <td className="tabular">{fmt(r.needed_by)}</td>
+                        <td>
+                          <MaterialCell r={r} materials={materials} />
+                        </td>
+                        <td>{str(r.curso) || '—'}</td>
+                        <td className="tabular">{Number(r.copias) || 0}</td>
+                        <td className="small">{formatText(r)}</td>
+                        <td>
+                          <StatusCell r={r} />
+                        </td>
+                        <td>
+                          <span className="mt-row-actions">
+                            <button className="mt-btn xs" onClick={() => copyText(r)} aria-label={`Copiar texto de ${str(r.recurso)}`}>
+                              <Copy size={12} aria-hidden="true" />
+                            </button>
+                            {r.status === 'pendiente' || !r.status ? (
+                              <button className="mt-btn xs" onClick={() => (setEditing(r), window.scrollTo?.({ top: 0, behavior: 'smooth' }))}>
+                                Editar
+                              </button>
+                            ) : null}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </>
       )}
-      {editing ? <CopyForm rec={editing.rec} preselected={editing.materials} materials={materials} onClose={() => setEditing(null)} /> : null}
-    </Page>
+    </section>
   );
 }
 
@@ -188,7 +236,7 @@ function StatusCell({ r }: { r: Rec }) {
   return (
     <span>
       <Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge>
-      {r.status_note ? <span className="block muted small">{str(r.status_note)}</span> : null}
+      {r.status_note ? <span className="block mt-muted small">{str(r.status_note)}</span> : null}
     </span>
   );
 }
@@ -202,28 +250,30 @@ function QueueActions({ r, onCopy }: { r: Rec; onCopy: () => void }) {
     if (note !== null) void set('rechazada', note.trim());
   };
   return (
-    <span className="row nowrap cpy-actions">
+    <span className="mt-row-actions">
       {next ? (
-        <button className="small" onClick={() => void set(next.value)}>
+        <button className="mt-btn xs primary" onClick={() => void set(next.value)}>
           {next.label}
         </button>
       ) : null}
       {r.status === 'pendiente' || r.status === 'en_proceso' || !r.status ? (
-        <button className="ghost small danger" onClick={reject}>
+        <button className="mt-btn xs" onClick={reject}>
           Rechazar
         </button>
       ) : null}
-      <button className="ghost small" onClick={onCopy} aria-label={`Copiar texto de ${str(r.recurso)}`}>
-        <Copy size={13} aria-hidden="true" />
+      <button className="mt-btn xs" onClick={onCopy} aria-label={`Copiar texto de ${str(r.recurso)}`}>
+        <Copy size={12} aria-hidden="true" />
       </button>
     </span>
   );
 }
 
-function CopyForm({ rec, preselected, materials, onClose }: { rec: Rec | null; preselected: string[]; materials: Rec[]; onClose: () => void }) {
+/** Panel «Datos de la solicitud» (nueva o en edición). */
+function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec | null; preselected: string[]; materials: Rec[]; courses: Rec[]; onDone: () => void }) {
   const { sync, run } = useApp();
+  const copy = useCopy();
   const chosen = preselected.map((id) => materials.find((m) => m.id === id)).filter((m): m is Rec => Boolean(m));
-  const [f, setF] = useState({
+  const initial = () => ({
     recurso: str(rec?.recurso),
     enlace: str(rec?.enlace),
     curso: str(rec?.curso),
@@ -235,74 +285,146 @@ function CopyForm({ rec, preselected, materials, onClose }: { rec: Rec | null; p
     terminacion: str(rec?.terminacion) || 'corchete',
     observaciones: str(rec?.observaciones),
   });
+  const [f, setF] = useState(initial);
+  const [fromBank, setFromBank] = useState(!rec && preselected.length > 0);
   const [tried, setTried] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-  const fromBank = !rec && chosen.length > 0;
-  const errors = validateRequest(fromBank ? { ...f, recurso: 'banco', enlace: '' } : f);
+  const bank = fromBank && chosen.length > 0;
+  const errors = validateRequest(bank ? { ...f, recurso: 'banco', enlace: '' } : f);
+  const err = (k: string) => (tried ? errors[k] : undefined);
+  const base = { curso: f.curso.trim(), copias: Number(f.copias), needed_by: f.needed_by, paginas: f.paginas.trim(), caras: f.caras, color: f.color, terminacion: f.terminacion, observaciones: f.observaciones.trim() };
+  const draft = (m?: Rec) => ({ ...base, recurso: m ? displayName(m) : f.recurso.trim(), enlace: m ? (driveLinks(m)?.open ?? '') : f.enlace.trim() });
+  const asRec = (d: Record<string, unknown>): Rec => ({ id: '', rev: 0, ...d });
+  const text = () => (bank ? chosen.map((m) => requestText(asRec(draft(m)))).join('\n\n') : requestText(asRec(draft())));
+
   const save = async () => {
     setTried(true);
     if (Object.keys(errors).length) return;
-    const base = { curso: f.curso.trim(), copias: Number(f.copias), needed_by: f.needed_by, paginas: f.paginas.trim(), caras: f.caras, color: f.color, terminacion: f.terminacion, observaciones: f.observaciones.trim() };
-    const ops = fromBank
-      ? chosen.map((m) => ({ table: 'copy_requests', op: 'upsert' as const, id: newId('cpy_'), expectedRev: 0, data: { ...base, material_id: m.id, recurso: displayName(m), enlace: driveLinks(m)?.open ?? '', status: 'pendiente' } }))
-      : [{ table: 'copy_requests', op: 'upsert' as const, id: rec?.id ?? newId('cpy_'), expectedRev: rec?.rev ?? 0, data: { ...(rec ?? {}), ...base, recurso: f.recurso.trim(), enlace: f.enlace.trim(), status: 'pendiente' } }];
-    const ok = await run(() => sync.mutate(ops), ops.length > 1 ? `${ops.length} solicitudes enviadas.` : 'Solicitud enviada.');
-    if (ok) onClose();
+    const ops = bank
+      ? chosen.map((m) => ({ table: 'copy_requests', op: 'upsert' as const, id: newId('cpy_'), expectedRev: 0, data: { ...draft(m), material_id: m.id, status: 'pendiente' } }))
+      : [{ table: 'copy_requests', op: 'upsert' as const, id: rec?.id ?? newId('cpy_'), expectedRev: rec?.rev ?? 0, data: { ...(rec ?? {}), ...draft(), status: 'pendiente' } }];
+    const ok = await run(() => sync.mutate(ops), rec ? 'Solicitud actualizada.' : ops.length > 1 ? `${ops.length} solicitudes enviadas.` : 'Solicitud enviada.');
+    if (ok) {
+      setTried(false);
+      setFromBank(false);
+      setF({ ...initial(), recurso: '', enlace: '', copias: '', observaciones: '', paginas: '' });
+      onDone();
+    }
   };
   const remove = async () => {
     if (!rec || !window.confirm('¿Anular esta solicitud de copias?')) return;
     const ok = await run(() => sync.mutate([{ table: 'copy_requests', op: 'delete', id: rec.id, expectedRev: rec.rev }]), 'Solicitud anulada.');
-    if (ok) onClose();
+    if (ok) onDone();
   };
-  const err = (k: string) => (tried ? errors[k] : undefined);
+  const mail = () => {
+    setTried(true);
+    if (Object.keys(errors).length) return;
+    const subject = `Solicitud de fotocopiado${f.curso ? ` · ${f.curso}` : ''}`;
+    window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text())}`;
+  };
+
   return (
-    <Modal title={rec ? 'Editar solicitud de copias' : 'Nueva solicitud de copias'} onClose={onClose} wide>
-      <div className="form">
-        {fromBank ? (
-          <div className="field">
-            <span className="field-label">Material del banco ({chosen.length})</span>
-            <ul className="cpy-materials">
-              {chosen.map((m) => (
-                <li key={m.id}>{displayName(m)}</li>
-              ))}
-            </ul>
-            {chosen.length > 1 ? <small className="muted">Se enviará una solicitud por cada material, con la misma configuración.</small> : null}
-          </div>
-        ) : (
-          <div className="row wrap">
-            <TextInput label="Material" value={f.recurso} onChange={set('recurso')} placeholder="p. ej. Guía Unidad 1 Potencias" error={err('recurso')} />
-            <TextInput label="Enlace de Drive (opcional)" value={f.enlace} onChange={set('enlace')} placeholder="https://drive.google.com/…" error={err('enlace')} />
-          </div>
-        )}
-        <div className="row wrap">
-          <TextInput label="Curso" value={f.curso} onChange={set('curso')} placeholder="p. ej. 1° Medio A" />
-          <TextInput label="Cantidad de copias" type="number" value={f.copias} onChange={set('copias')} error={err('copias')} />
-          <TextInput label="Fecha de entrega" type="date" value={f.needed_by} onChange={set('needed_by')} error={err('needed_by')} />
+    <div className="mt-panel mt-form-panel" aria-label="Datos de la solicitud" role="region">
+      <div className="mt-step">{rec ? 'Editar solicitud' : 'Datos de la solicitud'}</div>
+      {bank ? (
+        <div className="mt-cpy-bank">
+          <span className="mt-flabel">Material del banco ({chosen.length})</span>
+          <ul>
+            {chosen.map((m) => (
+              <li key={m.id}>{displayName(m)}</li>
+            ))}
+          </ul>
+          <span className="mt-muted small">
+            {chosen.length > 1 ? 'Se enviará una solicitud por cada material, con la misma configuración. ' : ''}
+            <button className="mt-link" onClick={() => setFromBank(false)}>
+              Usar otro archivo
+            </button>
+          </span>
         </div>
-        <div className="row wrap cpy-format">
-          <Seg label="Caras" value={f.caras} options={SIDES} onChange={set('caras')} />
-          <Seg label="Color" value={f.color} options={COLORS} onChange={set('color')} />
-          <Seg label="Terminación" value={f.terminacion} options={FINISH} onChange={set('terminacion')} />
+      ) : (
+        <div className="mt-form-grid c2">
+          <MtField label="Material / nombre del archivo">
+            <input value={f.recurso} onChange={(e) => set('recurso')(e.target.value)} maxLength={160} placeholder="Ej.: Guía Unidad 1 Potencias.pdf" aria-invalid={Boolean(err('recurso'))} />
+            {err('recurso') ? <span className="mt-ferr">{err('recurso')}</span> : null}
+          </MtField>
+          <MtField label="Enlace Drive o archivo (opcional)">
+            <input type="url" value={f.enlace} onChange={(e) => set('enlace')(e.target.value)} placeholder="https://drive.google.com/..." aria-invalid={Boolean(err('enlace'))} />
+            {err('enlace') ? <span className="mt-ferr">{err('enlace')}</span> : null}
+          </MtField>
         </div>
-        <TextInput label="Páginas (opcional)" value={f.paginas} onChange={set('paginas')} placeholder="p. ej. 1 a 4" />
-        <TextArea label="Observaciones" value={f.observaciones} onChange={set('observaciones')} rows={2} />
-        <div className="row between">
-          {rec ? (
-            <button className="ghost danger" onClick={() => void remove()}>
+      )}
+      <div className="mt-form-grid c6">
+        <MtField label="Curso">
+          <select value={f.curso} onChange={(e) => set('curso')(e.target.value)}>
+            <option value="">Elegir curso…</option>
+            {courses.map((c) => (
+              <option key={c.id} value={str(c.name)}>
+                {str(c.name)}
+              </option>
+            ))}
+            {f.curso && !courses.some((c) => str(c.name) === f.curso) ? <option value={f.curso}>{f.curso}</option> : null}
+          </select>
+        </MtField>
+        <MtField label="Cantidad de copias">
+          <input type="number" min={1} max={2000} className="tabular" value={f.copias} onChange={(e) => set('copias')(e.target.value)} aria-invalid={Boolean(err('copias'))} />
+          {err('copias') ? <span className="mt-ferr">{err('copias')}</span> : null}
+        </MtField>
+        <MtField label="Fecha de entrega">
+          <input type="date" value={f.needed_by} onChange={(e) => set('needed_by')(e.target.value)} aria-invalid={Boolean(err('needed_by'))} />
+          {err('needed_by') ? <span className="mt-ferr">{err('needed_by')}</span> : null}
+        </MtField>
+        <MtField label="Caras">
+          <select value={f.caras} onChange={(e) => set('caras')(e.target.value)}>
+            {SIDES.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </MtField>
+        <MtField label="Impresión">
+          <select value={f.color} onChange={(e) => set('color')(e.target.value)}>
+            {COLORS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </MtField>
+        <MtField label="Terminación">
+          <select value={f.terminacion} onChange={(e) => set('terminacion')(e.target.value)}>
+            {FINISH.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </MtField>
+      </div>
+      <MtField label="Observaciones (opcional)">
+        <textarea rows={2} value={f.observaciones} onChange={(e) => set('observaciones')(e.target.value)} maxLength={400} placeholder="Ej.: Imprimir solo páginas 1 a 4, dejar en casillero UTP..." />
+      </MtField>
+      <div className="mt-form-actions">
+        <button className="mt-btn primary" onClick={() => void save()}>
+          <Send size={14} aria-hidden="true" /> {rec ? 'Guardar cambios' : 'Enviar solicitud'}
+        </button>
+        <button className="mt-btn" onClick={() => copy(text(), 'Solicitud copiada.')}>
+          <Copy size={14} aria-hidden="true" /> Copiar solicitud
+        </button>
+        <button className="mt-btn" onClick={mail}>
+          <Mail size={14} aria-hidden="true" /> Abrir borrador de correo
+        </button>
+        {rec ? (
+          <>
+            <button className="mt-btn" onClick={onDone}>
+              Cancelar edición
+            </button>
+            <button className="mt-btn danger push" onClick={() => void remove()}>
               Anular solicitud
             </button>
-          ) : (
-            <span />
-          )}
-          <div className="row">
-            <button className="ghost" onClick={onClose}>
-              Cancelar
-            </button>
-            <button onClick={() => void save()}>Enviar solicitud</button>
-          </div>
-        </div>
+          </>
+        ) : null}
       </div>
-    </Modal>
+    </div>
   );
 }
-

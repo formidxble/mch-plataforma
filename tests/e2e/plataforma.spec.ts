@@ -388,20 +388,29 @@ test.describe('material', () => {
     expect(backend.rows('DB_MATERIAL', 'materials').find((m) => m.id === pending!.id)!.status).toBe('activo');
   });
 
-  test('currículo oficial: OA por unidad y estándares SIMCE vinculados', async ({ page, login }) => {
+  test('estándares SIMCE: plan anual, por curso y unidad, y por documento oficial', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Estándares SIMCE');
-    await expect(page.getByRole('heading', { name: 'Currículo y estándares SIMCE' })).toBeVisible();
-    await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
-    await page.getByLabel('Asignatura', { exact: true }).selectOption({ label: 'Lenguaje y Comunicación' });
-    await page.getByLabel('Unidad', { exact: true }).selectOption('1');
-    await expect(page.getByText('Reconocer que los textos escritos transmiten mensajes')).toBeVisible();
-    await page.getByRole('button', { name: 'SIMCE L2-INT-01' }).first().click();
-    const dialog = page.getByRole('dialog', { name: 'Estándar L2-INT-01' });
-    await expect(dialog.getByText('Nivel Adecuado')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Cerrar' }).click();
-    await page.getByRole('tab', { name: 'Estándares SIMCE' }).click();
-    await expect(page.getByRole('button', { name: 'L2-LOC-01' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Estándares de Aprendizaje SIMCE × Objetivos de Aprendizaje' })).toBeVisible();
+    await page.getByRole('button', { name: /^2° Básico/ }).click();
+    await page.getByRole('button', { name: /^Lenguaje y Comunicación/ }).click();
+    await expect(page.getByRole('heading', { name: /Plan Anual por Estándares — 2° Básico · Lenguaje y Comunicación/ })).toBeVisible();
+    const std = page.getByRole('article', { name: /^L2-INT-01 / });
+    await expect(std.getByText('Nivel adecuado · Meta de guía / prueba')).toBeVisible();
+    await expect(std.locator('.mt-std-oa').first()).toBeVisible();
+    await page.getByRole('group', { name: 'Nivel mínimo del estándar' }).getByRole('button', { name: 'Desde Adecuado' }).click();
+    await expect(std).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Por Curso y Unidad' }).click();
+    await page.getByRole('group', { name: 'Unidades' }).getByRole('button', { name: /^Unidad 1/ }).click();
+    await expect(page.getByRole('article', { name: /^OA \d+ de Unidad 1$/ }).first()).toBeVisible();
+
+    await page.getByRole('tab', { name: /^Por Documento/ }).click();
+    await page.getByRole('button', { name: /^2° Lectura/ }).click();
+    await expect(page.getByRole('heading', { name: 'Estándares de Aprendizaje — Lectura 2° Básico' })).toBeVisible();
+    const loc = page.getByRole('article', { name: /^L2-LOC-01 / });
+    await loc.getByRole('button', { name: /^1° Básico · OA/ }).first().click();
+    await expect(page.getByRole('heading', { name: /Plan Anual por Estándares — 1° Básico · Lenguaje y Comunicación/ })).toBeVisible();
   });
 
   test('planificador: OA del catálogo y estándares SIMCE quedan en la unidad', async ({ page, login, backend }) => {
@@ -470,14 +479,24 @@ test.describe('material', () => {
     expect((plan!.lessons as { material_ids: string[] }[])[0]!.material_ids).toEqual(['mat_guia']);
   });
 
-  test('cobertura de OA: unidades con y sin material y acceso al banco filtrado por OA', async ({ page, login }) => {
+  test('cobertura de OA: unidades con y sin material, verificador de privacidad y acceso al banco', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Cobertura OA y privacidad');
+    await expect(page.getByRole('heading', { name: 'Cobertura Curricular OA y Preparación de Material' })).toBeVisible();
+    await expect(page.getByRole('meter', { name: 'Cobertura de 1° Ciclo' })).toBeVisible();
     await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
-    await page.getByRole('button', { name: /^Matemática/ }).click();
-    await expect(page.getByRole('heading', { name: /^Matemática · 1° Básico: 1 de \d+ OA con material/ })).toBeVisible();
-    await expect(page.getByText('Sin material').first()).toBeVisible();
-    await page.getByRole('button', { name: '1 material', exact: true }).first().click();
+    const conMaterial = page.getByRole('button', { name: /^Copiar OA 5 de 1° Básico · Matemática Unidad \d+$/ });
+    await expect(conMaterial).toHaveText('OA 5 (1)');
+    await expect(page.getByRole('button', { name: /^Copiar OA 1 de 1° Básico · Matemática .*\(sin material\)$/ }).first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Verificador de Privacidad/ }).click();
+    const run = `${['12', '345', '678'].join('.')}-5`;
+    await page.getByLabel('Texto a verificar').fill(`Guía para Paula Prueba, RUN ${run}, con diagnóstico TEA.`);
+    await page.getByRole('button', { name: 'Verificar texto' }).click();
+    await expect(page.getByText('No lo suba todavía: se detectaron posibles datos personales.')).toBeVisible();
+    await expect(page.getByText('RUN o RUT: 1 coincidencia')).toBeVisible();
+
+    await page.locator('tr', { has: conMaterial }).getByRole('button', { name: /^Explorar/ }).click();
     await expect(page.getByRole('heading', { name: '1° Básico · Matemática' })).toBeVisible();
     await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
   });
@@ -489,23 +508,24 @@ test.describe('impresión y copias', () => {
     await goTo(page, 'Buscador global');
     await page.getByRole('article', { name: 'Guía de fracciones' }).getByRole('button', { name: 'Vista previa' }).click();
     await page.getByRole('dialog', { name: 'Vista previa del material' }).getByRole('button', { name: 'Solicitar copias' }).click();
-    const form = page.getByRole('dialog', { name: 'Nueva solicitud de copias' });
+    const form = page.getByRole('region', { name: 'Datos de la solicitud' });
     await expect(form.getByText('Material del banco (1)')).toBeVisible();
-    await form.getByLabel('Curso').fill('1° Básico A');
+    await form.getByLabel('Curso').selectOption('1° Básico A');
     await form.getByRole('button', { name: 'Enviar solicitud' }).click();
     await expect(form.getByText('Entre 1 y 2000.')).toBeVisible();
     await form.getByLabel('Cantidad de copias').fill('32');
-    await form.getByRole('button', { name: 'Una cara' }).click();
+    await form.getByLabel('Caras').selectOption('una');
     await form.getByRole('button', { name: 'Enviar solicitud' }).click();
     await expect(page.getByText('Solicitud enviada.')).toBeVisible();
     const fila = page.getByRole('row', { name: /Guía de fracciones/ });
     await expect(fila.getByText('Pendiente')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Historial de solicitudes \(1\)/ })).toBeVisible();
     expect(backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ material_id: 'mat_guia', recurso: 'Guía de fracciones', copias: 32, caras: 'una', curso: '1° Básico A', status: 'pendiente', author_id: 'usr_docente' });
 
     await page.getByRole('button', { name: 'Salir' }).click();
     await login('utp');
     await goTo(page, 'Enviar material a copiar');
-    await expect(page.getByRole('tab', { name: 'Cola de impresión' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: /^Cola de impresión/ })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('status').filter({ hasText: '1 solicitud · 32 copias' })).toBeVisible();
     const cola = page.getByRole('row', { name: /Guía de fracciones/ });
     await expect(cola.getByText('Daniela Prueba')).toBeVisible();
@@ -527,14 +547,19 @@ test.describe('revisión de material por docente', () => {
     ]);
     await login('utp');
     await goTo(page, 'Revisión docente');
+    await expect(page.getByRole('heading', { name: 'Revisión Exhaustiva de Material Docente — Coherencia OA y Calidad Técnica' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Resumen' }).getByText('1 (50%)')).toBeVisible();
+    await page.getByRole('group', { name: 'Docentes' }).getByRole('button', { name: /^Daniela Prueba/ }).click();
     const detalle = page.getByRole('region', { name: 'Material de Daniela Prueba' });
     const guia = detalle.getByRole('article', { name: 'Guía de fracciones' });
     await expect(guia.getByText('Declara el OA 5 pero trabaja el OA 9')).toBeVisible();
+    await expect(guia.getByText('N° de OA erróneo (MINEDUC)')).toBeVisible();
     await expect(guia.getByRole('link', { name: 'Copia con hallazgos' })).toHaveAttribute('href', 'https://drive.google.com/file/d/copia_destacada_0001/view');
-    await page.getByRole('group', { name: 'Severidad' }).getByRole('button', { name: 'Críticos' }).click();
+    // Por defecto solo los documentos con errores; «Todos los documentos» muestra también los limpios.
     await expect(detalle.getByRole('article', { name: 'Lectura comprensiva' })).toHaveCount(0);
-    await detalle.getByRole('button', { name: 'Copiar pauta de retroalimentación' }).click();
+    await page.getByLabel('Severidad').selectOption('');
+    await expect(detalle.getByRole('article', { name: 'Lectura comprensiva' })).toBeVisible();
+    await page.getByRole('button', { name: 'Copiar pauta de retroalimentación de Daniela Prueba' }).click();
     await expect(page.getByText(/Pauta de retroalimentación copiada|No se pudo copiar/)).toBeVisible();
     await guia.getByRole('combobox', { name: 'Seguimiento de Guía de fracciones' }).selectOption('conversado');
     await expect(page.getByText('Seguimiento guardado.')).toBeVisible();
@@ -548,35 +573,43 @@ test.describe('revisión de material por docente', () => {
 });
 
 test.describe('trayectorias SIMCE', () => {
-  test('ruta de OA hacia un estándar con material del banco, escalera y subir de nivel', async ({ page, login }) => {
+  test('malla interactiva, mapa de trayectorias con material del banco, escalera y subir de nivel', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Trayectorias SIMCE');
-    await page.getByLabel('Prueba SIMCE').selectOption({ label: 'Matemática 4° Básico' });
-    await page.getByRole('button', { name: /^M4-NUM-01/ }).click();
+    await expect(page.getByRole('heading', { name: 'Malla Interactiva de Progresión Curricular' })).toBeVisible();
+    const malla = page.getByRole('list', { name: 'Malla curricular' });
+    await expect(malla.getByRole('listitem', { name: '4° Básico' }).getByText('SIMCE 4° Básico')).toBeVisible();
+    await malla.getByRole('listitem', { name: '3° Básico' }).getByRole('button').first().click();
+    await expect(malla.locator('.mt-malla-oa.before').first()).toBeVisible();
+    await expect(malla.locator('.mt-malla-oa.after').first()).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Mapa de Trayectorias' }).click();
+    await page.getByRole('button', { name: /^M4-NUM-01 / }).click();
     const detalle = page.getByRole('region', { name: 'Estándar M4-NUM-01' });
-    await expect(detalle.getByRole('heading', { name: /^M4-NUM-01 · / })).toBeVisible();
-    const primero = detalle.locator('.tray-step', { hasText: '1° Básico' });
-    const oa5 = primero.locator('.tray-oa').filter({ has: page.getByText('OA 5', { exact: true }) });
-    await expect(oa5.getByText('1 material')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Tramo inmediato' }).click();
+    await expect(detalle.getByRole('heading', { name: 'Representación, comparación, orden y valor posicional' })).toBeVisible();
+    const primero = detalle.locator('.mt-timeline-step', { hasText: '1° Básico' });
+    const oa5 = primero.locator('.mt-route-oa').filter({ has: page.getByText('OA 5', { exact: true }) });
+    await expect(oa5.getByText('1 rec.')).toBeVisible();
+    await page.getByRole('tab', { name: /^Tramo inmediato/ }).click();
     await expect(primero).toHaveCount(0);
-    await expect(detalle.locator('.tray-step', { hasText: '4° Básico' })).toBeVisible();
-    await page.getByRole('button', { name: 'Cobertura completa' }).click();
+    await expect(detalle.locator('.mt-timeline-step', { hasText: '4° Básico' })).toBeVisible();
+    await page.getByRole('tab', { name: /^Cobertura completa/ }).click();
 
-    await page.getByRole('tab', { name: 'Escalera' }).click();
-    await expect(page.getByRole('columnheader', { name: /^2° Medio/ })).toBeVisible();
-    await page.getByRole('button', { name: /^L4-INT-01/ }).click();
-    await expect(page.getByRole('heading', { name: /^L4-INT-01 · / })).toBeVisible();
+    await page.getByRole('tab', { name: 'Escalera 2°B → 2°M' }).click();
+    await page.getByRole('tab', { name: 'Lectura', exact: true }).click();
+    await expect(page.getByRole('article', { name: /^Peldaño 1: SIMCE/ })).toBeVisible();
+    await page.getByRole('article', { name: /^Peldaño 1: SIMCE/ }).getByRole('button', { name: /Mapa/ }).click();
+    await expect(page.getByRole('heading', { name: 'Mapa de Trayectorias hacia cada SIMCE' })).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Subir de nivel' }).click();
+    await page.getByRole('tab', { name: 'Subir de Nivel' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'estándares describen este salto' })).toBeVisible();
-    await page.getByRole('button', { name: 'Insuficiente → Elemental' }).click();
+    await page.getByRole('button', { name: /Salto 1 · Nivelación/ }).click();
     await expect(page.getByRole('article').first()).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Ruta al SIMCE' }).click();
-    await page.getByLabel('Prueba SIMCE').selectOption({ label: 'Matemática 4° Básico' });
-    await page.getByRole('button', { name: /^M4-NUM-01/ }).click();
+    await page.getByRole('tab', { name: 'Mapa de Trayectorias' }).click();
+    await page.getByRole('tab', { name: 'Matemática', exact: true }).click();
+    await page.getByRole('button', { name: /^SIMCE 4° Básico/ }).click();
+    await page.getByRole('button', { name: /^M4-NUM-01 / }).click();
     await oa5.getByRole('button', { name: 'Ver en el banco' }).click();
     await expect(page.getByRole('heading', { name: '1° Básico · Matemática' })).toBeVisible();
     await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
@@ -598,22 +631,24 @@ test.describe('calendario de evaluaciones', () => {
     ]);
     await login('docente');
     await goTo(page, 'Calendario Evaluaciones');
+    await page.getByRole('tab', { name: 'Calendario' }).click();
     await expect(page.getByRole('cell', { name: `${day}: 2 evaluaciones` })).toBeVisible();
     await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toHaveCount(0);
 
-    await page.getByRole('button', { name: `Agregar evaluación el ${day}`, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Nueva evaluación' });
-    await expect(dialog.getByText('Ese día el curso ya tiene 2 evaluaciones sumativas. Considere otra fecha.')).toBeVisible();
-    await dialog.getByLabel('Asignatura', { exact: true }).selectOption({ label: 'Matemática' });
-    await dialog.getByLabel('Título', { exact: true }).fill('Prueba de números');
-    await dialog.getByRole('checkbox').first().check();
-    await dialog.getByRole('button', { name: 'Guardar' }).click();
+    await page.getByLabel('Fecha', { exact: true }).fill(date);
+    await expect(page.getByText('Ese día el curso ya tiene 2 evaluaciones sumativas. Considere otra fecha.')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Asignatura', exact: true }).selectOption({ label: 'Matemática' });
+    await page.getByLabel('Título / OA evaluado').fill('Prueba de números');
+    await page.getByText(/^Vincular Objetivos de Aprendizaje/).click();
+    await page.locator('.mt-eva-oas').getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Agendar' }).click();
     await expect(page.getByText('Evaluación guardada.')).toBeVisible();
     await expect(page.getByRole('cell', { name: `${day}: 3 evaluaciones` })).toBeVisible();
     await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toBeVisible();
     const saved = backend.rows('DB_LIBRO', 'evaluations').find((e) => e.titulo === 'Prueba de números');
     expect(saved).toMatchObject({ date, course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', author_id: 'usr_docente' });
     expect(saved!.oas).toHaveLength(1);
+    await page.getByRole('tab', { name: 'Lista' }).click();
 
     // La evaluación de otra persona se ve sin poder editarla.
     await page.getByRole('button', { name: 'Maqueta de animales', exact: true }).click();
