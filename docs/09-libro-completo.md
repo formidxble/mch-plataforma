@@ -41,9 +41,26 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 - **Curso nuevo:** `course_sections` con `ficha: 'traspaso_AAAA'`, `seccion: 'curso_nuevo'` y `data: { nombre, course_id, student_ids[] }`.
 - **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
 - **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
-- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`.
+- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos` y `calendario`.
   - `metas_entrevistas`: `personas: { [user_id]: { por_estudiante, alcance: 'jefatura' | 'asignados' } }`. La meta es por semestre; en el año se exige el doble.
   - `plantillas_correos`: `plantillas: { citacion | no_asistencia | reagendamiento | acuerdos: { asunto, texto } }` con marcadores `{ESTUDIANTE}`, `{FECHA}`… Los correos a apoderados son borradores que envía la persona desde su cuenta.
+
+## Datos migrados del sistema anterior
+
+La etapa 6 completa lo cargado con los campos que siguen. Las pantallas deben tolerar que falten y no necesitan escribirlos.
+
+- **`details` lleva textos planos** (las tarjetas muestran cada valor tal cual); lo estructurado va en la raíz. Excepción: `details.seguro`.
+- **`student_events`, en `details`:** entrevista (`profesional`, `hora`, `lugar`, `citado`, `entrevistador`, `asistentes`, `apoyo`, `red_*`, `estado_agenda`); protocolo (`tipo_protocolo`, `acciones_inmediatas`, `estado_protocolo`, `fecha_cierre`, `activado_por`, `afectado`, `denunciado`, `denuncia`, `mediacion_*`); carta (`tipo_carta`, `titulo_carta`, `formato_carta`, `motivo_carta`, `estado_carta`, `carta_escaneada`, `apoderado`, `otro_firmante`); `ficha_firmada`.
+- **`student_events`, en la raíz:** `professional_id` (quien atendió, si no es quien registró), `entrevistador_id`, `registrado_por_id`, `second_professional_ids[]` (informativo: **no** da acceso), `asistentes[]`, `apoyo[]`, `registro_rapido`, `origen_antiguo`, y `flags.requiere_seguimiento`.
+- **`agreements`:** `due_type`, `gravedad_falta`, `external_party`, `history[]`.
+- **`evidences`:** `archivado`, `observacion`, `paginas`, `transversal`, `anio`, `event_id`. `sin_archivo: true` es un justificativo del que solo se registraron las fechas.
+- **`grades`:** `asistencia`, `columnas[]`, `informe`.
+- **`attendance`:** `source: 'planilla_asistencia'` marca los meses que solo estaban en la planilla; `planilla_excedente`, los días que no caben en el total mensual registrado (se conserva el total).
+- **`students`:** `matricula.historial[]`, `matricula.fecha_reincorporacion`, `contacto.otros[]`, `foto_drive_id`. `ficha_matricula` (salud, familia, retiro) solo la reciben admin, UTP y quien importa.
+- **`plans`:** `type` con el código de arriba y el nombre original en `type_label`; `responsible_id`; en `actions[]`, además, `responsable`, `ambito` y `estrategia`; en `signatures[]`, `incluir`.
+- **`results`:** además `columnas`, `preguntas`, `n_estudiantes`, `sin_vincular` (filas sin estudiante reconocido; no se guarda el nombre) y `conclusiones_detalle`.
+
+Para agregar campos a registros ya cargados se usa `admin.completeBatch` (`docs/03 §2.7`), nunca `admin.importBatch`.
 
 ## Reglas
 

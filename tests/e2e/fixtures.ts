@@ -24,13 +24,22 @@ export function todayParts(at = new Date()): { today: string; weekday: number } 
   return { today, weekday: wd === 0 ? 7 : wd };
 }
 
-/** `simulador`: `now` fija la fecha del servidor y del navegador; `separate`, un juego de propiedades por servicio. */
-export const test = base.extend<{ simulador: { now?: number; separate?: boolean }; backend: Backend; login: (who: string) => Promise<void> }>({
+/** Fecha simulada (navegador y servidor) y año activo, para probar el cambio de año: `test.use({ momento: … })`. */
+export interface Momento {
+  today: string;
+  activeYear: number;
+}
+
+/** `simulador`: `now` fija la fecha del servidor y del navegador (que avanza); `separate`, un juego de propiedades por servicio. */
+export const test = base.extend<{ momento: Momento | null; simulador: { now?: number; separate?: boolean }; backend: Backend; login: (who: string) => Promise<void> }>({
+  momento: [null, { option: true }],
   simulador: [{}, { option: true }],
-  backend: async ({ page, simulador }, use) => {
-    const backend = createBackend(simulador);
-    if (simulador.now) await page.clock.install({ time: simulador.now });
-    const { today, weekday } = todayParts(new Date(simulador.now ?? Date.now()));
+  backend: async ({ page, momento, simulador }, use) => {
+    const fixed = momento ? Date.parse(`${momento.today}T10:00:00-03:00`) : undefined;
+    const backend = createBackend(fixed && momento ? { ...simulador, now: fixed, activeYear: momento.activeYear } : simulador);
+    const { today, weekday } = momento ? { today: momento.today, weekday: new Date(`${momento.today}T12:00:00Z`).getUTCDay() || 7 } : todayParts(new Date(simulador.now ?? Date.now()));
+    if (fixed) await page.clock.setFixedTime(fixed);
+    else if (simulador.now) await page.clock.install({ time: simulador.now });
     seedSchool(backend, today, weekday);
     await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
     await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)$/, async (route) => {

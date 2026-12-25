@@ -4,6 +4,7 @@
  */
 import { ChevronLeft, ExternalLink as ExternalIcon, Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { isClosedYear } from '../../lib/anios';
 import { todayIso } from '../../lib/dates';
 import {
   AREAS_PME,
@@ -32,10 +33,13 @@ import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
 import { shortName } from '../../lib/revisionDatos';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, safeUrl, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { Fld, ModalFoot, Seg } from './ActForm';
+
+const TABLES = ['pme_projects', 'pme_tasks', 'school_weeks', 'calendar_events'];
 
 type Tramo = 'anio' | '1' | '2';
 
@@ -44,15 +48,19 @@ const bySurname = (a: Rec, b: Rec) => str(a.apellidos).localeCompare(str(b.apell
 export function Pme() {
   const { user, info, toast } = useApp();
   const core = useTables(['users']);
-  const g = useTables(['pme_projects', 'pme_tasks', 'school_weeks', 'calendar_events']);
-  const users = byId(core.data.users ?? []);
-  const editable = can(user, 'core.pme_edit');
-  const projects = g.data.pme_projects ?? [];
-  const tasks = g.data.pme_tasks ?? [];
-  const weeks = g.data.school_weeks ?? [];
-  const events = g.data.calendar_events ?? [];
-  const today = todayIso();
   const [year, setYear] = useState(info.activeYear);
+  const g = useBooks(TABLES, [`${year}-06-15`]);
+  /** El PME es de su año: no se suma con el de otros. Un año posterior al activo se planifica en el libro activo. */
+  const own = (t: string) => g.book(t, Math.min(year, g.active));
+  const users = byId(core.data.users ?? []);
+  const editable = can(user, 'core.pme_edit') && !isClosedYear(year, g.active);
+  const projects = own('pme_projects');
+  const tasks = own('pme_tasks');
+  const weeks = own('school_weeks');
+  const events = g.data.calendar_events ?? [];
+  /** Tareas de este año que se planificaron en el libro anterior y todavía no se traen al activo. */
+  const pending = editable && year === g.active ? (g.data.pme_tasks ?? []).filter((t) => str(t.date_start).startsWith(String(year)) && !tasks.some((x) => x.id === t.id)).length : 0;
+  const today = todayIso();
   const [tramo, setTramo] = useState<Tramo>('anio');
   const [area, setArea] = useState('');
   const [resp, setResp] = useState('');
@@ -61,7 +69,7 @@ export function Pme() {
   const [editTask, setEditTask] = useState<{ task: Rec | null; pre?: Partial<Record<string, string>> } | null>(null);
   const [hitos, setHitos] = useState<string | null>(null);
 
-  const years = yearsOf(weeks, tasks, info.activeYear);
+  const years = [...new Set([...yearsOf(weeks, tasks, info.activeYear), ...(info.archivedYears ?? []), year])].sort((a, b) => a - b);
   const { cols: allCols, provisional } = useMemo(() => ganttColumns(weeks, year, tasks), [weeks, year, tasks]);
   const cols = columnsFor(allCols, tramo);
   const milestones = useMemo(() => milestonesByWeek(events, year), [events, year]);
@@ -186,6 +194,14 @@ export function Pme() {
         ) : null}
       </header>
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g} />
+      {pending ? (
+        <div className="alert info">
+          <span>
+            {pending === 1 ? 'Hay 1 tarea' : `Hay ${pending} tareas`} de {year} en el libro de un año anterior. Se {pending === 1 ? 'trae' : 'traen'} desde <a href="#/preparar-anio">Datos y nóminas → Preparar año</a>.
+          </span>
+        </div>
+      ) : null}
       <div className="pills scroll" role="toolbar" aria-label="Filtros de la Gantt">
         {years.map((y) => (
           <button key={y} className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => setYear(y)}>
@@ -278,7 +294,7 @@ export function Pme() {
               ) : (
                 <tr>
                   <td colSpan={cols.length + 1} className="gvac">
-                    {projects.length ? 'No hay tareas con estos filtros.' : 'Aún no hay proyectos. Cárgalos en Mantenimiento → Importar planillas, o crea el primero.'}
+                    {!g.ready ? 'Cargando…' : projects.length ? 'No hay tareas con estos filtros.' : 'Aún no hay proyectos. Cárgalos en Mantenimiento → Importar planillas, o crea el primero.'}
                   </td>
                 </tr>
               )}

@@ -38,7 +38,9 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 
 ## 3. Reglas de confidencialidad y reemplazos temporales
 
-### Niveles de confidencialidad en `student_events` y `evidences`
+### Niveles de confidencialidad en `student_events`, `evidences` y `plans`
+
+Los planes PIE y de convivencia son siempre, al menos, `area`. Un acuerdo hereda la reserva del registro del que nace: solo lo recibe quien puede leer ese registro o quien es su responsable (API_LIBRO 0.6.1).
 1. **`normal`:** visible para todo funcionario autorizado a ver ese estudiante/curso (excepto perfiles `libro.quick_only`).
 2. **`area`:** contenido visible solo para el autor, quienes tienen `libro.protocolos`, funcionarios de la misma área y personas de `shared_with[]` (ej. notas internas de orientación, PIE o salud). El resto con acceso al curso lo ve como **«reservado»** (mismo redactado que `restricted`, con `confidentiality: 'area'`): sabe que existe y de qué área es, pero no ve el contenido ni descarga el archivo. Los perfiles `libro.quick_only` no lo ven.
 3. **`restricted` (Protocolos y casos reservados):**

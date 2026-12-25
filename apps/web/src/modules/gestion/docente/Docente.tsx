@@ -5,6 +5,7 @@
  */
 import { BookOpen, Check, MapPin, User } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { isClosedDate, isDay } from '../../../lib/anios';
 import { absenceOn, BLOQUES, coverOf, inJornada, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
 import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../../lib/detalle';
@@ -15,6 +16,7 @@ import { can, canAny } from '../../../lib/nav';
 import { dayMonth } from '../../../lib/semanas';
 import { newId, type Rec } from '../../../lib/sync';
 import { useSelectedDay, useViewProfile } from '../../../lib/vista';
+import { useBooks, YearNotice } from '../../../ui/books';
 import { byId, str, studentName, useApp, useTables } from '../../../ui/context';
 import { Status } from '../../../ui/kit';
 import { navigate } from '../../../ui/router';
@@ -94,10 +96,14 @@ function VerComo({ users }: { users: Rec[] }) {
 const CORE = ['users', 'courses', 'spaces'];
 const GESTION = ['schedule_blocks', 'calendar_events', 'absences', 'class_suspensions', 'space_bookings', 'leave_requests', 'school_weeks', 'weekly_matrix'];
 
-function useDocenteData() {
+/** Datos de las fechas que se miran: cada día sale del libro de su año (ver `useBooks`). */
+function useDocenteData(dates: string[]) {
   const core = useTables(CORE);
-  const g = useTables(GESTION);
+  const g = useBooks(GESTION, dates);
   return {
+    g,
+    ready: g.ready,
+    active: g.active,
     loading: core.loading || g.loading,
     error: core.error ?? g.error,
     refresh: () => void g.refresh(),
@@ -238,7 +244,7 @@ export function InicioDocente() {
 export function MiDia({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { user } = useApp();
   const { me } = useMe();
-  const d = useDocenteData();
+  const d = useDocenteData([date]);
   const users = byId(d.users);
   const courses = byId(d.courses);
   const spaces = byId(d.spaces);
@@ -273,12 +279,13 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
         actions={<DateNav label={date === today ? 'Hoy' : 'Ir a hoy'} prevLabel="Día anterior" nextLabel="Día siguiente" onPrev={() => setDate(stepWorkday(date, -1))} onNext={() => setDate(stepWorkday(date, 1))} onToday={() => setDate(nextWorkday())} />}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      <YearNotice g={d.g} />
       <VerComo users={d.users} />
       {wd > 5 ? (
         <div className="card empty-card">
           <p>Fin de semana.</p>
         </div>
-      ) : (
+      ) : !d.ready ? null : (
         <>
           {susp.length ? (
             <div className="alert info">
@@ -430,11 +437,11 @@ export function MiSemana() {
   const { user } = useApp();
   const { me } = useMe();
   const [date, setDate] = useSelectedDay();
-  const d = useDocenteData();
+  const days = weekOf(date);
+  const d = useDocenteData(days);
   const users = byId(d.users);
   const courses = byId(d.courses);
   const spaces = byId(d.spaces);
-  const days = weekOf(date);
   const blocks = d.blocks.filter((b) => idsFor(me, user).includes(str(b.user_id)) && b.type !== 'colacion');
   const rows = rowsFor(
     blocks.flatMap((b) => slotsOf(b.start, b.end)),
@@ -455,7 +462,10 @@ export function MiSemana() {
         actions={<DateNav label="Semana actual" prevLabel="Semana anterior" nextLabel="Semana siguiente" onPrev={() => setDate(addDays(date, -7))} onNext={() => setDate(addDays(date, 7))} onToday={() => setDate(todayIso())} />}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      <YearNotice g={d.g} />
       <VerComo users={d.users} />
+      {d.ready ? (
+        <>
       <div className="card nopad scrollx">
         <div className="hg" role="table" aria-label="Mi horario semanal">
           <div className="hg-c" />
@@ -530,6 +540,8 @@ export function MiSemana() {
           })}
         </div>
       </div>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -542,7 +554,7 @@ export function PedirEspacio() {
   const { user, sync, run, toast } = useApp();
   const { me } = useMe();
   const [date, setDate] = useSelectedDay();
-  const d = useDocenteData();
+  const d = useDocenteData([date]);
   const courses = byId(d.courses);
   const spaces = d.spaces.filter((x) => !x.deleted_at && isReservable(x)).sort(bySpaceOrder);
   const [spaceId, setSpaceId] = useState('');
@@ -560,11 +572,13 @@ export function PedirEspacio() {
   }
   const today = todayIso();
   const past = date < today;
+  /** Año cerrado: se ve la ocupación, sin reservar ni anular. */
+  const closed = isClosedDate(date, d.active);
   const weekend = isoWeekday(date) > 5;
   const uses = useMemo(() => (space ? dayUses(space.id, date, { ...d }, me) : []), [space, date, d, me]);
   const rows = BLOQUES.map((b) => {
     const o = uses.filter((x) => x.a < b.b && x.b > b.a);
-    return { b, o, free: !o.length && !past && !weekend };
+    return { b, o, free: !o.length && !past && !weekend && !closed && d.ready };
   });
   const range = selectionRange(sel);
   const mineCourses = myCourses(d.blocks, d.courses, me);
@@ -621,6 +635,7 @@ export function PedirEspacio() {
         actions={<DateNav label="Hoy" prevLabel="Día anterior" nextLabel="Día siguiente" onPrev={() => setDate(addDays(date, -1))} onNext={() => setDate(addDays(date, 1))} onToday={() => setDate(today)} />}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      <YearNotice g={d.g} />
       <VerComo users={d.users} />
       {spaces.length ? (
         <>
@@ -645,7 +660,7 @@ export function PedirEspacio() {
       {space ? (
         <div className="card nopad">
           <div className="pe-tab" aria-label={`Bloques de ${str(space.name)} el ${longDate(date)}`}>
-            {past ? <p className="pe-nota">Esa fecha ya pasó.</p> : weekend ? <p className="pe-nota">Elige un día de lunes a viernes.</p> : null}
+            {past ? <p className="pe-nota">Esa fecha ya pasó.</p> : closed ? <p className="pe-nota">{date.slice(0, 4)} ya está cerrado: elige una fecha de {d.active}.</p> : weekend ? <p className="pe-nota">Elige un día de lunes a viernes.</p> : null}
             {rows.map(({ b, o, free }) => {
               const on = sel.includes(b.code);
               const own = o.find((x) => x.mine && x.id);
@@ -661,7 +676,7 @@ export function PedirEspacio() {
                   ) : (
                     <>
                       <span className={own ? 'pe-oc mia' : 'pe-oc'}>{o.map((x) => x.txt).join(' · ') || '—'}</span>
-                      {own ? (
+                      {own && !closed ? (
                         <button className="pe-bt anular" onClick={() => cancel(d.bookings.find((x) => x.id === own.id)!)}>
                           Anular
                         </button>
@@ -741,9 +756,11 @@ export function PedirEspacio() {
                 <strong>{str(d.spaces.find((s) => s.id === x.space_id)?.name)}</strong>
                 <small>{[str(courses.get(str(x.course_id))?.name), str(x.group), str(x.activity) || str(x.subject)].filter(Boolean).join(' · ')}</small>
               </div>
-              <button className="btn sm" onClick={() => cancel(x)}>
-                Anular
-              </button>
+              {isClosedDate(str(x.date), d.active) ? null : (
+                <button className="btn sm" onClick={() => cancel(x)}>
+                  Anular
+                </button>
+              )}
             </div>
           ))
         ) : (
@@ -785,11 +802,11 @@ interface Tramo {
   blocks: Rec[];
 }
 
-/** Clases que deja el período (por día, unidas en tramos seguidos del mismo curso y asignatura). */
-export function tramosPeriodo(blocks: Rec[], ids: string[], from: string, to: string, jornada: string): Tramo[] {
+/** Clases que deja el período (por día, unidas en tramos seguidos del mismo curso y asignatura). `blocksOn`: horario de esa fecha. */
+export function tramosPeriodo(blocksOn: (date: string) => Rec[], ids: string[], from: string, to: string, jornada: string): Tramo[] {
   const out: Tramo[] = [];
   for (const date of workdays(from, to)) {
-    const day = blocks.filter((b) => ids.includes(str(b.user_id)) && sameWeekday(b.day, date) && b.type === 'clase' && inJornada(jornada, b.start, b.end)).sort((a, b) => toMin(a.start) - toMin(b.start));
+    const day = blocksOn(date).filter((b) => ids.includes(str(b.user_id)) && sameWeekday(b.day, date) && b.type === 'clase' && inJornada(jornada, b.start, b.end)).sort((a, b) => toMin(a.start) - toMin(b.start));
     for (const b of day) {
       const t = out[out.length - 1];
       const prev = t?.blocks[t.blocks.length - 1];
@@ -807,12 +824,12 @@ export function tramosPeriodo(blocks: Rec[], ids: string[], from: string, to: st
 export function PermisoDocente() {
   const { user, sync, run, toast } = useApp();
   const { me } = useMe();
-  const d = useDocenteData();
-  const courses = byId(d.courses);
-  const spaces = byId(d.spaces);
   const today = todayIso();
   const next = stepWorkday(today, 1);
   const [f, setF] = useState({ kind: 'administrativo', date: next, to: '', jornada: 'manana', reason: '' });
+  const d = useDocenteData([today, f.date, f.to].filter(isDay));
+  const courses = byId(d.courses);
+  const spaces = byId(d.spaces);
   const [mat, setMat] = useState<Record<string, { t: string; l: string }>>({});
   const [dupOk, setDupOk] = useState('');
   const set = (k: keyof typeof f) => (v: string) => {
@@ -821,7 +838,7 @@ export function PermisoDocente() {
   };
   const jornada = f.kind === 'admin_medio' ? f.jornada : 'completa';
   const to = f.kind === 'permiso' && f.to > f.date ? f.to : '';
-  const list = tramosPeriodo(d.blocks, idsFor(me, user), f.date, to || f.date, jornada);
+  const list = tramosPeriodo((day) => d.g.on(day).schedule_blocks ?? [], idsFor(me, user), f.date, to || f.date, jornada);
   const hasMat = (k: string) => !!(mat[k]?.t.trim() || mat[k]?.l.trim());
   const ready = list.filter((t) => hasMat(t.key)).length;
   const mine = d.requests.filter((r) => r.user_id === me).sort((a, b) => str(b.date_from).localeCompare(str(a.date_from)));
@@ -830,6 +847,7 @@ export function PermisoDocente() {
   const fail = (msg: string) => toast(msg, 'error');
 
   const submit = async () => {
+    if (!d.ready) return fail('Espera a que carguen los datos del período');
     if (!f.date || f.date < today) return fail('Elige una fecha desde hoy en adelante');
     if (f.kind === 'permiso' && !f.reason.trim()) return fail('Cuéntanos el motivo del permiso');
     const missing = list.filter((t) => !hasMat(t.key));
@@ -854,6 +872,7 @@ export function PermisoDocente() {
     <section className="page org docente">
       <PHead title="Solicitar permiso" sub={`Días administrativos y otros permisos${used ? ` · has usado ${String(used).replace('.', ',')} día${used === 1 ? '' : 's'} administrativo${used === 1 ? '' : 's'} en ${year}` : ''}`} />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      <YearNotice g={d.g} />
       <VerComo users={d.users} />
       <div className="card g-card sp-form">
         <h3>Nueva solicitud</h3>

@@ -262,3 +262,46 @@ describe('bitácora y accesos', () => {
     expect(code(post(UTP, 'admin.audit'))).toBe('FORBIDDEN');
   });
 });
+
+describe('cambio de año: libro activo y libro cerrado', () => {
+  beforeEach(() => {
+    bootstrapService(env, 'API_CORE', 2025);
+    seed('DB_CORE', 'users', [
+      { id: 'usr_aus', email: 'a@example.cl', role: 'docente', status: 'active' },
+      { id: 'usr_lic', email: 'l@example.cl', role: 'docente', status: 'active' },
+      { id: 'usr_pie', email: 'p@example.cl', role: 'pie', status: 'active' },
+    ]);
+  });
+  const seed25 = (table: string, records: Record<string, unknown>[]) =>
+    new HeadlessBook(env.schema.books.DB_GESTION!, env.props.get('DB_GESTION_2025_ID')!, env, env.schema.engine).mutate(
+      records.map((x) => ({ table, op: 'upsert' as const, id: x.id as string, expectedRev: 0, data: x })),
+      { userId: 'usr_semilla' },
+    );
+  const names = (date: string) => data<{ blocks: { candidates: { userId: string }[] }[] }>(post(UTP, 'coverage.candidates', { date, userId: 'usr_aus' })).blocks[0]?.candidates.map((c) => c.userId);
+
+  it('coverage.candidates no ofrece a quien sigue con licencia registrada el año anterior', () => {
+    seed('DB_GESTION', 'schedule_blocks', [{ id: 'blk_1', user_id: 'usr_aus', day: 1, start: '08:00', end: '09:00', course_id: 'crs_1a' }]);
+    seed25('absences', [{ id: 'abs_lic', user_id: 'usr_lic', kind: 'licencia', date_from: '2025-12-15', date_to: '2026-03-31' }]);
+    expect(names('2026-03-02')).toEqual(['usr_pie']);
+    // La copia del activo manda: se acortó y ya está disponible.
+    seed('DB_GESTION', 'absences', [{ id: 'abs_lic', user_id: 'usr_lic', kind: 'licencia', date_from: '2025-12-15', date_to: '2026-02-27', libro_origen: 2025 }]);
+    expect(names('2026-03-02')!.sort()).toEqual(['usr_lic', 'usr_pie']);
+  });
+
+  it('coverage.candidates en un año sin libro responde sin bloques', () => {
+    expect(names('2031-03-03')).toBeUndefined();
+  });
+
+  it('public.webFeed suma lo que quedó en el libro anterior y omite lo anulado', () => {
+    seed25('calendar_events', [
+      { id: 'cal_a', date: '2026-03-04', title: 'Agendado antes del cierre', section: 'INFO', web: true },
+      { id: 'cal_b', date: '2026-03-05', title: 'Suspendido', section: 'INFO', web: true },
+    ]);
+    seed('DB_GESTION', 'calendar_events', [
+      { id: 'cal_b', date: '2026-03-05', title: 'Suspendido', section: 'INFO', web: true, anulada: true },
+      { id: 'cal_c', date: '2026-03-06', title: 'Nuevo', section: 'INFO', web: true },
+    ]);
+    const res = router().handleGet({ action: 'public.webFeed' }) as ApiSuccess;
+    expect((res.data as { events: { id: string }[] }).events.map((e) => e.id)).toEqual(['cal_a', 'cal_c']);
+  });
+});
