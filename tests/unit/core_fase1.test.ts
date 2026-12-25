@@ -234,7 +234,8 @@ describe('respaldos y tarea diaria', () => {
   });
 });
 
-describe('cierre de año y promoción', () => {
+// El paso de curso y los cortes del cierre se prueban en `cierre_anio.test.ts` y `paso_curso.test.ts`.
+describe('cierre de año', () => {
   it('congela DB_GESTION del año, crea el siguiente y cambia ACTIVE_YEAR', () => {
     env.props.set('BACKUP_FOLDER_ID', BACKUPS);
     expect(code(post(ADMIN, 'admin.closeYear', { year: TEST_YEAR }))).toBe('VALIDATION_ERROR');
@@ -247,22 +248,6 @@ describe('cierre de año y promoción', () => {
     const op = { table: 'calendar_events', op: 'upsert', id: 'cal_9', expectedRev: 0, data: { date: '2026-12-30' } };
     expect(code(post(ADMIN, 'mutate', { year: 2026, ops: [op] }))).toBe('READONLY_ARCHIVE');
     expect(code(post(ADMIN, 'mutate', { ops: [{ ...op, data: { date: '2027-03-01' } }] }))).toBe('OK');
-  });
-
-  it('promueve según el mapa una sola vez (sin cascadas al repetir)', () => {
-    seed('DB_CORE', 'students', [
-      { id: 'stu_1', course_id: 'crs_1a', status: 'activo' },
-      { id: 'stu_2', course_id: 'crs_2a', status: 'activo' },
-      { id: 'stu_3', course_id: 'crs_4m', status: 'activo' },
-    ]);
-    const payload = { toYear: 2027, mapping: { crs_1a: 'crs_2a', crs_2a: 'crs_3a', crs_4m: 'egresado' } };
-    expect(data(post(ADMIN, 'admin.promoteStudents', payload))).toEqual({ promoted: 3, remaining: 0 });
-    expect(data(post(ADMIN, 'admin.promoteStudents', payload))).toEqual({ promoted: 0, remaining: 0 });
-    const byId = Object.fromEntries(all('DB_CORE', 'students').map((s) => [s.id, s]));
-    expect(byId.stu_1).toMatchObject({ course_id: 'crs_2a', promoted_year: 2027 });
-    expect(byId.stu_2).toMatchObject({ course_id: 'crs_3a' });
-    expect(byId.stu_3).toMatchObject({ course_id: 'crs_4m', status: 'egresado' });
-    expect(byId.stu_1!.historial_cursos).toEqual([{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }]);
   });
 });
 

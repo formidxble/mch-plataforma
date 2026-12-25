@@ -37,3 +37,26 @@ export function openBook(env: SimEnv, bookKey: string, service: ServiceName, yea
   if (!book) throw new Error(`Libro desconocido ${bookKey}`);
   return new HeadlessBook(book, report.spreadsheetId, env, env.schema.engine);
 }
+
+export const SERVICES: ServiceName[] = ['API_CORE', 'API_LIBRO', 'API_MATERIAL'];
+
+/**
+ * Los 3 servicios como en producción: comparten Sheets, Drive y reloj, pero cada uno tiene sus propias propiedades,
+ * caché y lock. `DB_AUDIT` lo crea API_CORE y se copia a mano a los otros dos.
+ */
+export function createServiceEnvs(year = TEST_YEAR, nowMs?: number): Record<ServiceName, SimEnv> {
+  const base = createSimEnv();
+  if (nowMs !== undefined) base.clock.t = nowMs;
+  const envs = Object.fromEntries(SERVICES.map((s) => [s, s === 'API_CORE' ? base : { ...base, props: new FakeProperties(), cache: new FakeCache(base.clock), lock: new FakeLock() }])) as Record<ServiceName, SimEnv>;
+  for (const s of SERVICES) {
+    envs[s].props.set('JWT_SECRET', TEST_SECRET);
+    bootstrapService(envs[s], s, year);
+    if (s !== 'API_CORE') copyAudit(envs, s, year);
+  }
+  return envs;
+}
+
+/** Paso manual del colegio: copiar `DB_AUDIT_<AAAA>_ID` de API_CORE a otro servicio. */
+export function copyAudit(envs: Record<ServiceName, SimEnv>, to: ServiceName, year: number): void {
+  envs[to].props.set(`DB_AUDIT_${year}_ID`, envs.API_CORE.props.get(`DB_AUDIT_${year}_ID`)!);
+}

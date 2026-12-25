@@ -7,7 +7,7 @@ import { libroFileActions } from './files';
 import { legacyCopyActions } from './legacy';
 import { libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
 
-export const LIBRO_VERSION = '0.6.0';
+export const LIBRO_VERSION = '0.7.0';
 
 /** Tablas que admite `admin.importBatch` en API_LIBRO (migración y cargas masivas), además de admin. */
 export const LIBRO_IMPORT_TABLES: Record<string, string[]> = {

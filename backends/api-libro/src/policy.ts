@@ -188,7 +188,12 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       // El archivo en Drive solo lo fija files.upload (o una importación): no se puede apuntar a otro archivo.
       for (const f of ['drive_id', 'file_name', 'mime_type', 'size']) data[f] = cur ? (cur[f] ?? null) : null;
     }
-    if (op.table === 'attendance') return { ...op, data: prepareAttendance(data, cur) };
+    if (op.table === 'attendance') {
+      const att = prepareAttendance(data, cur);
+      // Los totales son del año: tras el cierre, marcar un día de diciembre no puede sumar al año nuevo.
+      if (ctx.year && !str(att.month).startsWith(`${ctx.year}-`)) throw validation(`El libro de ${ctx.year} solo recibe asistencia de ${ctx.year}`, { field: 'month' });
+      return { ...op, data: att };
+    }
     if (op.table === 'evaluations') return { ...op, data: prepareEvaluation(data) };
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');

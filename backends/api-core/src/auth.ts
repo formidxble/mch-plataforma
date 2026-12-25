@@ -53,12 +53,15 @@ function sessionFor(user: HeadlessRecord, users: HeadlessRecord[]): SessionInput
     ...(titular && Array.isArray(titular.assigned_courses) ? titular.assigned_courses : []),
   ];
   const sessionVer = Number(user.session_ver ?? 0);
+  const courses = courseScope(user.role, assigned);
+  const past = user.cursos_por_anio;
   return {
     sub: user.id,
     email: str(user.email).toLowerCase(),
     role: user.role,
     perms: effectivePerms(user.role, user.perms, user.revoked_perms),
-    courses: courseScope(user.role, assigned),
+    courses,
+    ...(past && typeof past === 'object' && !Array.isArray(past) && !courses.includes('*') ? { coursesByYear: past as Record<string, string[]> } : {}),
     replacesUserId: replaces,
     sessionVer: Number.isInteger(sessionVer) && sessionVer >= 0 ? sessionVer : 0,
   };

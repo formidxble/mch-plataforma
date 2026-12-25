@@ -7,6 +7,8 @@
  *   escribe encabezados y `_meta`, lo mueve a la carpeta headless y guarda el ID en `PropertiesService`.
  * - Si existe: agrega pestañas y claves `_meta` faltantes y escribe encabezados en pestañas vacías.
  *   Nunca modifica datos ni encabezados existentes: las diferencias se informan como `drift`.
+ * - El ID se guarda apenas se crea el archivo: si la ejecución se corta después, repetirla completa ese mismo libro
+ *   en vez de crear otro.
  * - Si la propiedad apunta a un libro inaccesible, se detiene (jamás crea un reemplazo silencioso).
  */
 import { fullRowRange, quoteSheet } from './a1';
@@ -26,6 +28,8 @@ export interface BootstrapOptions {
   year: number;
   /** Carpeta restringida de Drive para los libros (propiedad `HEADLESS_FOLDER_ID`). */
   folderId?: string | null;
+  /** Solo libros anuales (cierre de año). Además confirma que los que ya existían estén en `folderId`. */
+  onlyYearly?: boolean;
 }
 
 export interface BookReport {
@@ -41,7 +45,7 @@ export interface BookReport {
 }
 
 export function bootstrapSpreadsheets(opts: BootstrapOptions, deps: BootstrapDeps): BookReport[] {
-  const books = Object.values(opts.schema.books).filter((b) => b.ownerService === opts.service);
+  const books = Object.values(opts.schema.books).filter((b) => b.ownerService === opts.service && (!opts.onlyYearly || b.sharding === 'yearly'));
   return books.map((book) => bootstrapBook(book, opts, deps));
 }
 
@@ -68,9 +72,9 @@ function bootstrapBook(book: BookDef, opts: BootstrapOptions, deps: BootstrapDep
   if (!existingId) {
     const specs = tables.map((t) => sheetSpec(t, metaRows.length));
     const id = deps.sheets.createSpreadsheet(title, specs);
+    deps.props.set(propertyKey, id);
     deps.sheets.batchUpdate(id, initialWrites(tables, metaRows));
     if (opts.folderId && deps.drive) deps.drive.moveToFolder(id, opts.folderId);
-    deps.props.set(propertyKey, id);
     return { ...report, spreadsheetId: id, created: true, addedSheets: tables.map((t) => t.name), headersWritten: tables.map((t) => t.name), metaKeysAdded: metaRows.map((r) => String(r[0])) };
   }
 
@@ -84,6 +88,7 @@ function bootstrapBook(book: BookDef, opts: BootstrapOptions, deps: BootstrapDep
         `antes de volver a ejecutar. Detalle: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  if (opts.onlyYearly && opts.folderId && deps.drive) deps.drive.moveToFolder(existingId, opts.folderId);
   const byTitle = new Map(existing.map((s) => [s.title, s]));
 
   // Pestañas faltantes.

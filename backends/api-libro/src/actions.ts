@@ -3,11 +3,12 @@
  * - `course.setPin`: el autor de una reunión (o quien edita fichas) genera un PIN de 6 dígitos con vigencia.
  *   Solo se guarda su HMAC; el PIN se muestra una vez.
  * - `course.checkInPin`: el funcionario autenticado marca su asistencia con el PIN (máx. 5 intentos / 10 min).
- * - `archive.read`: consulta de un año cerrado, con los mismos filtros de alcance y confidencialidad.
+ * - `archive.read`: consulta de un año cerrado, con los mismos filtros de confidencialidad y el alcance de cursos que la
+ *   persona tenía ese año.
  */
 import { base64urlEncode } from '../../shared/base64url';
 import { ApiError, validation } from '../../shared/errors';
-import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
+import { claimsForYear, hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { ActionContext, ActionDef } from '../../shared/router';
 import type { HeadlessRecord } from '../../shared/sheets_engine';
 import { courseOf, libroRecordFilter } from './policy';
@@ -115,7 +116,7 @@ export function libroActions(): Record<string, ActionDef> {
         const courseId = str(scope.courseId);
         if (!studentId && !courseId) throw validation('scope debe indicar studentId o courseId');
         if (!isAdmin(u) && !hasPerm(u, 'libro.view_fichas')) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
-        const filter = libroRecordFilter(u);
+        const filter = libroRecordFilter(claimsForYear(u, year as number, ctx.activeYear()));
         const res = ctx.openBook('DB_LIBRO', year).sync({ sinceRev: 0, tables: tables as string[] });
         const data: Record<string, HeadlessRecord[]> = {};
         for (const t of tables as string[]) {

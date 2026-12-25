@@ -217,7 +217,9 @@ describe('PIN de asistencia', () => {
 });
 
 describe('archive.read', () => {
-  it('lee un año cerrado con alcance y redacción', () => {
+  it('lee un año cerrado con el alcance que tenía ese año y con redacción', () => {
+    const DOC: SessionInput = { ...session('usr_doc', 'docente', ['crs_3a']), coursesByYear: { 2025: ['crs_1a'] } };
+    const DOC_2: SessionInput = { ...session('usr_doc2', 'docente', ['crs_1a']), coursesByYear: { 2025: ['crs_2a'] } };
     bootstrapService(env, 'API_LIBRO', 2025);
     seed('student_events', [ev('sev_old', {}), ev('sev_old_p', { area: 'convivencia', kind: 'protocolo', author_id: 'usr_conv', confidentiality: 'restricted' })], 2025);
     expect(code(post(DOC, 'archive.read', { year: TEST_YEAR, tables: ['student_events'], scope: { studentId: 'stu_1' } }))).toBe('VALIDATION_ERROR');
@@ -225,6 +227,14 @@ describe('archive.read', () => {
     expect(res.tables.student_events.map((r) => r.id)).toEqual(['sev_old', 'sev_old_p']);
     expect(res.tables.student_events[1]).toMatchObject({ restricted: true });
     expect(data<{ tables: { student_events: HeadlessRecord[] } }>(post(DOC_2, 'archive.read', { year: 2025, tables: ['student_events'], scope: { studentId: 'stu_1' } })).tables.student_events).toEqual([]);
+    // Sin registro de los cursos de ese año no se abre nada: el `crs_1a` de ahora es otro grupo de estudiantes.
+    const NUEVO = session('usr_nuevo', 'docente', ['crs_1a']);
+    expect(data<{ tables: { student_events: HeadlessRecord[] } }>(post(NUEVO, 'archive.read', { year: 2025, tables: ['student_events'], scope: { courseId: 'crs_1a' } })).tables.student_events).toEqual([]);
+    // `sync` con el año indicado aplica el mismo alcance.
+    const synced = (u: SessionInput) => data<{ changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(u, 'sync', { year: 2025, tables: ['student_events'] })).changes.student_events!.upserts.map((r) => r.id);
+    expect(synced(NUEVO)).toEqual([]);
+    expect(synced(DOC)).toEqual(['sev_old', 'sev_old_p']);
+    expect(synced(UTP)).toEqual(['sev_old', 'sev_old_p']);
   });
 });
 

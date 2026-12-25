@@ -6,7 +6,7 @@
  */
 import { readFile, uploadFile, type StorageThresholds } from './drive_v3';
 import { ApiError, validation } from './errors';
-import type { SessionClaims } from './jwt_auth';
+import { claimsForYear, type SessionClaims } from './jwt_auth';
 import type { ActionContext, ActionDef } from './router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from './sheets_engine';
 import type { DriveApi, DriveFileMeta } from './types';
@@ -66,8 +66,11 @@ export function fileActions(opts: FileActionsOptions): Record<string, ActionDef>
         const u = ctx.user as SessionClaims;
         const id = ctx.payload.id;
         if (typeof id !== 'string') throw validation('id inválido', { field: 'id' });
-        const rec = (ctx.openBook(opts.bookKey).sync({ sinceRev: 0, tables: [opts.table] }).changes[opts.table]?.upserts ?? []).find((r) => r.id === id);
-        const visible: HeadlessRecord | null = rec ? opts.readFilter(u)(opts.table, rec) : null;
+        // `year` (libros anuales): documento de un año cerrado, con el alcance de cursos que tenía ese año.
+        const year = ctx.schema.books[opts.bookKey]?.sharding === 'yearly' ? ctx.payload.year : undefined;
+        const scope = Number.isInteger(year) ? claimsForYear(u, year as number, ctx.activeYear()) : u;
+        const rec = (ctx.openBook(opts.bookKey, year).sync({ sinceRev: 0, tables: [opts.table] }).changes[opts.table]?.upserts ?? []).find((r) => r.id === id);
+        const visible: HeadlessRecord | null = rec ? opts.readFilter(scope)(opts.table, rec) : null;
         if (!visible || visible.restricted === true || typeof visible.drive_id !== 'string' || visible.drive_id === '') {
           throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
         }

@@ -64,7 +64,7 @@ const WRITE_PERM: Record<string, string[]> = {
 /** Tablas donde, sin el permiso de escritura, cada funcionario opera solo sobre sus filas (`user_id`). */
 const OWN_ROWS = new Set(['leave_requests', 'space_bookings']);
 
-const USER_INTERNAL_FIELDS = ['horas', 'perms', 'revoked_perms', 'session_ver', 'password_hash', 'salt', 'last_invite_at'];
+const USER_INTERNAL_FIELDS = ['cursos_por_anio', 'horas', 'perms', 'revoked_perms', 'session_ver', 'password_hash', 'salt', 'last_invite_at'];
 const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion'];
 
 function anyPerm(u: SessionClaims, perms: string[]): boolean {
@@ -171,6 +171,12 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   staffing_teachers: ['core.dotacion'],
   staffing_assignments: ['core.dotacion'],
   staffing_sessions: ['core.dotacion'],
+};
+
+/** Campos que una importación no borra si no los trae: una nómina nueva no debe hacer pasar de curso dos veces. */
+export const CORE_PRESERVE_FIELDS: Record<string, string[]> = {
+  students: ['promoted_year', 'paso_curso', 'historial_cursos'],
+  users: ['cursos_por_anio'],
 };
 
 /** Tablas en que `admin.importBatch` acepta `revive: true` (restaurar un respaldo de la dotación borrada). */

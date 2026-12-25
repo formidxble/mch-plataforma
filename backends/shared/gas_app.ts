@@ -6,7 +6,8 @@ import { bootstrapSpreadsheets as runBootstrap, type BookReport } from './bootst
 import { relocateFile } from './drive_v3';
 import { signJwt } from './jwt_auth';
 import { gasCache, gasDrive, gasHmac, gasLock, gasProps, gasSheetsApi, systemClock } from './gas_adapters';
-import { createRouter, santiagoYear, SYSTEM_USER, type ApiResponse, type RouterConfig } from './router';
+import { resolveActiveYear } from './school_year';
+import { createRouter, SYSTEM_USER, type ApiResponse, type RouterConfig } from './router';
 import { loadSchema, type ServiceName } from './schema';
 
 export interface GasAppConfig {
@@ -96,11 +97,10 @@ export function createGasApp(cfg: GasAppConfig) {
       console.log(token);
       return token;
     },
-    /** Ejecutar manualmente desde el editor de Apps Script. Año: propiedad ACTIVE_YEAR o año actual. */
+    /** Ejecutar manualmente desde el editor de Apps Script. Año: propiedad ACTIVE_YEAR, el último con libros o el actual. */
     bootstrapSpreadsheets(): BookReport[] {
       const props = gasProps();
-      const active = Number(props.get('ACTIVE_YEAR'));
-      const year = Number.isInteger(active) && active > 2000 ? active : santiagoYear(systemClock.now());
+      const { year } = resolveActiveYear(props, schema, cfg.servedBooks, systemClock.now());
       const report = runBootstrap(
         { schema, service: cfg.service, year, folderId: props.get('HEADLESS_FOLDER_ID') },
         { sheets: gasSheetsApi(), props, clock: systemClock, drive: { moveToFolder: (id, folderId) => void relocateFile(gasDrive(), id, folderId) } },
