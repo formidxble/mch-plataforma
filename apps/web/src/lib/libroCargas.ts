@@ -359,7 +359,38 @@ export function nota(v: unknown): string {
   return x >= 1 && x <= 7 ? (Math.round(x * 10) / 10).toFixed(1) : '';
 }
 
-export function leerNotas(hoja: HojaLeida, courses: Rec[], students: Rec[], archivo = ''): BloqueNotas | null {
+/**
+ * Informe de calificaciones copiado de un PDF: por cada RUN, una línea por asignatura terminada en sus notas. Se ordena como
+ * una tabla (estudiantes × asignaturas) con la última nota de cada línea, que es el promedio.
+ */
+export function informeATabla(hoja: HojaLeida): HojaLeida | null {
+  const est: { run: string; v: Map<string, string> }[] = [];
+  const asignaturas: string[] = [];
+  const antes: string[] = [];
+  for (const r of hoja.rows) {
+    const l = r.map(txt).filter(Boolean).join(' ');
+    const run = /(?:r\.?\s?u\.?\s?[nt]\.?|run|rut)\s*:?\s*(\d{1,2}\.?\d{3}\.?\d{3}\s?-\s?[\dkK])/i.exec(l)?.[1];
+    if (run) {
+      if (est.at(-1)?.run !== runNorm(run)) est.push({ run: runNorm(run), v: new Map() });
+      continue;
+    }
+    const m = /^(\p{L}[\p{L}\d ,.:()/-]*?\p{L}[):.]*)\s+((?:(?:\d[.,]\d|\d{2}|MB|B|S|I|EX|--?)\s*)+)$/u.exec(l);
+    const valor = m?.[2]!.trim().split(/\s+/).filter((x) => nota(x)).at(-1);
+    if (!m || !valor || !est.length) {
+      if (!est.length) antes.push(l);
+      continue;
+    }
+    if (/asistencia|a[nñ]o|p[aá]gina/i.test(m[1]!)) continue;
+    const nombre = /promedio (?:general|final)/i.test(m[1]!) ? 'Promedio general' : m[1]!.replace(/[:.]+$/, '');
+    if (!asignaturas.includes(nombre)) asignaturas.push(nombre);
+    est.at(-1)!.v.set(nombre, valor);
+  }
+  const con = est.filter((e) => e.v.size);
+  return con.length ? { name: hoja.name, rows: [...antes.map((l) => [l]), ['RUN', ...asignaturas], ...con.map((e) => [e.run, ...asignaturas.map((a) => e.v.get(a) ?? '')])] } : null;
+}
+
+export function leerNotas(entrada: HojaLeida, courses: Rec[], students: Rec[], archivo = ''): BloqueNotas | null {
+  const hoja = informeATabla(entrada) ?? entrada;
   const h = filaEncabezado(hoja.rows, [COL_NOMBRE, COL_RUN], 1);
   if (h < 0) return null;
   const cab = hoja.rows[h]!.map(txt);
@@ -495,8 +526,8 @@ export function leerFuncionarios(hojas: HojaLeida[], users: Rec[], dominio: stri
       let nombres = titulo(v(iNom));
       if (!apellidos) {
         const full = v(iFull) || v(iNom);
-        // «Nombre y apellido» va en ese orden; una lista «Apellidos y nombres» o sin aclarar, al revés.
-        const alReves = /^nombres? y|nombre completo/.test(t[iFull] ?? '');
+        // «Nombre y apellido» va en ese orden; una lista sin aclarar, con los apellidos primero (como el SIGE).
+        const alReves = /^nombres? y/.test(t[iFull] ?? '');
         const w = full.split(' ').filter(Boolean);
         const p = alReves ? { a: w.slice(w.length > 3 ? 2 : 1).join(' '), n: w.slice(0, w.length > 3 ? 2 : 1).join(' ') } : (({ apellido_paterno, apellido_materno, nombres: x }) => ({ a: [apellido_paterno, apellido_materno].filter(Boolean).join(' '), n: x }))(separarNombre(full));
         apellidos = titulo(p.a);

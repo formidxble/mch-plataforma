@@ -93,6 +93,15 @@ describe('matrícula, notas y funcionarios', () => {
     expect(registrosNotas([b], [], 'planilla').records[0]).toMatchObject({ asignaturas: [{ nombre: 'Ciencias', notas: ['6.0', '5.0'], final: '6.0' }] });
   });
 
+  it('informe de calificaciones copiado de un PDF', () => {
+    const t = `Informe de calificaciones\nCurso: 1° Básico A\nNombre: Prueba Casob\nR.U.N.: ${runFormato(run(1))}\nLenguaje y Comunicación 6,0 5,5 5,8\nReligión MB\nPromedio General 5,9\nAsistencia 95\nR.U.N.: ${runFormato(run(2))}\nMatemática -- 4,5`;
+    const b = leerNotas({ name: 'Texto pegado', rows: filasDeTexto(t) }, courses, [st(1, 'crs_0'), st(2, 'crs_0')])!;
+    expect(b.filas.map((f) => f.student_id)).toEqual(['stu_1', 'stu_2']);
+    const { records } = registrosNotas([b], [], 'planilla');
+    expect(records[0]).toMatchObject({ course_id: 'crs_0', promedio_general: '5,9', asignaturas: [{ nombre: 'Lenguaje y Comunicación', final: '5.8' }, { nombre: 'Religión', final: 'MB' }] });
+    expect(records[1]).toMatchObject({ asignaturas: [{ nombre: 'Matemática', final: '4.5' }] });
+  });
+
   it('funcionarios: busca por correo y nombre, no toca perfiles y solo crea con correo del colegio', () => {
     const users = [{ id: 'usr_1', rev: 2, email: 'uno@example.cl', nombres: 'Ana', apellidos: 'Prueba Uno', role: 'admin', status: 'active', cursos_por_anio: { 2026: [] } }, { id: 'usr_2', rev: 1, email: 'viejo@example.cl', nombres: 'Bruno', apellidos: 'Prueba Dos', role: 'docente', status: 'active' }] as unknown as Rec[];
     const l = leerFuncionarios([{ name: 'h', rows: [['Funcionario', 'Correo', 'Cargo'], ['Prueba Uno Ana', 'uno@example.cl', 'Directora'], ['Prueba Dos Bruno', 'nuevo@example.cl', ''], ['Prueba Tres Carla', 'tres@example.cl', 'Profesora'], ['Prueba Cuatro Dina', 'x@otro.example', 'Técnico']] }], users, 'example.cl');

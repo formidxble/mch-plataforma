@@ -255,7 +255,7 @@ export function Conclusiones({ d, r, serie, course }: { d: Datos; r: Rec; serie:
 
 /** Informe oficial: enlace o PDF guardado en Drive. */
 export function Informe({ d, r }: { d: Datos; r: Rec }) {
-  const { user, call, run, sync } = useApp();
+  const { user, call, run, sync, toast } = useApp();
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ids = Array.isArray(r.evidence_ids) ? r.evidence_ids.map(str) : [];
@@ -267,9 +267,9 @@ export function Informe({ d, r }: { d: Datos; r: Rec }) {
   };
   const subir = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) return toast('El archivo supera 10 MB. Guárdelo en Drive y pegue el enlace.', 'error');
     setBusy(true);
     await run(async () => {
-      if (file.size > MAX_UPLOAD_BYTES) throw new Error('El archivo supera 10 MB. Guárdelo en Drive y pegue el enlace.');
       const title = `${TIPOS.find((t) => t.id === r.kind)?.largo ?? 'Resultados'} · ${[str(r.asignatura), periodoLabel(str(r.kind), r.periodo)].filter(Boolean).join(' · ')}`;
       const data = documentoData(user, { scope: 'course', scopeId: str(r.course_id), courseId: str(r.course_id), file, title, confidentiality: 'normal' }, newId);
       const res = await call<{ record: Rec }>('API_LIBRO', 'files.upload', { ...data, dataBase64: await fileToBase64(file) });
