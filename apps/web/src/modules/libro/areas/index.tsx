@@ -4,6 +4,7 @@
  * - Pestañas que un área agrega a la ficha del curso o del estudiante: una línea por pestaña.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { can } from '../../../lib/nav';
 import type { SessionUser } from '../../../lib/session';
 import type { Rec } from '../../../lib/sync';
 
