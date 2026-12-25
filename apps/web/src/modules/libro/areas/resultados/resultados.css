@@ -193,6 +193,13 @@ p + .lib-rapidos {
   margin-top: 10px;
 }
 
+a.lib-btn {
+  text-decoration: none;
+}
+.res-izq .reg-tag {
+  white-space: nowrap;
+}
+
 /* Editor y carga */
 .res-form,
 .res-editor {
@@ -290,9 +297,10 @@ p + .lib-rapidos {
 }
 .res-pie {
   position: sticky;
-  bottom: -18px;
-  padding: 12px 0;
+  bottom: 0;
+  padding: 12px 0 4px;
   background: #fff;
+  box-shadow: 0 20px 0 #fff;
   border-top: 1px solid var(--line);
 }
 

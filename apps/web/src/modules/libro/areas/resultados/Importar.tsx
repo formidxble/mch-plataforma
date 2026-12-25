@@ -56,7 +56,7 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
 
   const leer = (hojas: { archivo: string; name: string; rows: ReturnType<typeof filasDeTexto> }[], errores: string[]) => {
     const ctx = { courses: d.courses, students: d.students, ...(abrir.courseId ? { courseId: abrir.courseId } : {}) };
-    const out = hojas.flatMap((h) => leerHoja(tipo, { name: h.name, rows: h.rows }, ctx, h.archivo) ?? []);
+    const out = hojas.flatMap((h) => leerHoja(tipo, { name: h.name, rows: h.rows }, ctx, h.archivo) ?? []).map((b) => (b.tipo === 'dia' && !b.asignatura && abrir.asignatura ? { ...b, asignatura: abrir.asignatura } : b));
     const sin = hojas.length - out.length;
     if (!out.length) errores.push(`No se reconoció ${TIPOS.find((t) => t.id === tipo)!.largo} en lo entregado. Revise que sea el tipo correcto o ingréselo a mano.`);
     else if (sin) errores.push(`${sin} ${sin === 1 ? 'hoja no tenía' : 'hojas no tenían'} datos de este tipo y se omitió.`);
