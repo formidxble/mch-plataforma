@@ -96,3 +96,15 @@ test('convivencia ve las estadísticas por curso y el informe en Excel', async (
   await page.getByRole('button', { name: 'Excel' }).click();
   expect((await descarga).suggestedFilename()).toBe('enfermeria-anio-2026.xlsx');
 });
+
+test('accidentes completados del sistema anterior: sin hora ni lugar, pendientes de firma', async ({ page, backend, login }) => {
+  backend.seed('DB_LIBRO', 'student_events', [at(1, 'stu_1', 'crs_1a', { confidentiality: 'area', author_id: 'usr_otro', flags: { seguro_escolar: true }, details: { motivo: 'Caída', atencion: 'Frío local', seguro: { activado: true, declaracion: { calle: 'Calle Ficticia', numero: '12', comuna_residencia: 'Comuna Ficticia' } } } })]);
+  await login('conv');
+  await page.goto('/#/libro/enfermeria/accidentes');
+  await expect(page.getByRole('row', { name: /Ficticia Uno Ana/ })).toContainText('Declaración firmada pendiente');
+  await expect(page.getByRole('row', { name: /Ficticia Uno Ana/ })).toContainText('Sin indicar');
+  await page.getByRole('link', { name: 'Declaración', exact: true }).click();
+  const hoja = page.getByRole('article', { name: 'Declaración de accidente escolar' });
+  await expect(hoja).toContainText('Calle Ficticia 12');
+  await expect(hoja).toContainText('Frío local');
+});

@@ -193,7 +193,17 @@
   .enf-hoja section {
     break-inside: avoid;
   }
+  .enf-hoja h3 {
+    margin: 7pt 0 3pt;
+  }
+  .enf-hoja dl > div {
+    min-height: 23pt;
+    padding: 1pt 4pt 2pt;
+  }
+  .enf-hoja dl > .alto {
+    min-height: 36pt;
+  }
   .enf-firmas {
-    margin-top: 40pt;
+    margin-top: 32pt;
   }
 }

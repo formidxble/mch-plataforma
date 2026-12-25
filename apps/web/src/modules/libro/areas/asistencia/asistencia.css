@@ -4,9 +4,15 @@
 .asis-nowrap {
   white-space: nowrap;
 }
+a.lib-btn {
+  text-decoration: none;
+}
 .asis-titulo {
   margin: 0;
   font-size: 1.15rem;
+}
+.row:has(> .asis-titulo) {
+  margin-bottom: 0.85rem;
 }
 .asis-pie-barra {
   margin: 8px 0 18px;
@@ -168,8 +174,9 @@
 .asis-grid th,
 .asis-grid td {
   height: 32px;
-  min-width: 30px;
-  padding: 0 2px;
+  min-width: 26px;
+  padding: 0 1px;
+  vertical-align: middle;
   border-bottom: 1px solid var(--line);
   text-align: center;
   background: #fff;
@@ -205,8 +212,8 @@
   position: sticky;
   left: 0;
   z-index: 2;
-  min-width: 210px;
-  max-width: 260px;
+  min-width: 172px;
+  max-width: 230px;
   padding: 0 10px 0 0;
   text-align: left;
   font-weight: 500;
@@ -249,8 +256,8 @@
   box-shadow: inset 0 0 0 2px var(--gold);
 }
 .asis-grid .tot {
-  min-width: 38px;
-  padding: 0 5px;
+  min-width: 32px;
+  padding: 0 4px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -259,6 +266,16 @@
 }
 
 @media (max-width: 760px) {
+  .asis-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .asis-stats .stat {
+    padding: 0.7rem 0.8rem;
+  }
+  .asis-stats .stat strong {
+    font-size: 1.45rem;
+  }
   .asis-grid td {
     height: 40px;
     min-width: 38px;

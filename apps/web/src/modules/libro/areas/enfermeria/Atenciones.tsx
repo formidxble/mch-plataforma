@@ -29,7 +29,7 @@ export function Atenciones({ d }: { d: DatosEnf }) {
   const elegido = visibles.find((e) => e.id === ver);
   return (
     <>
-      <div className="stats">
+      <div className="stats asis-stats">
         <div className="stat">
           <strong>{hoy}</strong>
           <span>Atenciones hoy</span>

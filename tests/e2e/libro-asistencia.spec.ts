@@ -162,3 +162,28 @@ test('la planilla se imprime sin controles y se descarga en Excel', async ({ pag
   await expect(page.getByRole('radio', { name: 'Atraso' })).toBeHidden();
   await expect(page.getByRole('row', { name: /Ficticia Uno Ana/ })).toBeVisible();
 });
+
+test('meses completados del sistema anterior: días, resto sin fecha y excedente de la planilla', async ({ page, backend, login }) => {
+  backend.seed('DB_CORE', 'libro_config', [{ id: 'lcf_calendario', clave: 'calendario', dias_totales_clases: 180, dias_sin_clases: [{ fecha: '2026-05-08', motivo: 'Interferiado' }] }]);
+  backend.seed('DB_LIBRO', 'attendance', [
+    { id: 'att_c1', course_id: 'crs_1a', student_id: 'stu_1', month: '2026-04', days: { '06': { st: 'A' }, '07': { st: 'J' } }, totals: { ausentes: 5, justificados: 1, atrasos: 0, presentes: 0, registrados: 2 }, totals_base: { ausentes: 3, justificados: 0, atrasos: 0, presentes: 0, registrados: 0 }, source: 'migracion_prototipo' },
+    { id: 'att_c2', course_id: 'crs_1a', student_id: 'stu_2', month: '2026-04', days: { '09': { st: 'A' } }, totals: { ausentes: 1, justificados: 0, atrasos: 0, presentes: 0, registrados: 1 }, planilla_excedente: { ausentes: [29] }, source: 'planilla_asistencia' },
+  ]);
+  await login('utp');
+  await abrir(page);
+  await page.getByLabel('Curso').selectOption({ label: '1° Básico A' });
+  // Sin asistencia en el mes en curso, abre el último mes con datos.
+  await expect(page.getByLabel('Mes')).toHaveValue('2026-04');
+  await expect(page.getByText('3 inasistencias sin fecha')).toBeVisible();
+  await expect(page.getByText('La planilla anterior marcaba 1 día que no cabe en el total del mes')).toBeVisible();
+  await page.getByRole('link', { name: 'Ficticia Uno Ana' }).click();
+  await expect(page.getByText('3 inasistencias sin fecha')).toBeVisible();
+  await expect(page.getByText('Justificados: 7 de abril')).toBeVisible();
+  await abrir(page, '/control');
+  await expect(page.getByRole('row', { name: /1° Básico A/ })).toContainText('Abr');
+  await page.getByLabel('Fecha').fill('2026-05-21');
+  await page.getByLabel('Motivo').fill('Feriado de prueba');
+  await page.getByRole('button', { name: 'Agregar' }).click();
+  await expect(page.getByRole('cell', { name: 'Feriado de prueba' })).toBeVisible();
+  expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ dias_totales_clases: 180, dias_sin_clases: [{ fecha: '2026-05-08', motivo: 'Interferiado' }, { fecha: '2026-05-21', motivo: 'Feriado de prueba' }] });
+});

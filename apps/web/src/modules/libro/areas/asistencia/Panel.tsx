@@ -48,7 +48,7 @@ function PanelCurso({ d }: { d: Datos }) {
       {curso && students.length ? (
         <>
           <h2 className="asis-solo-impresion">Asistencia · {str(d.course.get(curso)?.name)}</h2>
-          <div className="stats">
+          <div className="stats asis-stats">
             <div className="stat">
               <strong>{pctTexto(rc.real)}</strong>
               <span>Asistencia real del curso</span>
@@ -150,7 +150,7 @@ export function DetalleEstudiante({ registros, anio, meses, cerrado }: { registr
   const r = useMemo(() => resumen(registros, anio), [registros, anio]);
   return (
     <>
-      <div className="stats">
+      <div className="stats asis-stats">
         <div className="stat">
           <strong>{pctTexto(r.real)}</strong>
           <span>Asistencia real</span>

@@ -76,7 +76,7 @@ export function Estadisticas({ d }: { d: DatosEnf }) {
       {x && !x.total ? <Empty>Sin atenciones en este periodo.</Empty> : null}
       {x?.total ? (
         <>
-          <div className="stats">
+          <div className="stats asis-stats">
             {(
               [
                 [x.total, 'Atenciones'],
