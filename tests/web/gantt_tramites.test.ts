@@ -5,6 +5,7 @@ import {
   currentAndUpcoming,
   fmtDays,
   licenseDaysByUser,
+  mergeBooks,
   monthWeeks,
   ofMonth,
   onDay,
@@ -128,6 +129,17 @@ describe('permisos administrativos y licencias médicas', () => {
     expect(adm.total).toBe(4.5);
     const lic = licenseDaysByUser(abs, 2026, nameOf, staff);
     expect(lic.rows.map((x) => [x.name, x.count])).toEqual([['Beto Prueba', 1], ['Ana Prueba', 2], ['Zoe', 0], ['Alba', 0]]);
+  });
+
+  it('une el libro activo y el de otro año sin perder ni repetir ausencias', () => {
+    const cruza = r({ id: 'x1', user_id: 'usr_a', kind: 'licencia', date_from: '2026-12-28', date_to: '2027-01-05' });
+    const propia = r({ id: 'x2', user_id: 'usr_b', kind: 'licencia', date_from: '2027-03-01', date_to: '2027-03-03' });
+    const { list, otherIds } = mergeBooks([cruza], [propia, { ...cruza, rev: 9 }]);
+    expect(list.map((a) => [a.id, a.rev])).toEqual([['x1', 1], ['x2', 1]]);
+    expect([...otherIds]).toEqual(['x2']);
+    // Cada año cuenta solo sus días: 4 en 2026 y 5 + 3 en 2027.
+    expect(licenseDaysByUser(list, 2026, nameOf).calendarDays).toBe(4);
+    expect(licenseDaysByUser(list, 2027, nameOf).rows.map((x) => [x.name, x.calendarDays])).toEqual([['Ana Prueba', 5], ['Beto Prueba', 3]]);
   });
 
   it('calendario del mes de lunes a viernes, ausencias del día y del mes', () => {

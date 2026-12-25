@@ -97,6 +97,17 @@ function bySurname(staff: Staff | undefined) {
   return (a: { userId: string; name: string }, b: { userId: string; name: string }) => key(a).localeCompare(key(b), 'es');
 }
 
+/**
+ * Ausencias del libro activo más las del libro del año que se mira. Una ausencia queda en el libro que estaba
+ * activo al registrarla, aunque sus fechas crucen a otro año, así que hacen falta los dos. Si un id está en
+ * ambos cuenta una vez y manda el del libro activo. `otherIds`: las que deben guardarse en el otro libro.
+ */
+export function mergeBooks(active: Rec[], other: Rec[]): { list: Rec[]; otherIds: Set<string> } {
+  const seen = new Set(active.map((a) => a.id));
+  const extra = other.filter((a) => !seen.has(a.id));
+  return { list: [...active, ...extra], otherIds: new Set(extra.map((a) => a.id)) };
+}
+
 /* ---------- días administrativos del año ---------- */
 
 export interface AdminRow {

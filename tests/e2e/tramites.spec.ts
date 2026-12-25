@@ -1,7 +1,14 @@
+import type { Page } from '@playwright/test';
 import { expect, goTo, test, todayParts } from './fixtures';
 
 const shift = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const year = () => todayParts().today.slice(0, 4);
+/** Avanza o retrocede hasta el mes pedido («Enero 2027»), según el subtítulo de la página. */
+async function goToMonth(page: Page, button: 'Mes siguiente' | 'Mes anterior', title: string) {
+  const sub = page.locator('.page-head p').first();
+  for (let i = 0; i < 24 && !(await sub.innerText()).startsWith(title); i++) await page.getByRole('button', { name: button }).click();
+  await expect(sub).toContainText(title);
+}
 
 test.describe('actividades: Gantt, trámites, datos y revisión', () => {
   test('menú de Actividades en el orden de la plataforma publicada', async ({ page, login }) => {
@@ -124,6 +131,55 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     const form = page.getByRole('dialog', { name: 'Registrar ausencia' });
     await expect(form.getByLabel('Motivo')).toHaveValue('administrativo');
     await form.getByRole('button', { name: 'Cerrar' }).click();
+  });
+
+  test('Licencias de un año sin libro: avisa que no hay datos y no muestra ceros', async ({ page, login, backend }) => {
+    const y = Number(year());
+    backend.seed('DB_GESTION', 'absences', [{ id: 'abs_cruza', user_id: 'usr_docente', date_from: `${y}-12-28`, date_to: `${y + 1}-01-08`, kind: 'licencia', jornada: 'completa', replacement_mode: 'blocks', block_coverages: [] }]);
+    await login('utp');
+    await goTo(page, 'Licencias médicas');
+    await expect(page.locator('.tbl-note')).toContainText(`en ${y}`);
+    await goToMonth(page, 'Mes siguiente', `Enero ${y + 1}`);
+    await expect(page.getByText(`No hay datos de ${y + 1}.`)).toBeVisible();
+    await expect(page.locator('.tbl-note')).toHaveCount(0);
+    await expect(page.locator('.adm-tbl tfoot')).toHaveCount(0);
+    // La licencia registrada en el año activo que cruza a enero se sigue viendo.
+    await expect(page.locator('.cal5-d:not(.out) .lic-chip.lic').first()).toHaveText('Daniela Prueba');
+    await page.locator('.mnav-l').click();
+    await expect(page.locator('.tbl-note')).toContainText(`en ${y}`);
+  });
+
+  test('Permisos de otro año: carga su libro, suma lo registrado en el activo y guarda donde corresponde', async ({ page, login, backend }) => {
+    const y = Number(year());
+    const base = { user_id: 'usr_docente', jornada: 'completa', replacement_mode: 'blocks', block_coverages: [] };
+    backend.addYear(y - 1);
+    // Siete días seguidos tienen siempre cinco hábiles.
+    backend.seed('DB_GESTION', 'absences', [{ ...base, id: 'abs_antes', date_from: `${y - 1}-11-03`, date_to: `${y - 1}-11-09`, kind: 'administrativo' }], y - 1);
+    backend.seed('DB_GESTION', 'absences', [{ ...base, id: 'abs_tarde', date_from: `${y - 1}-11-10`, date_to: `${y - 1}-11-16`, kind: 'admin_medio', jornada: 'mañana' }]);
+    // El libro del año anterior queda en espera para revisar la pantalla mientras carga.
+    let release = () => {};
+    const gate = new Promise<void>((ok) => (release = ok));
+    await page.route(/^https:\/\/e2e\.invalid\/core$/, async (route) => {
+      const body = JSON.parse(route.request().postData() ?? '{}') as { payload?: { year?: number } };
+      if (body.payload?.year === y - 1) await gate;
+      await route.fallback();
+    });
+    await login('utp');
+    await goTo(page, 'Permisos administrativos');
+    await goToMonth(page, 'Mes anterior', `Noviembre ${y - 1}`);
+    await expect(page.getByText(`Cargando datos de ${y - 1}…`)).toBeVisible();
+    await expect(page.locator('.adm-tbl')).toHaveCount(0);
+    await expect(page.locator('.tbl-note')).toHaveCount(0);
+    release();
+    await expect(page.locator('.adm-tbl').getByRole('row', { name: /Daniela Prueba/ })).toContainText('7,5');
+
+    await page.locator('.cal5-d:not(.out) .lic-chip').filter({ hasNotText: '½' }).first().click();
+    const ficha = page.getByRole('dialog', { name: /Daniela Prueba/ });
+    await ficha.getByText('No requiere reemplazo').click();
+    await ficha.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Reemplazo guardado.')).toBeVisible();
+    expect(backend.rows('DB_GESTION', 'absences', y - 1)).toMatchObject([{ id: 'abs_antes', replacement_mode: 'sin_reemplazo' }]);
+    expect(backend.rows('DB_GESTION', 'absences').map((a) => a.id)).toEqual(['abs_tarde']);
   });
 
   test('Datos y nóminas: pestañas con conteos y una semana lectiva nueva', async ({ page, login, backend }) => {
