@@ -2,7 +2,7 @@
  * Resultados del curso (tabla `results`, formato en docs/09): DIA, condiciones para la formación integral, dominio lector y
  * prebásica. Cálculos, lectura de planillas y armado del registro. Lógica pura, sin red ni React.
  */
-import { clave, COL_DV, COL_NOMBRE, COL_RUN, cursoDeTexto, emparejar, fechaIso, filaEncabezado, norm, numero, txt, type Celda, type HojaLeida } from './libroPlanillas';
+import { clave, COL_DV, COL_NOMBRE, COL_RUN, cursoDeTexto, emparejar, fechaIso, filaEncabezado, nombreDe, norm, numero, txt, type Celda, type HojaLeida } from './libroPlanillas';
 import { nivelDe } from './pasoCurso';
 import type { MutateOp, Rec } from './sync';
 
@@ -638,14 +638,17 @@ export function pendientes(b: Bloque): string[] {
   const ids = b.filas.map((f) => f.student_id).filter(Boolean);
   if (new Set(ids).size < ids.length) out.push('Hay un estudiante asignado a dos filas');
   if (b.filas.length && !ids.length) out.push('Ninguna fila tiene estudiante');
-  if (!b.filas.length && !b.ejes.length && !b.preguntas.length) out.push('No hay datos');
+  const ejes = b.ejes.filter((e) => txt(e.nombre));
+  if (!b.filas.length && !ejes.length && !b.preguntas.some((p) => txt(p.texto))) out.push('No hay datos');
+  if ([...ejes.map((e) => e.logro), ...b.preguntas.map((p) => p.favorable)].some((n) => !(n >= 0 && n <= 100))) out.push('Los porcentajes van de 0 a 100');
   return out;
 }
 
 /** Datos del registro `results` a partir de lo revisado. Las condiciones nunca llevan filas por estudiante. */
 export function armarResultado(b: Bloque): Record<string, unknown> {
   const comun = { course_id: b.courseId, kind: b.tipo, asignatura: txt(b.asignatura), periodo: b.periodo, fecha: b.fecha };
-  if (b.tipo === 'condiciones') return { ...comun, ejes: b.ejes, preguntas: b.preguntas, respuestas: b.respuestas };
+  const ejes = b.ejes.filter((e) => txt(e.nombre)).map((e) => ({ nombre: txt(e.nombre), logro: e.logro }));
+  if (b.tipo === 'condiciones') return { ...comun, ejes, preguntas: b.preguntas.filter((p) => txt(p.texto)), respuestas: b.respuestas };
   const quien = (f: FilaLeida) => ({ student_id: f.student_id, ...(f.student_id ? {} : { nombre: f.nombre }) });
   const at = (rol: Rol) => b.columnas.find((c) => c.rol === rol)?.i ?? -1;
   const de = (f: FilaLeida, rol: Rol) => (at(rol) < 0 ? '' : (f.celdas[at(rol)] ?? ''));
@@ -663,8 +666,8 @@ export function armarResultado(b: Bloque): Record<string, unknown> {
     return { ...comun, catalogo: claveCatalogo(cat), ejes: ejesPrebasica(filas, cat), filas };
   }
   const columnas: Columna[] = ind.map((c) => ({ nombre: txt(c.nombre), eje: txt(c.eje) || txt(c.nombre) }));
-  const filas: Fila[] = b.filas.map((f) => ({ ...quien(f), ...(at('nivel') >= 0 ? { nivel: txt(de(f, 'nivel')) } : {}), valores: ind.map((c) => f.celdas[c.i] ?? '') }));
-  return { ...comun, columnas, ejes: b.ejes.length ? b.ejes : ejesDesdeFilas(columnas, filas), filas };
+  const filas: Fila[] = b.filas.map((f) => ({ ...quien(f), ...(at('nivel') >= 0 ? { nivel: txt(de(f, 'nivel')) } : {}), valores: ind.map((c) => f.celdas[c.i] ?? '') })).filter((f) => f.nivel || f.valores.some((v) => txt(v)));
+  return { ...comun, columnas, ejes: ejes.length ? ejes : ejesDesdeFilas(columnas, filas), filas };
 }
 
 const slug = (v: unknown) => clave(v);
@@ -689,4 +692,39 @@ export const opParche = (r: Rec, patch: Record<string, unknown>): MutateOp => ({
 export function nivelSinLetra(c: Rec | undefined): string {
   const n = c ? nivelDe(c)?.nivel : undefined;
   return n === undefined ? '' : n === 0 ? 'Pre-Kínder' : n === 1 ? 'Kínder' : n <= 9 ? `${n - 1}° básico` : `${n - 9}° medio`;
+}
+
+// ---------- Ingreso a mano y corrección ----------
+
+const COL_LECTOR: { rol: Rol; nombre: string }[] = [
+  { rol: 'calidad', nombre: 'Calidad' },
+  { rol: 'velocidad', nombre: 'Velocidad' },
+  { rol: 'dificultad', nombre: 'Dificultad' },
+  { rol: 'ppm', nombre: 'Palabras por minuto' },
+  { rol: 'obs', nombre: 'Observaciones' },
+];
+const colLector = (): ColumnaLeida[] => COL_LECTOR.map((c, i) => ({ ...c, i, eje: '' }));
+export const filasDelCurso = (students: Rec[], ancho: number): FilaLeida[] => students.map((s) => ({ run: '', nombre: nombreDe(s), student_id: s.id, modo: 'manual', celdas: Array.from({ length: ancho }, () => '') }));
+
+/** Bloque vacío para ingresar sin planilla: dominio lector con todo el curso; DIA y condiciones, con sus ejes. */
+export function bloqueNuevo(tipo: Tipo, courseId: string, periodo: Periodo, students: Rec[], asignatura = ''): Bloque {
+  const base: Bloque = { hoja: '', tipo, incluir: true, courseId, asignatura: tipo === 'dia' ? asignatura : tipo === 'lector' ? 'Dominio lector' : tipo === 'prebasica' ? 'Prebásica' : 'Condiciones', periodo, fecha: '', anio: 0, columnas: [], filas: [], ejes: [], preguntas: [], respuestas: 0, catalogo: [] };
+  return tipo === 'lector' ? { ...base, columnas: colLector(), filas: filasDelCurso(students, COL_LECTOR.length) } : { ...base, ejes: [{ nombre: '', logro: 0 }] };
+}
+
+/** Un resultado guardado, de vuelta en el editor. */
+export function bloqueDe(r: Rec, students: Rec[]): Bloque {
+  const tipo = r.kind as Tipo;
+  const nombre = (f: Fila) => nombreDe(students.find((s) => s.id === f.student_id)) || txt(f.nombre) || f.student_id;
+  const fila = (f: Fila, celdas: Celda[]): FilaLeida => ({ run: '', nombre: nombre(f), student_id: txt(f.student_id), modo: 'manual', celdas });
+  const base: Bloque = { ...bloqueNuevo(tipo, txt(r.course_id), r.periodo as Periodo, [], txt(r.asignatura)), fecha: txt(r.fecha), ejes: ejesDe(r), preguntas: preguntasDe(r), respuestas: Number(r.respuestas) || 0 };
+  if (tipo === 'lector') {
+    return { ...base, ejes: [], filas: filasDe(r).map((f) => { const l = lecturaDe(f); return fila(f, [l.calidad, l.velocidad, l.dificultad, l.ppm ?? '', l.obs]); }) };
+  }
+  if (tipo !== 'dia') return base;
+  const cols = lista<Columna>(r.columnas);
+  const conNivel = filasDe(r).some((f) => txt(f.nivel));
+  const columnas: ColumnaLeida[] = cols.map((c, i) => ({ i, nombre: txt(c.nombre), eje: txt(c.eje), rol: 'indicador' }));
+  if (conNivel || !cols.length) columnas.push({ i: cols.length, nombre: 'Nivel de logro', eje: '', rol: 'nivel' });
+  return { ...base, columnas, ejes: cols.length ? [] : ejesDe(r), filas: filasDe(r).map((f) => fila(f, [...cols.map((_, i) => (lista<Celda>(f.valores)[i] ?? '') as Celda), txt(f.nivel)])) };
 }

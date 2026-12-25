@@ -1,0 +1,369 @@
+/* Resultados: DIA, condiciones, dominio lector y Prebásica. */
+.res-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.res-kpis > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 14px 16px;
+}
+.res-kpis span,
+.res-kpis small {
+  font-size: 12.5px;
+}
+.res-kpis span {
+  color: #475569;
+}
+.res-kpis strong {
+  font-size: 24px;
+  line-height: 1.15;
+  color: var(--navy);
+}
+.res-curso > * + *,
+.res-curso > .lib-grid2 {
+  margin-top: 16px;
+}
+.res-curso .res-kpis {
+  margin-bottom: 0;
+}
+.res-curso .lib-filtros {
+  margin-bottom: 0;
+}
+.res-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.lib-card.nopad.res-scroll,
+.res-scroll {
+  overflow-x: auto;
+}
+.res-scroll.alto {
+  max-height: 46vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.res-scroll.alto th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.res-izq th,
+.res-izq td {
+  text-align: left;
+  width: auto;
+}
+.res-izq td small {
+  display: block;
+}
+.res-ejes td:not(.nom) {
+  min-width: 104px;
+}
+.res-logro {
+  display: inline-grid;
+  gap: 4px;
+  min-width: 76px;
+}
+.res-logro b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.res-logro > i,
+.res-dist li > i {
+  display: block;
+  height: 5px;
+  border-radius: 9px;
+  background: var(--seg);
+  overflow: hidden;
+}
+.res-logro i i,
+.res-dist i i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--navy-2);
+}
+.res-logro.bajo i i {
+  background: var(--danger);
+}
+.res-logro.medio i i {
+  background: var(--warn);
+}
+.res-logro.alto i i {
+  background: var(--ok);
+}
+.res-ok {
+  color: var(--ok);
+}
+
+td.res-no {
+  color: var(--danger);
+  font-weight: 600;
+}
+.res-apoyo,
+.res-dist,
+.res-obj {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.res-apoyo li,
+.res-obj li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.res-apoyo li:last-child,
+.res-obj li:last-child {
+  border-bottom: 0;
+}
+.res-apoyo li > small,
+.res-obj li small {
+  color: #475569;
+  font-size: 12.5px;
+}
+.res-obj li {
+  flex-wrap: nowrap;
+}
+.res-obj li > span:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.res-obj .lib-seg {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.res-obj .lib-seg button {
+  padding: 0 9px;
+}
+.res-paso {
+  flex: none;
+}
+.res-dist li {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(60px, 1.4fr) 28px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+.res-dist li > i {
+  height: 8px;
+}
+.res-dist b {
+  text-align: right;
+}
+.res-det > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy);
+}
+.res-det[open] > summary {
+  margin-bottom: 12px;
+}
+.res-atencion,
+.res-enlace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.res-atencion > :nth-child(-n + 2),
+.res-enlace > input {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}
+.reg-adj + .lib-rapidos,
+.reg-campo + .lib-rapidos,
+p + .lib-rapidos {
+  margin-top: 10px;
+}
+
+/* Editor y carga */
+.res-form,
+.res-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.res-form .lib-seg,
+.res-form .alert,
+.res-form p {
+  margin: 0;
+}
+.res-form .lib-seg {
+  justify-self: start;
+}
+.res-form p.reg-tag {
+  margin-bottom: 12px;
+}
+.res-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.res-campos .field {
+  margin: 0;
+}
+.res-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.res-editor table select,
+.res-editor table input {
+  min-width: 150px;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 13.5px;
+}
+.res-editor table input.corto {
+  min-width: 0;
+  width: 74px;
+}
+.res-calc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  font-size: 13.5px;
+}
+.res-calc > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.res-lista {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.res-lista legend {
+  padding: 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.res-lista > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 36px;
+  gap: 8px;
+  align-items: center;
+}
+.res-lista > button {
+  justify-self: start;
+}
+.res-bloque {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+.res-bloque[open] {
+  padding-bottom: 14px;
+}
+.res-bloque > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 11px 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.res-pie {
+  position: sticky;
+  bottom: -18px;
+  padding: 12px 0;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .res-acciones {
+    margin-left: 0;
+  }
+  .res-obj li {
+    flex-wrap: wrap;
+  }
+  .res-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Informes impresos: ocupan la hoja y ocultan el resto de la aplicación. */
+.res-print {
+  display: none;
+}
+@media print {
+  body:has(> .res-print) > :not(.res-print) {
+    display: none !important;
+  }
+  .res-print {
+    display: block;
+    font-size: 11pt;
+    color: #000;
+  }
+  .res-print article {
+    break-after: page;
+  }
+  .res-print article:last-child {
+    break-after: auto;
+  }
+  .res-print h1 {
+    font-size: 15pt;
+    margin: 4px 0;
+  }
+  .res-print table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+    font-size: 9.5pt;
+  }
+  .res-print th,
+  .res-print td {
+    border: 1px solid #94a3b8;
+    padding: 4px 6px;
+    text-align: left;
+  }
+  .res-print th:not(:first-child),
+  .res-print td:not(:first-child) {
+    width: 66px;
+    text-align: center;
+  }
+  .res-print .ambito th {
+    background: #eef2f7;
+  }
+  .res-print tr {
+    break-inside: avoid;
+  }
+  .res-print .firmas {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 60px;
+  }
+  .res-print .firmas span {
+    border-top: 1px solid #000;
+    padding: 4px 24px;
+  }
+  .res-curso .res-scroll {
+    overflow: visible;
+  }
+}

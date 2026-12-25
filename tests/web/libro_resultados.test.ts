@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apoyoDia, armarResultado, cambioPrebasica, claveCatalogo, ejesDe, evolucion, existente, filasDe, focosCondiciones, leerHoja, logra, nivelesDe, opResultado, pendientes, promptConclusiones, repartirConclusiones, resumenLector, sintesisPrebasica, type Bloque } from '../../apps/web/src/lib/libroResultados';
+import { apoyoDia, armarResultado, bloqueDe, bloqueNuevo, cambioPrebasica, claveCatalogo, ejesDe, evolucion, existente, filasDe, focosCondiciones, leerHoja, logra, nivelesDe, opResultado, pendientes, promptConclusiones, repartirConclusiones, resumenLector, sintesisPrebasica, type Bloque } from '../../apps/web/src/lib/libroResultados';
 import { filasDeTexto } from '../../apps/web/src/lib/libroPlanillas';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -95,6 +95,17 @@ describe('condiciones, dominio lector y prebásica', () => {
     const [n1, n2] = [nivelesDe(r1, 'stu_3', cat), nivelesDe(r2, 'stu_3', cat)];
     expect(cambioPrebasica(n1, n2)).toEqual({ avanza: 1, igual: 1, baja: 0 });
     expect(sintesisPrebasica(n1, n2)).toContain('1 objetivos avanzaron');
+  });
+
+  it('lo guardado vuelve al editor sin perder datos y se puede partir de un curso sin planilla', () => {
+    const fila = (id: string, valores: unknown, extra = {}) => ({ student_id: id, valores, ...extra });
+    const dia = { id: 'res_1', rev: 1, kind: 'dia', course_id: 'crs_2', asignatura: 'Lectura', periodo: 'final', fecha: '', columnas: [{ nombre: 'P1', eje: 'Localizar' }], ejes: [{ nombre: 'Localizar', logro: 100 }], filas: [fila('stu_1', ['L'], { nivel: 'Nivel III' })] } as Rec;
+    expect(armarResultado(bloqueDe(dia, students))).toEqual({ course_id: 'crs_2', kind: 'dia', asignatura: 'Lectura', periodo: 'final', fecha: '', columnas: dia.columnas, ejes: dia.ejes, filas: dia.filas });
+    const lec = { ...dia, kind: 'lector', asignatura: 'Dominio lector', filas: [fila('stu_1', { calidad: 'Lectura fluida', velocidad: 'Media', dificultad: '', ppm: 80, obs: 'Bien' })] } as Rec;
+    expect(armarResultado(bloqueDe(lec, students)).filas).toEqual(lec.filas);
+    const n = bloqueNuevo('lector', 'crs_2', 'inicial', students.slice(0, 2));
+    expect(n.filas.map((f) => f.student_id)).toEqual(['stu_1', 'stu_2']);
+    expect(pendientes(bloqueNuevo('condiciones', 'crs_2', 'inicial', []))).toEqual(['No hay datos']);
   });
 
   it('el pedido a la IA solo lleva agregados y la respuesta se reparte en campos', () => {
