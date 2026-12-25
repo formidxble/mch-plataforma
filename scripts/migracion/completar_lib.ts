@@ -16,6 +16,8 @@ export class CompletarError extends Error {}
 
 const SYSTEM = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v']);
 const LOTE = 500;
+/** Tablas cuyos registros reservados no se entregan ni redactados: que falten no significa que se eliminaran. */
+const OCULTA_RESERVADOS = new Set(['agreements']);
 
 export interface Cambio {
   add: Plain;
@@ -72,7 +74,9 @@ export interface Entrada {
 
 interface Item {
   id: string;
-  rev: number;
+  rev?: number;
+  /** En vez de `rev`, cuando el registro no se puede ver: el servidor exige que siga como lo dejó la carga. */
+  loaded_by?: string;
   add?: Plain;
   replace?: Replacement[];
 }
@@ -98,8 +102,19 @@ export function planificar(e: Entrada, vigente: Plain[]): Plan {
     const cur = actual.get(id);
     const b = base.get(id);
     if (!cur) {
-      if (b) omitir('eliminado_en_la_plataforma', id);
-      else nuevos.push(target);
+      if (!b) nuevos.push(target);
+      else if (!OCULTA_RESERVADOS.has(e.tabla)) omitir('eliminado_en_la_plataforma', id);
+      else {
+        // No se sabe si está reservado o eliminado: lo resuelve el servidor, que no devuelve su contenido.
+        const { add, replace } = diferencia(b, target);
+        const fijar = e.corregir ? replace : [];
+        correcciones += replace.length - fijar.length;
+        if (!Object.keys(add).length && !fijar.length) alDia++;
+        else {
+          reservados++;
+          items.push({ id, loaded_by: e.cargador, ...(Object.keys(add).length ? { add } : {}), ...(fijar.length ? { replace: fijar } : {}) });
+        }
+      }
       continue;
     }
     const cambio = diferencia(b ?? {}, target);

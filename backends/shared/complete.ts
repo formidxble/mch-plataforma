@@ -3,7 +3,8 @@
  *
  * A diferencia de `admin.importBatch`, que reemplaza el registro, aquí el servidor lee lo vigente y lo mezcla: quien
  * migra no necesita leer (ni recibe) el contenido, por lo que también sirve para los registros reservados de otras
- * áreas. Cada registro lleva el `rev` que se conocía: si alguien lo cambió, se omite y se informa.
+ * áreas. Cada registro lleva el `rev` que se conocía: si alguien lo cambió, se omite y se informa. Un registro que ni
+ * siquiera se entrega (un acuerdo reservado) lleva `loaded_by`: se completa solo si nadie más lo escribió desde la carga.
  */
 import { ApiError, validation } from './errors';
 import { canon, fillMissing, isPlain, replaceIfSame, type Plain, type Replacement } from './fill';
@@ -35,12 +36,12 @@ export function completeActions(served: string[], importTables: Record<string, s
         const skipped: Record<string, 'no_existe' | 'modificado' | 'distinto'> = {};
         let unchanged = 0;
         for (const [i, raw] of items.entries()) {
-          if (!isPlain(raw) || typeof raw.id !== 'string' || !Number.isInteger(raw.rev)) throw validation(`Registro ${i}: requiere id y rev`, { index: i });
+          if (!isPlain(raw) || typeof raw.id !== 'string' || !(Number.isInteger(raw.rev) || (raw.rev === undefined && typeof raw.loaded_by === 'string' && raw.loaded_by))) throw validation(`Registro ${i}: requiere id y rev (o loaded_by)`, { index: i });
           const add = raw.add ?? {};
           const replace = raw.replace ?? [];
           if (!isPlain(add) || !Array.isArray(replace)) throw validation(`Registro ${i} inválido`, { index: i });
           const cur = current.get(raw.id);
-          if (!cur || cur.rev !== raw.rev) {
+          if (!cur || (raw.rev === undefined ? cur.updated_by !== raw.loaded_by : cur.rev !== raw.rev)) {
             skipped[raw.id] = cur ? 'modificado' : 'no_existe';
             continue;
           }

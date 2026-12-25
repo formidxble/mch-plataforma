@@ -139,6 +139,30 @@ describe('Completar · contra el servidor', () => {
     expect(guardado('student_events', 'sev_e').hora).toBeUndefined();
   });
 
+  it('acuerdos reservados: no se entregan, pero se completan si siguen como los dejó la carga', async () => {
+    await cargar([evento('sev_a', { area: 'pie' })]);
+    const acuerdo = (id: string, text: string, extra = {}): Rec => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', event_id: 'sev_a', status: 'pendiente', text, ...extra });
+    const base = ['agr_1', 'agr_editado', 'agr_borrado'].map((id) => acuerdo(id, 'Texto cor'));
+    await cargar(base, 'agreements');
+    const rev = (id: string) => Number(guardado('agreements', id).rev);
+    await ok(como(PIE), 'mutate', { ops: [{ table: 'agreements', op: 'upsert', id: 'agr_editado', expectedRev: rev('agr_editado'), data: acuerdo('agr_editado', 'Lo cambió PIE') }] });
+    await ok(como(PIE), 'mutate', { ops: [{ table: 'agreements', op: 'delete', id: 'agr_borrado', expectedRev: rev('agr_borrado') }] });
+    const pedidos: string[] = [];
+    const call: Call = async (action, payload) => {
+      const r = await como(CARGA)(action, payload);
+      pedidos.push(JSON.stringify(r));
+      return r;
+    };
+    const e = entrada(base, base.map((r) => ({ ...r, text: 'Texto cortado', responsible_name: 'Persona inventada' })), { tabla: 'agreements', corregir: true });
+    const c = await completar(e, call);
+    expect(c).toMatchObject({ vigentes: 0, nuevos: 0, reservados: 3, aplicados: 1, omitidos: { servidor_modificado: ['agr_editado'], servidor_no_existe: ['agr_borrado'] } });
+    expect(guardado('agreements', 'agr_1')).toMatchObject({ text: 'Texto cortado', responsible_name: 'Persona inventada' });
+    expect(guardado('agreements', 'agr_editado')).toMatchObject({ text: 'Lo cambió PIE' });
+    expect(guardado('agreements', 'agr_borrado')).toBeUndefined();
+    expect(pedidos.join('')).not.toMatch(/Texto|Lo cambió/);
+    expect(await completar(e, call)).toMatchObject({ aplicados: 0, sin_cambios: 1 });
+  });
+
   it('un id eliminado en la plataforma no vuelve ni detiene el resto', async () => {
     const base = [evento('sev_1'), evento('sev_n')];
     await cargar(base);

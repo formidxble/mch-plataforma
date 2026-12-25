@@ -95,7 +95,8 @@ node scripts/migracion/completar.ts --tabla student_events --anio 2026 --archivo
 Con el token de administrador, los registros reservados de otras áreas llegan sin contenido (`restricted: true`).
 Reimportarlos con `importar.ts` o rellenar lo recibido borraría datos. `completar.ts` nunca los lee: envía solo los
 campos por agregar y `admin.completeBatch` los mezcla en el servidor con lo vigente, sin devolver el contenido. Si
-alguien los editó después de la carga, se omiten. Con un servidor que no tenga esa acción, el comando se detiene antes
+alguien los editó después de la carga, se omiten. Los **acuerdos** de un registro reservado ni siquiera se entregan: se
+cuentan como reservados y el servidor los completa solo si siguen como los dejó la carga. Con un servidor que no tenga esa acción, el comando se detiene antes
 de escribir.
 
 ### Orden
