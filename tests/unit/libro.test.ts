@@ -439,6 +439,74 @@ describe('ficha de curso por secciones y resultados', () => {
   });
 });
 
+describe('planes de apoyo', () => {
+  const plan = (extra: Record<string, unknown> = {}) => ({ scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', area: 'pie', type: 'pai', status: 'borrador', objective: 'Leer con apoyo', strategies: ['Lectura guiada'], actions: [], evaluation: [], ...extra });
+  const op = (data: Record<string, unknown>, id = 'pln_1', expectedRev = 0) => ({ ops: [{ table: 'plans', op: 'upsert', id, expectedRev, data }] });
+  const cur = (id = 'pln_1') => libro().sync({ sinceRev: 0, tables: ['plans'] }).changes.plans!.upserts.find((r) => r.id === id)!;
+  const strip = ({ id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...r }: HeadlessRecord) => r;
+
+  it('cada área escribe los suyos: PIE los PAI/PACI, UTP los de Decreto 67', () => {
+    expect(code(post(DOC, 'mutate', op(plan())))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'mutate', op(plan())))).toBe('OK');
+    expect(cur()).toMatchObject({ author_id: 'usr_pie', area: 'pie' });
+    expect(code(post(PIE, 'mutate', op(plan({ type: 'dec67' }), 'pln_2')))).toBe('VALIDATION_ERROR');
+    expect(code(post(DOC, 'mutate', op(plan({ type: 'dec67', area: 'utp' }), 'pln_2')))).toBe('FORBIDDEN');
+    expect(code(post(UTP, 'mutate', op(plan({ type: 'dec67', area: 'utp' }), 'pln_2')))).toBe('OK');
+    expect(code(post(PIE, 'mutate', op(plan({ status: 'otro' }), 'pln_3')))).toBe('VALIDATION_ERROR');
+  });
+
+  it('otra área no puede apropiarse ni eliminar un plan ajeno cambiando su área', () => {
+    post(PIE, 'mutate', op(plan()));
+    const { rev } = cur();
+    expect(code(post(DOC, 'mutate', op(plan({ area: 'docente', type: 'apoyo' }), 'pln_1', rev)))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: rev }] }))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: rev }] }))).toBe('OK');
+  });
+
+  it('confidencialidad: el plan reservado al área llega redactado al resto, salvo a quien se le comparte', () => {
+    post(PIE, 'mutate', op(plan({ confidentiality: 'area', shared_with: ['usr_docb'] })));
+    const forDoc = rows(DOC, 'plans')[0]!;
+    expect(forDoc).toMatchObject({ restricted: true, area: 'pie', scope_id: 'stu_1' });
+    for (const f of ['objective', 'strategies', 'type', 'shared_with']) expect(forDoc).not.toHaveProperty(f);
+    expect(rows(DOC_B, 'plans')[0]).toHaveProperty('objective');
+    expect(rows(UTP, 'plans')[0]).toMatchObject({ restricted: true });
+    expect(code(post(UTP, 'mutate', op(plan(), 'pln_1', cur().rev)))).toBe('FORBIDDEN');
+  });
+
+  it('quien tiene una acción asignada solo actualiza su avance y su valoración', () => {
+    const actions = [
+      { texto: 'Apoyo en aula', responsable_id: 'usr_doc', plazo: '2026-06-30', estado: 'pendiente' },
+      { texto: 'Taller de lectura', responsable_id: 'usr_pie', plazo: '2026-06-30', estado: 'pendiente' },
+    ];
+    post(PIE, 'mutate', op(plan({ actions, shared_with: ['usr_doc'], evaluation: [{ criterio: 'Avance', valores: { usr_pie: 4 } }] })));
+    const base = strip(cur());
+    const con = (a: Record<string, unknown>, b: Record<string, unknown> = {}, ev: unknown = base.evaluation) => op({ ...base, actions: [{ ...actions[0], ...a }, { ...actions[1], ...b }], evaluation: ev }, 'pln_1', cur().rev);
+    expect(code(post(DOC, 'mutate', con({ texto: 'Otra cosa' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', con({}, { estado: 'cumplida' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', con({}, {}, [{ criterio: 'Avance', valores: { usr_pie: 1, usr_doc: 5 } }])))).toBe('FORBIDDEN');
+    expect(code(post(DOC_B, 'mutate', con({ estado: 'cumplida' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', con({ estado: 'cumplida', bitacora: [{ fecha: '2026-05-02', texto: 'Se aplicó' }] }, {}, [{ criterio: 'Avance', valores: { usr_pie: 4, usr_doc: 5 } }])))).toBe('OK');
+    expect((cur().actions as { estado: string }[])[0]!.estado).toBe('cumplida');
+    // Cargado sin nivel: el cliente lo recibe como `area` y lo devuelve así, sin que cuente como un cambio ajeno.
+    seed('plans', [{ id: 'pln_viejo', ...plan({ actions, shared_with: ['usr_doc'] }) }]);
+    const viejo = rows(DOC, 'plans').find((r) => r.id === 'pln_viejo')!;
+    expect(viejo.confidentiality).toBe('area');
+    expect(code(post(DOC, 'mutate', op({ ...strip(viejo), actions: [{ ...actions[0], estado: 'cumplida' }, actions[1]] }, 'pln_viejo', viejo.rev)))).toBe('OK');
+  });
+
+  it('solo UTP o admin aprueba; un cambio de fondo anula la aprobación y el seguimiento no', () => {
+    const aprobado = { estado: 'aprobado', nombre: 'Ulises Prueba', fecha: '2026-04-01' };
+    post(PIE, 'mutate', op(plan({ approval: aprobado, shared_with: ['usr_utp'] })));
+    expect(cur()).not.toHaveProperty('approval');
+    expect(code(post(UTP, 'mutate', op({ ...strip(cur()), approval: aprobado }, 'pln_1', cur().rev)))).toBe('OK');
+    expect(cur().approval).toMatchObject({ estado: 'aprobado', by: 'usr_utp' });
+    expect(code(post(PIE, 'mutate', op({ ...strip(cur()), socializado_el: '2026-04-05', status: 'vigente' }, 'pln_1', cur().rev)))).toBe('OK');
+    expect(cur()).toHaveProperty('approval');
+    post(PIE, 'mutate', op({ ...strip(cur()), objective: 'Otro objetivo' }, 'pln_1', cur().rev));
+    expect(cur()).not.toHaveProperty('approval');
+  });
+});
+
 describe('planes y acuerdos: no filtran lo reservado', () => {
   const plan = (id: string, area: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', area, status: 'activo', type: 'PAI', objective: 'Diagnóstico ficticio', ...extra });
   const agr = (id: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', status: 'pendiente', text: 'Texto del acuerdo', ...extra });

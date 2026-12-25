@@ -21,7 +21,10 @@
  * Reuniones de curso y consejo de promoción: quién dirige, qué escriben los participantes y el cierre están en
  * `reuniones_rules.ts`.
  *
- * Confidencialidad (`student_events`, `evidences`, `plans`). Un plan PIE o de convivencia es siempre, al menos, `area`.
+ * Planes (`plans`): quién edita, quién aprueba y qué puede actualizar un responsable, en `plan_rules.ts`.
+ *
+ * Confidencialidad (`student_events`, `evidences`, `plans`). Un plan PIE o de convivencia es siempre, al menos, `area`,
+ * y además lo ve su equipo (`shared_with[]`: responsables de acciones y participantes).
  * Un acuerdo hereda la reserva del registro del que nace (`event_id`): quien no puede leer ese registro no recibe el
  * acuerdo, salvo que sea su responsable.
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
@@ -38,6 +41,7 @@ import { porAsignar, prepareAttendanceRecord, prepareCertificate } from './asist
 import { conMiSolicitud, sellarCompartir, sinSolicitudes } from './entrevistas_rules';
 import { prepareEvaluation } from './evaluation_rules';
 import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
+import { planAuthorize, preparePlan } from './plan_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -82,6 +86,12 @@ function sharedWith(r: Record<string, unknown>): string[] {
 export function planLevel(r: Record<string, unknown>): string {
   const stored = str(r.confidentiality) || 'normal';
   return stored === 'normal' && SENSITIVE_PLAN_AREAS.has(str(r.area)) ? 'area' : stored;
+}
+
+/** Un plan con el nivel que le corresponde y el acceso a él: su equipo lo ve también cuando es de área. */
+function planAccess(u: SessionClaims, r: Record<string, unknown>): 'full' | 'redacted' | 'none' {
+  const access = confidentialAccess(u, { ...r, confidentiality: planLevel(r) });
+  return access === 'redacted' && sharedWith(r).includes(u.sub) ? 'full' : access;
 }
 
 /** Nivel de acceso a un registro con confidencialidad: completo, redactado u oculto. */
@@ -145,7 +155,7 @@ export function libroRecordFilter(u: SessionClaims, current?: AccessContext['cur
     if (table === 'agreements') return canReadAgreement(u, r, current) ? r : null;
     if (!CONFIDENTIAL_TABLES.has(table)) return r;
     const rec = table === 'plans' ? { ...r, confidentiality: planLevel(r) } : r;
-    const access = confidentialAccess(u, rec);
+    const access = table === 'plans' ? planAccess(u, r) : confidentialAccess(u, r);
     if (access === 'none') return null;
     if (access === 'full') return table === 'student_events' ? sinSolicitudes(u, rec) : rec;
     if (table === 'plans') return { ...redact(rec), scope_type: r.scope_type, scope_id: r.scope_id };
@@ -184,7 +194,6 @@ function areaAllowed(u: SessionClaims, table: string, area: string, kind: string
     const def = COURSE_KINDS[kind];
     return !!def && def.areas.includes(area) && (isAdmin(u) || roleAreas(u.role).includes(area));
   }
-  if (table === 'plans') return isAdmin(u) || hasPerm(u, 'libro.edit_fichas') || roleAreas(u.role).includes(area);
   return true;
 }
 
@@ -213,7 +222,8 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
       if (!cur || cur.responsible_id !== u.sub || op.op === 'delete') return false;
       if (['course_id', 'ficha', 'seccion', 'responsible_id'].some((f) => op.data?.[f] !== cur[f])) return false;
     }
-    if (cur && CONFIDENTIAL_TABLES.has(op.table) && confidentialAccess(u, op.table === 'plans' ? { ...cur, confidentiality: planLevel(cur) } : cur) !== 'full') return false;
+    if (cur && CONFIDENTIAL_TABLES.has(op.table) && (op.table === 'plans' ? planAccess(u, cur) : confidentialAccess(u, cur)) !== 'full') return false;
+    if (op.table === 'plans' && !planAuthorize(u, cur && { ...cur, confidentiality: planLevel(cur) }, op.op, op.data ?? {})) return false;
     // Quien no puede leer un acuerdo reservado tampoco lo cambia.
     if (op.table === 'agreements' && cur && !canReadAgreement(u, cur, ctx.current)) return false;
     if (op.op === 'delete') continue;
@@ -244,6 +254,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.table === 'plans') {
       if (!LEVELS.includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');
       data.confidentiality = planLevel(data);
+      return { ...op, data: preparePlan(u, data, cur) };
     }
     if (op.table === 'evidences') {
       if (!['normal', 'area', 'restricted'].includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');

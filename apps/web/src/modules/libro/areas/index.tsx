@@ -39,6 +39,7 @@ export interface Pestana<P> {
 
 export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [
   { id: 'entrevistas', label: 'Entrevistas', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./entrevistas/Jefes')) },
+  { id: 'planes', label: 'Planes', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./pie/PlanesCurso')) },
 ];
 
 export const PESTANAS_ESTUDIANTE: Pestana<{ student: Rec }>[] = [

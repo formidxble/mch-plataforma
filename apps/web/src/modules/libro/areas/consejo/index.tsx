@@ -581,11 +581,10 @@ function PlanCaso({ e, caso, plan, anio, student, listo }: { e: Rec; caso: Caso;
       </p>
     );
   const hay = !!caso.medidas?.length || !!str(caso.medidas_texto).trim();
-  if (!caso.resolucion || !hay || !student || !(can(user, 'libro.create_events') || can(user, 'libro.edit_fichas'))) return null;
-  const areas = roleAreas(user.role);
+  if (!caso.resolucion || !hay || !student || !can(user, 'libro.edit_fichas')) return null;
   const crear = async () => {
     setBusy(true);
-    await run(() => sync.mutate([opPlanDec67(e, caso, { courseId: str(student.course_id), area: areas.includes('utp') ? 'utp' : (areas[0] ?? ''), userId: user.id, plazo: `${anio + 1}-06-30` }, newId('pln_'))]), 'Plan de acompañamiento creado.');
+    await run(() => sync.mutate([opPlanDec67(e, caso, { courseId: str(student.course_id), userId: user.id, plazo: `${anio + 1}-06-30` }, newId('pln_'))]), 'Plan de acompañamiento creado.');
     setBusy(false);
   };
   return (

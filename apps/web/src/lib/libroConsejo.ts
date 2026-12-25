@@ -360,7 +360,7 @@ export function propuestaRepite(acordadas: Map<string, RepitenciaAcordada>, stud
 }
 
 /** Plan de acompañamiento (art. 12, para quien fue promovido o no) a partir de las medidas acordadas. */
-export function opPlanDec67(e: Rec, c: Caso, ctx: { courseId: string; area: string; userId: string; plazo: string }, id: string): MutateOp {
+export function opPlanDec67(e: Rec, c: Caso, ctx: { courseId: string; userId: string; plazo: string }, id: string): MutateOp {
   const medidas = [...(c.medidas ?? []).map(medidaLabel), ...s(c.medidas_texto).split('\n').map((x) => x.trim())].filter(Boolean);
   return {
     table: 'plans',
@@ -371,8 +371,9 @@ export function opPlanDec67(e: Rec, c: Caso, ctx: { courseId: string; area: stri
       scope_type: 'student',
       scope_id: c.student_id,
       course_id: ctx.courseId,
-      area: ctx.area,
-      status: 'activo',
+      // Los planes del Decreto 67 son de UTP (`plan_rules.ts`): nacen como borrador y UTP los aprueba.
+      area: 'utp',
+      status: 'borrador',
       type: 'dec67',
       objective: c.resolucion === 'repite' ? 'Acompañar al estudiante en el curso que repite' : 'Acompañar al estudiante promovido con aprendizajes por reforzar',
       strategies: medidas,

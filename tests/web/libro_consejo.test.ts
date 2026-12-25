@@ -124,8 +124,8 @@ describe('informe y resolución', () => {
   });
 
   it('plan dec67 con las medidas', () => {
-    const op = opPlanDec67(consejo('cev_1', 10, []), { student_id: 'a', resolucion: 'promueve', texto: 'F', medidas: ['tutoria'], medidas_texto: 'Otra\n' }, { courseId: 'crs_1', area: 'utp', userId: 'usr_1', plazo: '2027-06-30' }, 'pln_1');
-    expect(op.data).toMatchObject({ type: 'dec67', scope_id: 'a', strategies: ['Tutoría de un docente o par', 'Otra'], actions: [{ estado: 'pendiente', plazo: '2027-06-30' }, { texto: 'Otra' }], details: { event_id: 'cev_1' } });
+    const op = opPlanDec67(consejo('cev_1', 10, []), { student_id: 'a', resolucion: 'promueve', texto: 'F', medidas: ['tutoria'], medidas_texto: 'Otra\n' }, { courseId: 'crs_1', userId: 'usr_1', plazo: '2027-06-30' }, 'pln_1');
+    expect(op.data).toMatchObject({ type: 'dec67', area: 'utp', status: 'borrador', scope_id: 'a', strategies: ['Tutoría de un docente o par', 'Otra'], actions: [{ estado: 'pendiente', plazo: '2027-06-30' }, { texto: 'Otra' }], details: { event_id: 'cev_1' } });
   });
 
   it('tras el paso de curso, el año cerrado conserva su lista', () => {

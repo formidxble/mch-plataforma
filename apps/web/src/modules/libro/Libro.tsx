@@ -23,11 +23,13 @@ import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { LibroProvider, useLibro } from './RegistroModal';
 import { Registrar } from './Registrar';
-import { Card, Empty, Page, Plan, Status } from './ui';
+import { Card, Empty, Page, Status } from './ui';
 import './libro.css';
 
 const PorcentajeAsistencia = lazy(() => import('./areas/asistencia/PestanaEstudiante'));
 const Acuerdos = lazy(() => import('./areas/entrevistas/Acuerdos'));
+const Planes = lazy(() => import('./areas/pie/PlanesEstudiante'));
+const Documentos = lazy(() => import('./areas/pie/Documentos'));
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 
@@ -570,7 +572,9 @@ function Estudiante({ id }: { id: string }) {
           </div>
           <section className="lib-card">
             <h2 className="lib-h2">Planes de apoyo</h2>
-            <Plan studentId={id} courseId={str(s?.course_id)} plans={mine('plans')} />
+            <Suspense fallback={<p className="muted">Cargando…</p>}>
+              <Planes studentId={id} courseId={str(s?.course_id)} plans={mine('plans')} />
+            </Suspense>
           </section>
         </>
       ) : null}
@@ -581,7 +585,9 @@ function Estudiante({ id }: { id: string }) {
             <FileText size={22} aria-hidden="true" className="muted" />
             <span className="muted small">Respaldos, certificados y documentos del estudiante.</span>
           </div>
-          <Evidencias scope="student" scopeId={id} courseId={str(s?.course_id)} studentId={id} evidences={mine('evidences')} />
+          <Suspense fallback={<p className="muted">Cargando…</p>}>
+            <Documentos studentId={id} courseId={str(s?.course_id)} evidences={libro.data.evidences ?? []} />
+          </Suspense>
         </section>
       ) : null}
       {tab === 'asistencia' && s ? (
