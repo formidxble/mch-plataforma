@@ -52,6 +52,10 @@ test.describe('organización académica', () => {
     await menu(page, 'Horarios');
     await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
     await expect(page.getByText('Arrastra una asignatura sobre otra para intercambiar los bloques. Toca un bloque para editarlo.')).toBeVisible();
+    // Origen y destino a la vista: si `dragTo` tiene que desplazar la página entre presionar y soltar, el arrastre
+    // empieza sobre otra celda (la que quedó bajo el puntero) y la prueba movería otro bloque.
+    await page.setViewportSize({ width: 1280, height: 1200 });
+    await page.locator('[data-cell="M6|1"]').scrollIntoViewIfNeeded();
     const block = (id: string) => backend.rows('DB_GESTION', 'schedule_blocks').find((b) => b.id === id)!;
 
     // A una celda vacía: el bloque se mueve con su duración.
