@@ -17,7 +17,7 @@ test.describe('ingreso y sesión', () => {
     const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
     await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
     await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Hoy', exact: true })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
   });
 
@@ -308,15 +308,16 @@ test.describe('gestión', () => {
 
   test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
     await login('docente');
-    await goTo(page, 'Permisos y licencias');
-    await page.getByRole('button', { name: 'Nueva solicitud' }).click();
-    await page.getByLabel('Motivo').fill('Trámite personal');
-    const instr = page.getByLabel('Instrucciones para quien cubre');
+    await goTo(page, 'Permisos administrativos');
+    // Hoy: el docente tiene sus dos bloques y las tablas del año ya existen.
+    await page.getByLabel('Fecha', { exact: true }).fill(todayParts().today);
+    await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
+    const instr = page.getByLabel(/^Indicaciones para/);
     await expect(instr).toHaveCount(2);
     await instr.nth(0).fill('Lectura páginas 10 a 12');
     await instr.nth(1).fill('Guía de fracciones del banco');
-    await page.getByRole('button', { name: 'Enviar solicitud' }).click();
-    await expect(page.getByText('Solicitud enviada.')).toBeVisible();
+    await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
+    await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
     const [req] = backend.rows('DB_GESTION', 'leave_requests');
     expect(req).toMatchObject({ user_id: 'usr_docente', status: 'pendiente' });
     expect(req!.block_materials).toHaveLength(2);
@@ -341,14 +342,16 @@ test.describe('gestión', () => {
 
   test('reserva de espacio sin cruces', async ({ page, login, backend }) => {
     await login('docente');
-    await goTo(page, 'Espacios');
-    await page.getByRole('button', { name: 'Reservar' }).first().click();
-    await page.getByLabel('Actividad').fill('Experimento de germinación');
-    await page.getByRole('dialog').getByRole('button', { name: 'Reservar' }).click();
-    await expect(page.getByText('Reserva registrada.')).toBeVisible();
+    await goTo(page, 'Pedir espacio');
+    for (let i = todayParts().weekday; i > 5 && i <= 7; i++) await page.getByRole('button', { name: 'Día siguiente' }).click();
+    const row = page.locator('.pe-row').filter({ hasText: 'T7' });
+    await row.getByRole('button', { name: 'Libre · elegir' }).click();
+    await page.getByLabel('Curso', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('¿Qué van a hacer?').fill('Experimento de germinación');
+    await page.getByRole('button', { name: 'Reservar', exact: true }).click();
+    await expect(page.getByText('Reserva guardada.')).toBeVisible();
     expect(backend.rows('DB_GESTION', 'space_bookings')).toHaveLength(1);
-    await page.getByRole('button', { name: 'Reservar' }).first().click();
-    await expect(page.getByText(/Se cruza con otra reserva/)).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Libre · elegir' })).toHaveCount(0);
   });
 });
 

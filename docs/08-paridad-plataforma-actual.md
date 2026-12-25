@@ -80,15 +80,16 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Formulario de actividad | ✅ | El mismo en Hoy, Semana y Calendario: sección, hito del mes, página web, detalle por líneas y subsecciones, «Horarios de los cursos» y «Duplicar +7 días». Falta el aviso de lugar ocupado o curso con evaluación ese día |
 | Cursos sin clases | ✅ | Pantalla de gestión con validación en el servidor; se muestran en Hoy, Semana, el parte diario y la hoja semanal |
 | Ausencias, permisos y reemplazos | ✅ | Permisos con coberturas por bloque |
-| Espacios y reservas | ✅ | |
+| Espacios y reservas | ✅ | «Espacios» como en la publicada: edificios con su cantidad, tarjetas con % de ocupación (bloques/sem.), ficha con reservas de la semana y ocupación fija, reservar sin cruces y ordenar (`core.admin`) |
+| Actividades permanentes | ✅ | «Actividades permanentes» (`/permanentes`, `weekly_matrix`): vistas Lista y Semanal, categorías con cantidad, «Solo vigentes», «Hasta», «Terminó» y «No se hace»; crear, editar y eliminar (borrado lógico) con `expectedRev` |
 | Personal: ficha, cargo, horas de contrato, lectivas y no lectivas, jornada, cumpleaños | ✅ | «Personal»: directorio, ficha con horario semanal y horas por tipo de bloque; horas de contrato (solo `core.users`) y cumpleaños editables en Usuarios y permisos; cumpleaños en Hoy y Semana |
-| Vista docente (horario propio) | 🟡 | Incluida en «Mi día» |
+| Vista docente (portal docente) | ✅ | Con el perfil Docente el menú cambia a Inicio y pendientes, Mi día, Mi semana, Pedir espacio y Permisos administrativos (material por bloque para los reemplazos). UTP puede «Ver como» a un docente. Falta subir archivos al material (solo enlace) |
 
 ## 4. Planificación y dotación (horarios)
 
 | Función actual | Estado | Nota |
 |---|---|---|
-| Horarios por curso y docente, jornadas y franjas | 🟡 | Se migraron los bloques y hay vista; falta editarlos |
+| Horarios por curso y docente, jornadas y franjas | 🟡 | «Horarios» (`/horarios`): Por curso, Por docente / PIE y Sábana, con bloques sin docente achurados o con su reemplazo y «Sin clases». Falta editar los bloques (arrastrar) |
 | Repartir electivos, asignaturas y sedes | ❌ | |
 | Docentes y carga (planilla con SR / SEP / PIE, tabla 65/35, jefatura según Orientación, estados, orden y filtros, ventana de asignaturas, impresión) | ✅ | «Mantenimiento → Docentes y carga» (`/dotacion`, permiso `core.dotacion`). Datos en `staffing_*` de `DB_CORE`, migrados desde `Dotacion_UTP` (`etapa4_dotacion`). Requiere API_CORE 0.7.0 |
 | Horas PIE (decreto 170) y otros cálculos de dotación | ❌ | |

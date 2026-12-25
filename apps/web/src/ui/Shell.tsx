@@ -1,12 +1,15 @@
 import { ArrowLeft, ChevronLeft, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { APPS, appOf, appsFor, can, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import { Calendario } from '../modules/gestion/Calendario';
 import { Coberturas } from '../modules/gestion/Coberturas';
 import { Espacios } from '../modules/gestion/Espacios';
+import { Horarios } from '../modules/gestion/Horarios';
+import { Permanentes } from '../modules/gestion/Permanentes';
+import { InicioDocente, MiSemana, PedirEspacio, PermisoDocente } from '../modules/gestion/docente/Docente';
 import { HojaSemanal } from '../modules/gestion/HojaSemanal';
 import { Hoy } from '../modules/gestion/Hoy';
 import { ParteDiario } from '../modules/gestion/ParteDiario';
@@ -35,7 +38,7 @@ const ROLE_LABELS: Record<string, string> = {
   paradocente: 'Paradocente / Inspectoría',
 };
 
-function routeView(path: string, items: NavItem[]): ReactNode {
+function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): ReactNode {
   const allowed = (p: string) => items.some((i) => i.path === p);
   if (path === '/hoy') return <Hoy />;
   if (path === '/semana') return <Semana />;
@@ -45,8 +48,13 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;
   if (path === '/sin-clases' && allowed('/sin-clases')) return <SinClases />;
   if (path === '/personal' && allowed('/personal')) return <Personal />;
-  if (path === '/permisos') return <Permisos />;
+  if (path === '/permisos') return profile === 'docente' ? <PermisoDocente /> : <Permisos />;
   if (path === '/espacios') return <Espacios />;
+  if (path === '/horarios') return <Horarios />;
+  if (path === '/permanentes') return <Permanentes />;
+  if (path === '/inicio-docente') return <InicioDocente />;
+  if (path === '/mi-semana') return <MiSemana />;
+  if (path === '/pedir-espacio') return <PedirEspacio />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
   if (path === '/pme' && allowed('/pme')) return <Pme />;
   if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
@@ -135,11 +143,14 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const shownApp = menuOpen ? drawerApp : currentApp;
   const appDef = APPS.find((a) => a.id === shownApp) ?? APPS[0]!;
 
+  const [profile, setProfile] = useViewProfile();
+  const viewProfile = effectiveProfile(user, profile);
+  const menuItems = useMemo(() => forProfile(items, viewProfile), [items, viewProfile]);
   const sections = useMemo(() => {
     const g = new Map<string, NavItem[]>();
-    for (const i of items.filter((x) => x.app === shownApp && !x.hidden)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
+    for (const i of menuItems.filter((x) => x.app === shownApp && !x.hidden)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
     return [...g.entries()];
-  }, [items, shownApp]);
+  }, [menuItems, shownApp]);
 
   const firstOf = (app: AppId) => items.find((i) => i.app === app)?.path ?? '/hoy';
   // Sección activa: la ruta del menú más larga que contiene la actual (así «/libro/panel» no marca también «/libro»).
@@ -148,7 +159,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
   const hasAdmin = apps.some((a) => a.id === 'admin');
-  const [profile, setProfile] = useViewProfile();
   const canUtp = can(user, 'core.gestion_edit');
 
   return (
@@ -279,10 +289,10 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
           </div>
         </nav>
         <main className="content" id="contenido">
-          <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items)}</Suspense>
+          <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items, viewProfile)}</Suspense>
         </main>
       </div>
-      {palette ? <Palette items={items} onClose={() => setPalette(false)} /> : null}
+      {palette ? <Palette items={menuItems} onClose={() => setPalette(false)} /> : null}
       {warnLeft !== null ? (
         <Modal title="¿Sigue ahí?" onClose={() => idle.current.touch()}>
           <p>Por seguridad, la sesión se cerrará en {warnLeft} segundos por inactividad.</p>

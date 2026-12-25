@@ -45,22 +45,32 @@ export interface NavItem {
   keywords?: string;
   /** Ruta accesible (búsqueda y enlaces) pero fuera del menú lateral, como en la plataforma publicada. */
   hidden?: boolean;
+  /** Perfil de vista de Actividades en que aparece en el menú (sin valor: en ambos). Ver `effectiveProfile`. */
+  profile?: 'utp' | 'docente';
   visible: (u: SessionUser) => boolean;
 }
 
 const all = () => true;
 
 export const NAV: NavItem[] = [
-  { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', visible: all },
-  { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', visible: all },
-  { path: '/calendario', label: 'Calendario', app: 'actividades', section: 'Operación diaria', icon: 'calendario', keywords: 'mensual mes hitos eventos fechas', visible: all },
+  { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', profile: 'utp', visible: all },
+  { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', profile: 'utp', visible: all },
+  { path: '/calendario', label: 'Calendario', app: 'actividades', section: 'Operación diaria', icon: 'calendario', keywords: 'mensual mes hitos eventos fechas', profile: 'utp', visible: all },
   { path: '/parte-diario', label: 'Parte diario', app: 'actividades', section: 'Operación diaria', icon: 'parte', keywords: 'ausencias coberturas resumen del día imprimir pdf correo', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Operación diaria', icon: 'coberturas', keywords: 'reemplazos ausencias', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
-  { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
-  { path: '/sin-clases', label: 'Cursos sin clases', app: 'actividades', section: 'Organización académica', icon: 'sinclases', keywords: 'suspensión salida pedagógica jornada cierre', visible: (u) => can(u, 'core.gestion_edit') },
-  { path: '/permisos', label: 'Permisos y licencias', app: 'actividades', section: 'Trámites y espacios', icon: 'permisos', keywords: 'ausencia solicitud administrativo licencia material', visible: all },
-  { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Trámites y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', visible: all },
-  { path: '/personal', label: 'Personal', app: 'actividades', section: 'Administración', icon: 'personal', keywords: 'funcionarios cargo horas contrato lectivas cumpleaños horario', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
+  { path: '/horarios', label: 'Horarios', app: 'actividades', section: 'Organización académica', icon: 'horarios', keywords: 'horario bloques curso docente pie sábana grilla', profile: 'utp', visible: all },
+  { path: '/permanentes', label: 'Actividades permanentes', app: 'actividades', section: 'Organización académica', icon: 'permanentes', keywords: 'matriz semanal talleres acle reforzamientos reuniones fijas', profile: 'utp', visible: all },
+  { path: '/pme', label: 'Carta Gantt (PME)', app: 'actividades', section: 'Organización académica', icon: 'pme', keywords: 'pme proyectos gantt tareas', profile: 'utp', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
+  { path: '/sin-clases', label: 'Cursos sin clases', app: 'actividades', section: 'Organización académica', icon: 'sinclases', keywords: 'suspensión salida pedagógica jornada cierre', profile: 'utp', visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/permisos', label: 'Permisos y licencias', app: 'actividades', section: 'Trámites y espacios', icon: 'permisos', keywords: 'ausencia solicitud administrativo licencia material', profile: 'utp', visible: all },
+  { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Trámites y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', profile: 'utp', visible: all },
+  { path: '/personal', label: 'Personal', app: 'actividades', section: 'Administración', icon: 'personal', keywords: 'funcionarios cargo horas contrato lectivas cumpleaños horario', profile: 'utp', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
+  // Perfil docente (portal docente de la plataforma publicada).
+  { path: '/inicio-docente', label: 'Inicio y pendientes', app: 'actividades', section: 'Mi trabajo', icon: 'pendientes', keywords: 'pendientes acuerdos libro de clases', profile: 'docente', visible: all },
+  { path: '/hoy', label: 'Mi día', app: 'actividades', section: 'Mi trabajo', icon: 'hoy', keywords: 'mi horario hoy', profile: 'docente', visible: all },
+  { path: '/mi-semana', label: 'Mi semana', app: 'actividades', section: 'Mi trabajo', icon: 'semana', keywords: 'mi horario semanal actividades', profile: 'docente', visible: all },
+  { path: '/pedir-espacio', label: 'Pedir espacio', app: 'actividades', section: 'Trámites', icon: 'pedir', keywords: 'reservar sala laboratorio gimnasio biblioteca', profile: 'docente', visible: all },
+  { path: '/permisos', label: 'Permisos administrativos', app: 'actividades', section: 'Trámites', icon: 'permisos-docente', keywords: 'día administrativo solicitar permiso material reemplazo', profile: 'docente', visible: all },
   { path: '/libro', label: 'Inicio y pendientes', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Principal', icon: 'cursos', keywords: 'curso ficha estudiantes inasistencias atrasos paneo reuniones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
   { path: '/estudiantes', label: 'Estudiantes', app: 'libro', section: 'Principal', icon: 'estudiantes', keywords: 'estudiante ficha buscar run matrícula apoderado', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
@@ -84,6 +94,16 @@ export const NAV: NavItem[] = [
 
 export function navFor(u: SessionUser): NavItem[] {
   return NAV.filter((i) => i.visible(u));
+}
+
+/** Perfil de vista con que se arma el menú de Actividades: quien no gestiona el día siempre ve el perfil docente. */
+export function effectiveProfile(u: Pick<SessionUser, 'role' | 'perms'>, chosen: 'utp' | 'docente'): 'utp' | 'docente' {
+  return can(u, 'core.gestion_edit') ? chosen : 'docente';
+}
+
+/** Entradas del menú para el perfil de vista (las rutas siguen accesibles por enlace). */
+export function forProfile(items: NavItem[], profile: 'utp' | 'docente'): NavItem[] {
+  return items.filter((i) => !i.profile || i.profile === profile);
 }
 
 /** Aplicaciones con al menos una sección visible para el usuario. */
