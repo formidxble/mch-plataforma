@@ -1,10 +1,12 @@
 /** Presentaciones: láminas con datos agregados. Se proyectan en pantalla completa (teclado o botones) y se imprimen apaisadas. */
-import { ChevronLeft, ChevronRight, Play, Printer, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Play, Presentation, Printer, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDate } from '../../../../lib/dates';
+import { downloadBytes } from '../../../../lib/descarga';
 import type { Alcance } from '../../../../lib/libroInformes';
 import { armarPresentacion, PRESENTACIONES, type FuentesPresentacion, type Lamina, type TipoPresentacion } from '../../../../lib/libroPresentaciones';
+import { buildPptx, PPTX_MIME } from '../../../../lib/pptx';
 import { Check, Empty, Select } from '../../ui';
 import { cursosDe, ElegirCursos } from './alcance';
 
@@ -194,6 +196,9 @@ export function Presentaciones({ f, anios, cargando, emisor }: { f: FuentesPrese
           </button>
           <button className="lib-btn" disabled={!laminas.length || cargando} onClick={() => window.print()}>
             <Printer size={16} aria-hidden="true" /> Imprimir o guardar PDF
+          </button>
+          <button className="lib-btn" disabled={!laminas.length || cargando} onClick={() => downloadBytes(`presentacion-${tipo}-${f.year}.pptx`, buildPptx(laminas, laminas[0]!.titulo, f.hoy), PPTX_MIME)}>
+            <Presentation size={16} aria-hidden="true" /> PowerPoint
           </button>
           {laminas.length ? <span className="muted small">{laminas.length} láminas. Avance con las flechas o la barra espaciadora; salga con Esc.</span> : null}
         </div>

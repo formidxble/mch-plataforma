@@ -49,6 +49,9 @@ test('Las presentaciones se recorren con el teclado', async ({ page, login, back
   await page.goto('/#/libro/informes/presentaciones');
   await expect(page.locator('.pre-lam').first()).toContainText('Panorama de los cursos');
   await cabe(page);
+  const bajada = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'PowerPoint' }).click();
+  expect((await bajada).suggestedFilename()).toMatch(/\.pptx$/);
   await page.getByRole('button', { name: 'Presentar' }).click();
   const p = page.getByRole('dialog', { name: 'Presentación' });
   await expect(p).toContainText('1 / ');

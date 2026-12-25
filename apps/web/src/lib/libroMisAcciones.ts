@@ -107,7 +107,7 @@ export const GRUPOS_FALTA: { id: GrupoFalta; label: string; ruta: string; ver: s
   { id: 'acuerdos', label: 'Acuerdos a mi cargo', ruta: '/libro/entrevistas/acuerdos', ver: 'Ver y cerrar acuerdos' },
   { id: 'entrevistas', label: 'Entrevistas y solicitudes', ruta: '/libro/entrevistas', ver: 'Ir a Entrevistas' },
   { id: 'traspaso', label: 'Secciones de la ficha de traspaso', ruta: '/libro/traspaso', ver: 'Ver mis secciones' },
-  { id: 'firmas', label: 'Firmas', ruta: '/libro/entrevistas/firmadas', ver: 'Subir copias firmadas' },
+  { id: 'firmas', label: 'Firmas', ruta: '/libro/entrevistas/firmadas', ver: 'Copias firmadas de entrevistas' },
   { id: 'planes', label: 'Acciones de planes', ruta: '/libro/pie/planes', ver: 'Ver los planes' },
 ];
 export interface Falta {
