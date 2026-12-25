@@ -17,9 +17,11 @@
  * Resultados de evaluaciones externas (`results`: DIA, dominio lector, prebásica…): los ve `libro.view_fichas` en sus
  * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos.
  *
- * Confidencialidad (`student_events`, `evidences`):
+ * Planes (`plans`): quién edita, quién aprueba y qué puede actualizar un responsable, en `plan_rules.ts`.
+ *
+ * Confidencialidad (`student_events`, `evidences`, `plans`; un plan sin nivel es `normal`):
  * - `normal`: cualquiera con acceso al curso (los perfiles `libro.quick_only` solo ven su área y lo propio).
- * - `area`: autor, funcionarios de la misma área y quienes tienen `libro.protocolos`. El resto con acceso al
+ * - `area`: autor, funcionarios de la misma área, `shared_with[]` si se indica y quienes tienen `libro.protocolos`. El resto con acceso al
  *   curso recibe el mismo redactado que `restricted` (marcado `confidentiality: 'area'`), para saber que
  *   existe un registro reservado de otra área sin ver su contenido.
  * - `restricted`: autor, `shared_with[]` y `libro.protocolos`. El resto con acceso al curso recibe solo
@@ -29,6 +31,7 @@
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { prepareAttendance } from '../../shared/attendance';
 import { prepareEvaluation } from './evaluation_rules';
+import { planAuthorize, preparePlan } from './plan_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -42,8 +45,8 @@ const COURSE_KINDS = catalog.courseEvents.kinds as Kinds;
 /** Lo único que puede registrar un perfil `libro.quick_only` (enfermería): atención del área enfermería. */
 export const QUICK_KINDS: Record<string, string[]> = { enfermeria: ['atencion'] };
 
-const REDACTED_FIELDS = ['id', 'rev', 'date', 'area', 'kind', 'student_id', 'course_id', 'status', 'updated_at', 'updated_by', 'deleted_at', 'schema_v'];
-const CONFIDENTIAL_TABLES = new Set(['student_events', 'evidences']);
+const REDACTED_FIELDS = ['id', 'rev', 'date', 'area', 'kind', 'scope_type', 'scope_id', 'student_id', 'course_id', 'status', 'updated_at', 'updated_by', 'deleted_at', 'schema_v'];
+const CONFIDENTIAL_TABLES = new Set(['student_events', 'evidences', 'plans']);
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -73,8 +76,8 @@ function confidentialAccess(u: SessionClaims, r: Record<string, unknown>): 'full
   if (author || protocolos(u)) return 'full';
   if (quick(u)) return level === 'normal' && roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
   if (level === 'normal') return 'full';
-  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'redacted';
   if (sharedWith(r).includes(u.sub)) return 'full';
+  if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'redacted';
   return 'redacted';
 }
 
@@ -152,7 +155,6 @@ function areaAllowed(u: SessionClaims, table: string, area: string, kind: string
     const def = COURSE_KINDS[kind];
     return !!def && def.areas.includes(area) && (isAdmin(u) || roleAreas(u.role).includes(area));
   }
-  if (table === 'plans') return isAdmin(u) || hasPerm(u, 'libro.edit_fichas') || roleAreas(u.role).includes(area);
   return true;
 }
 
@@ -174,6 +176,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
       if (['course_id', 'ficha', 'seccion', 'responsible_id'].some((f) => op.data?.[f] !== cur[f])) return false;
     }
     if (cur && CONFIDENTIAL_TABLES.has(op.table) && confidentialAccess(u, cur) !== 'full') return false;
+    if (op.table === 'plans' && !planAuthorize(u, cur, op.op, op.data ?? {})) return false;
     if (op.op === 'delete') continue;
     const data = op.data ?? {};
     if (!isAdmin(u) && !inScope(u, courseOf(data))) return false;
@@ -210,6 +213,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       return { ...op, data: att };
     }
     if (op.table === 'evaluations') return { ...op, data: prepareEvaluation(data) };
+    if (op.table === 'plans') return { ...op, data: preparePlan(u, data, cur) };
     if (op.table === 'course_events') {
       if ('pin' in data) throw validation('El PIN de asistencia se define con course.setPin, no en el registro');
       // El hash del PIN y la asistencia por PIN solo los escribe el servidor (course.setPin / course.checkInPin).
