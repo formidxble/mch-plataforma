@@ -297,6 +297,7 @@ label.lib-btn {
   background: var(--navy-2);
 }
 .tra-cols {
+  max-width: 460px;
   display: flex;
   align-items: flex-end;
   gap: 4px;
@@ -431,7 +432,7 @@ label.lib-btn {
 .tra-firmas {
   display: flex;
   gap: 30px;
-  margin-top: 60px;
+  margin-top: 48px;
 }
 .tra-firmas span {
   flex: 1;
@@ -510,6 +511,13 @@ label.lib-btn {
   }
   .tra-foco.edit li strong {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .rie-medida > .icon,
+  .rie-cab > .icon {
+    justify-self: end;
   }
 }
 

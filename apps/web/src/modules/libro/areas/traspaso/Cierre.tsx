@@ -170,7 +170,7 @@ export function ConclusionFinal(p: Props & { evento: Rec | undefined }) {
           {campos.map(([k, label, rows]) => (
             <label key={k} className="field">
               <span>{label}</span>
-              <textarea rows={rows} maxLength={k === 'texto' ? 9000 : 4000} value={c[k]} onChange={(e) => set({ [k]: e.target.value })} />
+              <textarea aria-label={label} rows={rows} maxLength={k === 'texto' ? 9000 : 4000} value={c[k]} onChange={(e) => set({ [k]: e.target.value })} />
             </label>
           ))}
           {error ? <p className="error-text" role="alert">{error}</p> : null}

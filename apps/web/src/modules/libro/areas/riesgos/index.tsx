@@ -98,7 +98,7 @@ export default function Riesgos({ path }: { path: string }) {
             </a>
             <span className="tra-etq">{r.nivel ? <Badge tone={NIVEL[r.nivel].tone}>Nivel {NIVEL[r.nivel].label.toLowerCase()}</Badge> : <Badge>Sin riesgos</Badge>}{r.altos ? <Badge tone="danger">{r.altos} de nivel alto</Badge> : null}</span>
             <span className="muted small">
-              {r.academicos} académicos · {r.convivencia} de convivencia · {r.medidas} medidas{r.pendientes ? ` (${r.pendientes} con acuerdo pendiente)` : ''}
+              Académicos: {r.academicos} · Convivencia: {r.convivencia} · Medidas: {r.medidas}{r.pendientes ? ` (${r.pendientes} con acuerdo pendiente)` : ''}
             </span>
           </li>
         ))}

@@ -8,7 +8,7 @@ import { PrintDoc } from '../../../gestion/PrintDoc';
 import { Check, Empty } from '../../ui';
 import type { Detalle, Fichas } from './datos';
 import { eventoDe } from './Ficha';
-import { Panel } from './Panel';
+import { hayDatos, Panel } from './Panel';
 import { Lectura } from './Seccion';
 
 export function Imprimir({ t, det, courseId, ficha }: { t: Fichas; det: Detalle; courseId: string; ficha: string }) {
@@ -41,7 +41,7 @@ export function Imprimir({ t, det, courseId, ficha }: { t: Fichas; det: Detalle;
         const con = conclusionDe(f.get('conclusion'));
         const sug = sugerenciasDe(f.get('sugerencias')).filter((x) => x.elegida);
         const ev = eventoDe(det.eventosCurso, c.id, ficha, f);
-        const defs = seccionesDe(c, f).filter((x) => x.grupo !== 5 && (vacias || tieneContenido(f.get(x.key)) || (datos && x.panel && x.grupo === 4)) && (focos || x.tipo !== 'foco'));
+        const defs = seccionesDe(c, f).filter((x) => x.grupo !== 5 && (vacias || tieneContenido(f.get(x.key)) || (datos && x.grupo === 4 && hayDatos(x.panel, d))) && (focos || x.tipo !== 'foco'));
         return (
           <div key={c.id} className="tra-hoja">
             <PrintDoc title={`${nuevo ? 'Proyección de curso nuevo' : esCierre(c) ? 'Cierre de ciclo' : 'Ficha de traspaso'} · ${str(c.name)}`} subtitle={nuevo ? `Año ${t.year + 1}` : `Año ${t.year}${str(c.profesor_jefe_id) ? ` · Profesor jefe: ${t.nombre(str(c.profesor_jefe_id))}` : ''}`} right={`${students.length} estudiantes`}>
@@ -53,7 +53,7 @@ export function Imprimir({ t, det, courseId, ficha }: { t: Fichas; det: Detalle;
                     {del.map((x) => (
                       <div key={x.key} className="tra-doc-s">
                         <h4>{x.titulo}</h4>
-                        {datos && x.panel && g === 4 ? <Panel clave={x.panel} d={d} nombre={focos ? nombreEst : () => 'Estudiante'} /> : null}
+                        {datos && x.panel && g === 4 && hayDatos(x.panel, d) ? <Panel clave={x.panel} d={d} nombre={focos ? nombreEst : () => 'Estudiante'} /> : null}
                         {tieneContenido(f.get(x.key)) || vacias ? <Lectura def={x} fila={f.get(x.key)} porId={det.porId} /> : null}
                         {encargados(f.get(x.key)).length ? <small className="muted">{encargados(f.get(x.key)).map(t.nombre).join(', ')}</small> : null}
                       </div>

@@ -4,14 +4,14 @@
  */
 import { courseScope, effectivePerms, isRole } from '../../../../backends/shared/rbac';
 import { estaActivo, nivelDe } from './pasoCurso';
-import type { MutateOp, Rec } from './sync';
+import { newId, type MutateOp, type Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 export const lista = (v: unknown): string[] => (Array.isArray(v) ? v.map(s).filter(Boolean) : []);
 
 export type Grupo = 1 | 2 | 3 | 4 | 5;
-export type Panel = 'matricula' | 'notas' | 'asistencia' | 'convivencia' | 'pie' | 'salud' | 'resultados' | 'planes' | '';
+export type Panel = 'matricula' | 'notas' | 'riesgo' | 'disciplina' | 'asistencia' | 'convivencia' | 'pie' | 'salud' | 'resultados' | 'planes' | '';
 export interface SeccionDef {
   key: string;
   titulo: string;
@@ -53,9 +53,9 @@ export const SECCIONES: SeccionDef[] = [
   S('matricula', 'Matrícula', 'Incorporaciones, retiros y su contexto.', 4, { cierre: true, panel: 'matricula', preguntas: ['¿Hubo ingresos o retiros durante el año y por qué?', '¿Se esperan cambios para el próximo año?'] }),
   S('rendimiento', 'Rendimiento por asignatura', 'Lectura de los promedios del curso y de las asignaturas más descendidas.', 4, { cierre: true, panel: 'notas', preguntas: ['¿Qué asignaturas requieren atención?', '¿A qué se atribuyen los resultados?'] }),
   S('dia', 'Resultados DIA', 'Lectura de los resultados del Diagnóstico Integral de Aprendizajes.', 4, { panel: 'resultados', preguntas: ['¿Qué ejes avanzaron entre el inicio y el cierre?', '¿Qué eje conviene priorizar?'] }),
-  S('riesgo', 'Riesgo de repitencia', 'Estudiantes que repiten o estuvieron en riesgo, y los apoyos realizados.', 4, { cierre: true, panel: 'notas', preguntas: ['¿Quiénes estuvieron en riesgo y qué apoyo recibieron?', '¿Qué seguimiento se necesita en marzo?'] }),
+  S('riesgo', 'Riesgo de repitencia', 'Estudiantes que repiten o estuvieron en riesgo, y los apoyos realizados.', 4, { cierre: true, panel: 'riesgo', preguntas: ['¿Quiénes estuvieron en riesgo y qué apoyo recibieron?', '¿Qué seguimiento se necesita en marzo?'] }),
   S('asistencia', 'Asistencia', 'Inasistencias reiteradas, causas conocidas y apoyos realizados.', 4, { cierre: true, panel: 'asistencia', preguntas: ['¿Qué causas se repiten?', '¿Qué acciones con las familias funcionaron?'] }),
-  S('disciplina', 'Disciplina', 'Cumplimiento de normas durante el año y medidas aplicadas, en términos generales.', 4, { panel: 'convivencia', preguntas: ['¿Qué normas costó cumplir?', '¿Qué medidas formativas dieron resultado?'] }),
+  S('disciplina', 'Disciplina', 'Cumplimiento de normas durante el año y medidas aplicadas, en términos generales.', 4, { panel: 'disciplina', preguntas: ['¿Qué normas costó cumplir?', '¿Qué medidas formativas dieron resultado?'] }),
   S('convivencia', 'Convivencia escolar', 'Situaciones del año, acuerdos y normas que conviene mantener o cambiar.', 4, { cierre: true, panel: 'convivencia', preguntas: ['¿Qué situaciones marcaron el año?', '¿Qué acuerdos siguen vigentes?'] }),
   S('socioemocional', 'Situación socioemocional y familiar', 'Necesidades de apoyo del grupo, sin detalles sensibles ni casos identificables.', 4, { preguntas: ['¿Qué apoyos del grupo conviene mantener?', '¿Hay redes o talleres para las familias?'] }),
   S('salud', 'Salud en términos generales', 'Lo que hay que considerar para el cuidado del curso, sin diagnósticos ni medicamentos.', 4, { panel: 'salud', preguntas: ['¿Qué cuidados generales necesita el curso?', '¿Con quién confirmar los casos particulares?'], ejemplo: 'Hay estudiantes con indicaciones de cuidado en actividad física. Confirmar en marzo con enfermería y las familias.' }),
@@ -289,8 +289,11 @@ function cuerpo(r: Rec): Record<string, unknown> {
   const { id: _i, rev: _r, updated_at: _a, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = r;
   return rest;
 }
-/** Id de la primera fila de una sección: igual para todos, así dos personas no crean dos filas a la vez. */
-export const idSeccion = (ficha: string, courseId: string, key: string) => `cse_${ficha}_${courseId}_${key}`;
+/**
+ * Id de la primera fila de una sección: igual para todos, así dos personas no crean dos filas a la vez. Un curso nuevo se
+ * puede eliminar y volver a preparar: ahí el id fijo ya estaría usado, y se usa uno propio.
+ */
+export const idSeccion = (ficha: string, courseId: string, key: string) => (ficha.startsWith('nuevo_') ? newId('cse_') : `cse_${ficha}_${courseId}_${key}`);
 const vacia = (ficha: string, courseId: string, key: string): Record<string, unknown> => ({ course_id: courseId, ficha, seccion: key, responsible_id: '', colaborador_ids: [], status: 'pendiente', due_date: '', texto: '', items: [], data: {} });
 
 export function opSeccion(ficha: string, courseId: string, key: string, fila: Rec | undefined, cambios: Record<string, unknown>): MutateOp {
@@ -553,13 +556,12 @@ export function traerDeOrigen(studentIds: string[], origen: Origen[], traspaso: 
 }
 
 /** Guarda la lista del curso nuevo. Quien lo recibirá (`lector_ids`) puede consultar toda la proyección. */
-export function opsCursoNuevo(ficha: string, courseId: string, filas: ReadonlyMap<string, Rec>, x: { nombre: string; studentIds: string[]; jefeId: string }, makeId: (prefix: string) => string): MutateOp[] {
+export function opsCursoNuevo(ficha: string, courseId: string, filas: ReadonlyMap<string, Rec>, x: { nombre: string; studentIds: string[]; jefeId: string }): MutateOp[] {
   const lector_ids = x.jefeId ? [x.jefeId] : [];
   const fila = filas.get('curso_nuevo');
   const cab = opSeccion(ficha, courseId, 'curso_nuevo', fila, { status: 'en_proceso', lector_ids, data: { ...dataDe(fila), nombre: x.nombre.trim(), student_ids: x.studentIds, profesor_jefe_id: x.jefeId } });
   return [
-    // Id propio: si la proyección se eliminó antes, el id fijo ya está usado.
-    fila ? cab : { ...cab, id: makeId('cse_') },
+    cab,
     ...[...filas.values()].filter((r) => r.seccion !== 'curso_nuevo' && lista(r.lector_ids).join() !== lector_ids.join()).map((r) => opSeccion(ficha, courseId, s(r.seccion), r, { lector_ids })),
   ];
 }

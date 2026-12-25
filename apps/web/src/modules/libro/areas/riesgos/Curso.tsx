@@ -1,7 +1,7 @@
 /** Riesgos de un curso: riesgos académicos y de convivencia con su evidencia, y medidas que quedan como acuerdos. */
 import { ListChecks, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { AMBITO, contextoNivel, fichaRiesgos, leerRiesgos, NIVEL, nivelGeneral, opsGuardarRiesgos, pedidoRiesgos, riesgosDe, riesgosPorDatos, type Ambito, type Borrador, type Nivel, type Riesgo } from '../../../../lib/libroRiesgos';
+import { AMBITO, contextoNivel, fichaRiesgos, leerRiesgos, NIVEL, nivelGeneral, nivelMayor, opsGuardarRiesgos, pedidoRiesgos, riesgosDe, riesgosPorDatos, type Ambito, type Borrador, type Nivel, type Riesgo } from '../../../../lib/libroRiesgos';
 import { fechaCorta } from '../../../../lib/libroRegistro';
 import { asignables, dataDe } from '../../../../lib/libroTraspaso';
 import { can } from '../../../../lib/nav';
@@ -36,7 +36,7 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
   const sin = filas.get('sintesis');
   const actual: Edicion = { academico: riesgosDe(filas.get('academico')), convivencia: riesgosDe(filas.get('convivencia')), resumen: str(sin?.texto), nivel: (str(dataDe(sin).nivel_general) as Nivel) || '', ia: false };
   const x = e ?? actual;
-  const general = e ? e.nivel : nivelGeneral(filas);
+  const general = e ? e.nivel || nivelMayor([...e.academico, ...e.convivencia]) : nivelGeneral(filas);
   const revisado = dataDe(sin).revisado as { fecha?: string; por?: string } | undefined;
   const gente = asignables(t.users, course.id);
   const vacio = !x.academico.length && !x.convivencia.length && !x.resumen;
@@ -93,6 +93,7 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
         <summary>Datos del curso</summary>
         <div className="tra-panel"><Panel clave="notas" d={datos} nombre={() => 'Estudiante'} /></div>
         <div className="tra-panel"><Panel clave="asistencia" d={datos} nombre={() => 'Estudiante'} /></div>
+        <div className="tra-panel"><Panel clave="disciplina" d={datos} nombre={() => 'Estudiante'} /></div>
         <div className="tra-panel"><Panel clave="convivencia" d={datos} nombre={() => 'Estudiante'} /></div>
       </details>
       <section className="lib-card tra-sec">

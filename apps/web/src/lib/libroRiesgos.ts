@@ -50,12 +50,13 @@ export function riesgosDe(r: Rec | undefined): Riesgo[] {
   }));
 }
 
+/** Nivel del riesgo más alto de la lista. */
+export const nivelMayor = (l: Pick<Riesgo, 'nivel'>[]): Nivel | '' => (['alto', 'medio', 'bajo'] as const).find((n) => l.some((r) => r.nivel === n)) ?? '';
 /** El nivel general es el del riesgo más alto, salvo que alguien lo haya fijado. */
 export function nivelGeneral(filas: ReadonlyMap<string, Rec>): Nivel | '' {
   const fijo = s(obj(filas.get('sintesis')?.data).nivel_general);
   if (fijo) return nivel(fijo);
-  const l = (['academico', 'convivencia'] as const).flatMap((k) => riesgosDe(filas.get(k)).map((x) => x.nivel));
-  return l.includes('alto') ? 'alto' : l.includes('medio') ? 'medio' : l.length ? 'bajo' : '';
+  return nivelMayor((['academico', 'convivencia'] as const).flatMap((k) => riesgosDe(filas.get(k))));
 }
 
 export interface ResumenRiesgos {

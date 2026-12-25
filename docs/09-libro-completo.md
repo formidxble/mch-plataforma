@@ -76,13 +76,16 @@ Campos de cada fila a partir de los antiguos:
 - `due_date` de la fila solo se usa como excepción de esa sección. La fecha tope común y las excepciones por curso o persona van en `libro_config`, id `lcf_traspaso`: `{ clave: 'traspaso', fecha_tope, excepciones: [{ tipo: 'usuario' | 'curso', id, fecha, motivo }], guias: { [seccion]: { preguntas[], ejemplo } } }` (antes, `variables.traspasoPlazo: { fecha, excepciones }`).
 - En 4° medio (cierre de ciclo) solo se piden `tray_*`, `fort_*`, `matricula`, `rendimiento`, `riesgo`, `asistencia`, `convivencia` y `otros`. Las demás filas migradas se conservan y se muestran solo si tienen contenido.
 - Al reiniciar una ficha se eliminan (soft-delete) sus filas y se crean otras con id nuevo: lo anterior queda en la planilla con `deleted_at`.
+- Quién escribe: UTP (`libro.edit_fichas`) todo; el responsable y los `colaborador_ids[]`, solo su sección, sin cambiar la asignación ni el plazo (`backends/api-libro/src/traspaso_rules.ts`).
+- `nuevo_AAAA` reúne estudiantes de otros cursos: solo la ven UTP, los perfiles de todo el colegio, quien tiene una sección y las personas de `lector_ids[]` (el profesor jefe que recibirá el curso, también con el año cerrado). `lector_ids` va en todas sus filas.
+- Año cerrado: `course_sections` y `results` se leen con `sync` y `year` o con `archive.read`, según los cursos que cada persona tenía ese año. Un docente que recibe el curso y no lo tenía no abre la `traspaso_AAAA` anterior: la plataforma le indica a quién pedirla.
 - Conclusión final: `course_events` `cierre_traspaso` con `summary` = conclusión y `details: { fortalezas, desafios, recomendaciones, sugerencias, ficha }`; su id queda en `data.evento_id` de la fila `conclusion`.
 
 ## Riesgos del curso (`ficha: 'riesgos_AAAA'`)
 
 - `seccion: 'academico'` y `'convivencia'`: `items: [{ id, texto, nivel: 'alto' | 'medio' | 'bajo', evidencia, seguimiento, responsable, ia, medidas: [{ id, texto, responsable_id, plazo, agreement_id }] }]`. Antes: `titulo` → `texto`; `medidas` (texto) → una medida; `responsable` (texto) se conserva.
 - `seccion: 'sintesis'`: `texto` = `resumen` y `data: { nivel_general, ia: { fecha, por }, revisado: { fecha, por } }`.
-- Cada medida con responsable y plazo puede generar un `agreements` del curso (`scope_type: 'course'`, `origen: 'riesgos_AAAA'`); su estado se sigue desde Acuerdos.
+- Cada medida con responsable y plazo puede generar un `agreements` del curso (`scope_type: 'course'`, `origen: 'riesgos_AAAA'`); su estado se sigue desde Acuerdos. Si la medida se quita, su acuerdo abierto pasa a `anulado`.
 - Los registra quien tiene `libro.course_events` en el curso; solo UTP (`libro.edit_fichas`) los elimina.
 
 ## Reglas

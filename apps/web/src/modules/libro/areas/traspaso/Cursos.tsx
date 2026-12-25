@@ -139,7 +139,7 @@ export function Personas({ t }: { t: Fichas }) {
             </details>
             <Avance pct={p.pct} label={`Avance de ${t.nombre(p.userId)}`} />
             <span className="tra-etq">
-              {p.vencidas ? <Badge tone="danger">{p.vencidas} vencidas</Badge> : p.faltan.length ? <Badge tone="warn">{p.faltan.length} pendientes</Badge> : <Badge tone="ok">Al día</Badge>}
+              {p.vencidas ? <Badge tone="danger">{p.vencidas} {p.vencidas === 1 ? 'vencida' : 'vencidas'}</Badge> : p.faltan.length ? <Badge tone="warn">{p.faltan.length} {p.faltan.length === 1 ? 'pendiente' : 'pendientes'}</Badge> : <Badge tone="ok">Al día</Badge>}
               {t.utp && p.faltan.length ? (
                 <button className="lib-btn sm" disabled={ocupado !== ''} onClick={() => void recordar([p.userId], p.userId)}>
                   <Mail size={14} aria-hidden="true" /> Recordar

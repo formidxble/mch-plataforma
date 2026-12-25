@@ -16,26 +16,45 @@ function Cifras({ list }: { list: [string, string | number][] }) {
   );
 }
 
+const SIN_DATOS: Record<Exclude<Clave, ''>, (d: Datos) => boolean> = {
+  matricula: (d) => !d.estudiantes.activos,
+  notas: (d) => !d.notas.con,
+  riesgo: (d) => !d.notas.con && !d.notas.enRiesgo.length,
+  asistencia: (d) => !d.asistencia.ausencias && !d.asistencia.atrasos,
+  disciplina: (d) => !d.registros.positivas && !d.registros.negativas && !d.registros.medidas,
+  convivencia: (d) => !d.registros.entrevistas && !d.registros.reservados && !d.acuerdos.abiertos,
+  pie: (d) => !d.estudiantes.pie && !d.planes.length,
+  planes: (d) => !d.planes.length,
+  salud: (d) => !d.registros.enfermeria,
+  resultados: (d) => !d.resultados.length,
+};
+/** ¿Hay datos que mostrar? (en la hoja impresa, una sección sin datos ni texto no se incluye). */
+export const hayDatos = (clave: Clave, d: Datos): boolean => clave !== '' && !SIN_DATOS[clave](d);
+
 export function Panel({ clave, d, nombre }: { clave: Exclude<Clave, ''>; d: Datos; nombre: (id: string) => string }) {
-  const nada = <p className="muted small">La plataforma no tiene datos cargados para esta sección.</p>;
+  if (!hayDatos(clave, d)) return <p className="muted small">La plataforma no tiene datos cargados para esta sección.</p>;
   const { estudiantes: e, notas: n, asistencia: a, registros: r } = d;
   switch (clave) {
     case 'matricula':
       return <Cifras list={[['Estudiantes activos', e.activos], ['Ingresos desde abril', e.ingresos], ['Retiros', e.retirados], ['En PIE', e.pie]]} />;
     case 'notas':
-      if (!n.con && !n.enRiesgo.length) return nada;
       return (
         <>
-          <Cifras list={[[n.final ? 'Promedio final' : 'Promedio del último período', fmt(n.promedio)], ['Con promedio', n.con], ['En riesgo de repitencia', n.enRiesgo.length], ['Situación final: repite', n.repiten.length]]} />
+          <Cifras list={[[n.final ? 'Promedio final' : 'Promedio del último período', fmt(n.promedio)], ['Con promedio', n.con]]} />
           <div className="tra-figs">
             <Barras titulo="Estudiantes por promedio" datos={n.con ? n.distribucion : []} />
             <Barras titulo="Asignaturas con menor promedio" datos={n.asignaturas.slice(0, 5).map((x) => ({ label: x.nombre, valor: x.promedio }))} max={7} />
           </div>
-          {n.enRiesgo.length ? <p className="small">En riesgo según notas o ficha: {n.enRiesgo.map(nombre).join(', ')}.</p> : null}
+        </>
+      );
+    case 'riesgo':
+      return (
+        <>
+          <Cifras list={[['En riesgo de repitencia', n.enRiesgo.length], ['Situación final: repite', n.repiten.length]]} />
+          {n.enRiesgo.length ? <p className="small">Según notas o ficha: {n.enRiesgo.map(nombre).join(', ')}.</p> : null}
         </>
       );
     case 'asistencia':
-      if (!a.ausencias && !a.atrasos) return nada;
       return (
         <>
           <Cifras list={[['Inasistencias', a.ausencias], ['Justificadas', a.justificadas], ['Atrasos', a.atrasos], ['Asistencia', a.pct === null ? 'Sin días cargados' : `${fmt(a.pct)} %`]]} />
@@ -45,14 +64,19 @@ export function Panel({ clave, d, nombre }: { clave: Exclude<Clave, ''>; d: Dato
           </div>
         </>
       );
-    case 'convivencia':
-      if (!r.total) return nada;
+    case 'disciplina':
       return (
         <>
-          <Cifras list={[['Anotaciones positivas', r.positivas], ['Anotaciones negativas', r.negativas], ['Entrevistas', r.entrevistas], ['Cartas y suspensiones', r.medidas], ['Acuerdos abiertos', d.acuerdos.abiertos]]} />
+          <Cifras list={[['Anotaciones positivas', r.positivas], ['Anotaciones negativas', r.negativas], ['Cartas y suspensiones', r.medidas]]} />
           <div className="tra-figs">
             <Columnas titulo="Anotaciones negativas por mes" datos={r.meses} />
           </div>
+        </>
+      );
+    case 'convivencia':
+      return (
+        <>
+          <Cifras list={[['Entrevistas', r.entrevistas], ['Acuerdos abiertos', d.acuerdos.abiertos], ['Acuerdos vencidos', d.acuerdos.vencidos]]} />
           {r.reservados ? <p className="muted small">Además hay {r.reservados} {r.reservados === 1 ? 'registro reservado' : 'registros reservados'}: su contenido lo entrega el equipo de convivencia.</p> : null}
         </>
       );
@@ -64,18 +88,16 @@ export function Panel({ clave, d, nombre }: { clave: Exclude<Clave, ''>; d: Dato
         </>
       );
     case 'planes':
-      return d.planes.length ? <Barras titulo="Planes registrados" datos={d.planes} /> : nada;
+      return <Barras titulo="Planes registrados" datos={d.planes} />;
     case 'salud':
-      return r.enfermeria ? <Cifras list={[['Atenciones de enfermería', r.enfermeria], ['Accidentes escolares', r.accidentes]]} /> : nada;
+      return <Cifras list={[['Atenciones de enfermería', r.enfermeria], ['Accidentes escolares', r.accidentes]]} />;
     case 'resultados':
-      return d.resultados.length ? (
+      return (
         <div className="tra-figs">
           {d.resultados.slice(0, 6).map((x) => (
             <Barras key={x.titulo} titulo={`${x.titulo} · ${x.logro} % de logro medio`} datos={x.ejes} unidad=" %" max={100} />
           ))}
         </div>
-      ) : (
-        nada
       );
   }
 }

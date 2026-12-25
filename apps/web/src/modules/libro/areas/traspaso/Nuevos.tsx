@@ -5,7 +5,7 @@ import { asignables, calzarEstudiantes, comoNuevo, composicion, cursosEnOrden, f
 import { nombresOcultos, pedidoFusion } from '../../../../lib/libroTraspasoIa';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
 import { estaActivo, nivelDe } from '../../../../lib/pasoCurso';
-import { newId, type Rec } from '../../../../lib/sync';
+import type { Rec } from '../../../../lib/sync';
 import { leerXlsx } from '../../../../lib/xlsxLeer';
 import { byId, personName, str, useApp } from '../../../../ui/context';
 import { navigate } from '../../../../ui/router';
@@ -84,7 +84,7 @@ function EditarNuevo({ t, det, courseId, onClose }: { t: Fichas; det: Detalle; c
   const guarda = async () => {
     setOcupado(true);
     const filas = filasCurso(filasDe(t.rows, ficha), destino);
-    const ok = await guardar(opsCursoNuevo(ficha, destino, filas, { nombre: nombre || str(cursos.get(destino)?.name), studentIds: ids, jefeId: jefe }, newId), 'Curso nuevo guardado.');
+    const ok = await guardar(opsCursoNuevo(ficha, destino, filas, { nombre: nombre || str(cursos.get(destino)?.name), studentIds: ids, jefeId: jefe }), 'Curso nuevo guardado.');
     setOcupado(false);
     if (!ok) return;
     onClose();

@@ -154,8 +154,11 @@ describe('curso nuevo', () => {
   });
   it('quien lo recibirá queda como lector de todas las secciones', () => {
     const otra = rec('cse_9', { course_id: 'crs_4m', ficha: 'nuevo_2027', seccion: 'fort_ped', texto: 'x' });
-    const ops = opsCursoNuevo('nuevo_2027', 'crs_4m', new Map([['fort_ped', otra]]), { nombre: 'Nuevo', studentIds: ['stu_1'], jefeId: 'usr_j' }, (p) => `${p}n`);
-    expect(ops.map((o) => [o.id, o.data!.lector_ids])).toEqual([['cse_n', ['usr_j']], ['cse_9', ['usr_j']]]);
+    const ops = opsCursoNuevo('nuevo_2027', 'crs_4m', new Map([['fort_ped', otra]]), { nombre: 'Nuevo', studentIds: ['stu_1'], jefeId: 'usr_j' });
+    expect(ops.map((o) => [o.data!.seccion, o.expectedRev > 0, o.data!.lector_ids])).toEqual([['curso_nuevo', false, ['usr_j']], ['fort_ped', true, ['usr_j']]]);
+    // Si se elimina y se vuelve a preparar, las filas usan otro id.
+    const crear = () => opBorrador('nuevo_2027', 'crs_4m', 'fort_ped', undefined, { texto: 'x' }, 'origen', HOY).id;
+    expect(crear()).not.toBe(crear());
     expect(cursosNuevos([rec('cse_n', ops[0]!.data)], 'nuevo_2027', [c4])).toMatchObject([{ nombre: 'Nuevo', studentIds: ['stu_1'], jefeId: 'usr_j' }]);
   });
   it('después del paso de curso se sabe quién estaba en cada curso y de dónde viene', () => {

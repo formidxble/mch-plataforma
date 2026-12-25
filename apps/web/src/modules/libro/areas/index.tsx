@@ -37,6 +37,9 @@ export interface Pestana<P> {
   Component: LazyExoticComponent<ComponentType<P>>;
 }
 
-export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [];
+export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [
+  { id: 'traspaso', label: 'Traspaso', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./traspaso/PestanaTraspaso')) },
+  { id: 'riesgos', label: 'Riesgos', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./riesgos/PestanaRiesgos')) },
+];
 
 export const PESTANAS_ESTUDIANTE: Pestana<{ student: Rec }>[] = [];
