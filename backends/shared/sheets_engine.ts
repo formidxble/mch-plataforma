@@ -192,6 +192,22 @@ export class HeadlessBook {
     return { unchanged: false, full, rev, changes };
   }
 
+  /**
+   * `rev` vigente de las filas eliminadas (con `deleted_at`) entre los `ids` dados. Permite recuperarlas con un
+   * `upsert` normal: `mutate` vuelve a comprobar ese `rev` bajo lock.
+   */
+  tombstoneRevs(tableName: string, ids: string[]): Map<string, number> {
+    const table = this.dataTable(tableName);
+    const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(table.name)]);
+    const rows = this.parseTable(table, res[0]?.values);
+    const out = new Map<string, number>();
+    for (const id of ids) {
+      const record = rows.get(id)?.record;
+      if (record && record.deleted_at !== '') out.set(id, record.rev);
+    }
+    return out;
+  }
+
   /** Estado de `_meta` desde `CacheService` o, si no está, desde la hoja. */
   getMeta(): MetaState {
     const cached = this.deps.cache.get(this.metaCacheKey());

@@ -182,6 +182,17 @@ export function configData(cfg: Rec | undefined | null, p: PlanConfig): Record<s
   return { ...rest, anio: p.anio, tabla6535: p.tabla6535, cursos: p.cursos, jornadas: p.jornadas, sedes: p.sedes, espacios: p.espacios, asignaturas: p.asignaturas, pie: p.pie, pie_reglas: p.pie_reglas };
 }
 
+const CONFIG_LISTS = ['cursos', 'jornadas', 'sedes', 'espacios', 'asignaturas', 'actividades'];
+
+/** Configuración reiniciada («Borrar todo»): cualquier guardado posterior escribe al menos las jornadas. */
+export const configVacia = (cfg: Rec | undefined | null) => !cfg || (CONFIG_LISTS.every((k) => list(cfg[k]).length === 0) && !(isObj(cfg.tabla6535) && Object.keys(cfg.tabla6535).length));
+
+/** Años con dotación o configuración (una configuración reiniciada no cuenta), del más reciente al más antiguo. */
+export function aniosConDatos(configs: Rec[], ...tablas: Rec[][]): number[] {
+  const rows = [...configs.filter((c) => !configVacia(c)), ...tablas.flat()];
+  return [...new Set(rows.map((r) => Number(r.anio)).filter(Number.isInteger))].sort((a, b) => b - a);
+}
+
 /** Id corto y válido para el servidor (`[a-z0-9]`), sin repetir los existentes. */
 export function shortId(prefix: string, existing: string[], rand: () => number = Math.random): string {
   for (;;) {

@@ -9,9 +9,9 @@ import { chunks } from '../../lib/csv';
 import { exportTables, parseTabla, readImport, tablaText, type ImportPlan } from '../../lib/cargas';
 import { formatDateTime } from '../../lib/dates';
 import { DEFAULT_6535, fmtN } from '../../lib/dotacion';
-import type { Establecimiento } from '../../lib/horarioDocente';
-import { DEFAULT_PIE_REGLAS, planConfig, type PieReglas } from '../../lib/mantenimiento';
-import { newId, type MutateOp, type Rec } from '../../lib/sync';
+import { actividadesOf, type Establecimiento } from '../../lib/horarioDocente';
+import { aniosConDatos, configVacia, DEFAULT_PIE_REGLAS, planConfig, type PieReglas } from '../../lib/mantenimiento';
+import { newId, type MutateOp, type Rec, type SyncClient } from '../../lib/sync';
 import { downloadBytes } from '../../lib/descarga';
 import { str, useApp } from '../../ui/context';
 import { Badge, Modal, TextInput } from '../../ui/kit';
@@ -24,9 +24,25 @@ import './mantenimiento.css';
 
 const BACKUP_TABLES = ['staffing_config', 'staffing_teachers', 'staffing_assignments', 'staffing_sessions'] as const;
 
+/** Lo vigente del año, recién traído del servidor: respaldar, borrar o copiar no puede partir de datos a medio cargar. */
+async function traerAnio(sync: SyncClient, anio: number) {
+  await sync.sync([...BACKUP_TABLES]);
+  const [configs, teachers, assignments, sessions] = BACKUP_TABLES.map((t) => sync.select(t)) as [Rec[], Rec[], Rec[], Rec[]];
+  const delAnio = (rows: Rec[]) => rows.filter((r) => Number(r.anio) === anio);
+  return { cfg: delAnio(configs)[0], teachers: delAnio(teachers), assignments: delAnio(assignments), sessions: delAnio(sessions), conDatos: aniosConDatos(configs, teachers, assignments, sessions) };
+}
+
+/** Envía los lotes en orden y avisa cuántos registros van confirmados. */
+async function enviarLotes(sync: SyncClient, lots: MutateOp[][], onSent: (registros: number) => void) {
+  for (const lot of lots) {
+    await sync.mutate(lot);
+    onSent(lot.length);
+  }
+}
+
 export function Sistema() {
   const s = useStaffing();
-  const { user, info } = useApp();
+  const { user, info, sync, run } = useApp();
   const [linking, setLinking] = useState(false);
   const [lastSync, setLastSync] = useState(() => Date.now());
   const [restore, setRestore] = useState<ImportPlan | null>(null);
@@ -41,10 +57,12 @@ export function Sistema() {
     await s.refresh();
     setLastSync(Date.now());
   };
-  const backup = () => {
-    const json = exportTables({ staffing_config: s.cfg ? [s.cfg] : [], staffing_teachers: s.teachers, staffing_assignments: s.assignments, staffing_sessions: s.sessions.map((x) => ({ id: x.id, rev: x.rev, anio: s.anio, unidad: x.unidad, dia: x.dia, p: x.p, len: x.len, fijo: x.fijo })) });
-    downloadBytes(fileName(`Respaldo Mantenimiento ${s.anio} ${new Date().toISOString().slice(0, 10)}.json`), json, 'application/json');
-  };
+  const backup = () =>
+    run(async () => {
+      const y = await traerAnio(sync, s.anio);
+      const json = exportTables({ staffing_config: y.cfg ? [y.cfg] : [], staffing_teachers: y.teachers, staffing_assignments: y.assignments, staffing_sessions: y.sessions });
+      downloadBytes(fileName(`Respaldo Mantenimiento ${s.anio} ${new Date().toISOString().slice(0, 10)}.json`), json, 'application/json');
+    });
 
   return (
     <MantPage
@@ -108,7 +126,7 @@ export function Sistema() {
           <PanelTitle icon={<Download size={18} aria-hidden="true" />}>Respaldo (archivo)</PanelTitle>
           <p className="m-p">El archivo contiene nombres y correos de funcionarios: guárdelo en una carpeta institucional, no lo comparta ni lo suba al repositorio.</p>
           <div className="m-actions m-actions--left">
-            <button className="m-btn m-btn--primary" onClick={backup}>
+            <button className="m-btn m-btn--primary" onClick={() => void backup()}>
               <Download size={16} aria-hidden="true" /> Descargar respaldo
             </button>
             <button className="m-btn" onClick={() => fileRef.current?.click()}>
@@ -146,7 +164,7 @@ export function Sistema() {
       {user.role === 'admin' ? <Servicios /> : null}
 
       {linking ? <LinkUsers onClose={() => setLinking(false)} /> : null}
-      {restore ? <ImportDialog title={`Restaurar respaldo de Mantenimiento`} plan={restore} onClose={() => setRestore(null)} /> : null}
+      {restore ? <ImportDialog title={`Restaurar respaldo de Mantenimiento`} plan={restore} revive onClose={() => setRestore(null)} /> : null}
       {copying ? <CopyYear s={s} onClose={() => setCopying(false)} /> : null}
       {wiping ? <WipeYear s={s} onClose={() => setWiping(false)} /> : null}
     </MantPage>
@@ -259,34 +277,73 @@ function SchoolData({ s }: { s: Staffing }) {
   );
 }
 
-/** Copia la dotación del año a otro (docentes, asignaciones, configuración y horarios), con ids nuevos. */
+/**
+ * Copia la dotación del año a otro sin datos (docentes, asignaciones, configuración y horarios), con ids nuevos. Los
+ * lotes se arman una sola vez: si la copia se corta, «Reintentar» sigue donde quedó sin duplicar registros.
+ */
 function CopyYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
-  const options = [s.anio + 1, s.anio + 2, s.anio - 1].filter((y) => !s.years.includes(y));
+  const { sync, run } = useApp();
+  const options = [s.anio + 1, s.anio + 2, s.anio - 1].filter((y) => !s.yearsWithData.includes(y));
   const [target, setTarget] = useState(String(options[0] ?? s.anio + 1));
   const [busy, setBusy] = useState(false);
-  const go = async () => {
-    const y = Number(target);
-    if (s.years.includes(y) && !window.confirm(`El año ${y} ya tiene datos. Se agregarán los de ${s.anio}. ¿Continuar?`)) return;
-    setBusy(true);
+  const [problem, setProblem] = useState('');
+  const job = useRef<{ y: number; lots: MutateOp[][]; next: number; sent: number; total: number } | null>(null);
+  const y = Number(target);
+  const taken = !job.current && s.yearsWithData.includes(y);
+
+  const armar = async () => {
+    const src = await traerAnio(sync, s.anio);
+    if (src.conDatos.includes(y)) throw new Error(`El año ${y} ya tiene datos: elija otro año.`);
     const strip = (r: Rec) => {
       const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = r;
       return rest;
     };
-    const tMap = new Map(s.teachers.map((t) => [t.id, newId('stt_')]));
-    const aMap = new Map(s.assignments.map((a) => [a.id, newId('sta_')]));
-    const cfg = planConfig(s.cfg, s.anio);
-    const ops: MutateOp[][] = [];
-    ops.push([{ table: 'staffing_config', op: 'upsert', id: `stc_${y}`, expectedRev: 0, data: { ...(s.cfg ? strip(s.cfg) : {}), ...cfg, anio: y, cursos: cfg.cursos.map((c) => ({ ...c, jefe: c.jefe ? (tMap.get(c.jefe) ?? '') : '' })), pie: { ...cfg.pie, coord: { ...cfg.pie.coord, docente: cfg.pie.coord.docente ? (tMap.get(cfg.pie.coord.docente) ?? '') : '' } }, actividades: s.actividades.map((a) => ({ ...a, docentes: a.docentes.map((d) => tMap.get(d) ?? '').filter(Boolean) })) } }]);
-    ops.push(...chunks<MutateOp>(s.teachers.map((t) => ({ table: 'staffing_teachers', op: 'upsert', id: tMap.get(t.id)!, expectedRev: 0, data: { ...strip(t), anio: y } })), 400));
-    ops.push(...chunks<MutateOp>(s.assignments.map((a) => ({ table: 'staffing_assignments', op: 'upsert', id: aMap.get(a.id)!, expectedRev: 0, data: { ...strip(a), anio: y, docente_id: str(a.docente_id) ? (tMap.get(str(a.docente_id)) ?? '') : '' } })), 400));
+    const op = (table: string, id: string, data: Record<string, unknown>): MutateOp => ({ table, op: 'upsert', id, expectedRev: 0, data });
+    const tMap = new Map(src.teachers.map((t) => [t.id, newId('stt_')]));
+    const aMap = new Map(src.assignments.map((a) => [a.id, newId('sta_')]));
+    const cfg = planConfig(src.cfg, s.anio);
     const unit = (u: string) => (u.startsWith('A:') ? (aMap.has(u.slice(2)) ? `A:${aMap.get(u.slice(2))}` : '') : u);
-    ops.push(...chunks<MutateOp>(s.sessions.filter((x) => unit(x.unidad)).map((x) => ({ table: 'staffing_sessions', op: 'upsert', id: newId('sts_'), expectedRev: 0, data: { anio: y, unidad: unit(x.unidad), dia: x.dia, p: x.p, len: x.len, fijo: x.fijo } })), 400));
-    for (const [i, lot] of ops.entries()) {
-      if (!(await s.mutate(lot, i === ops.length - 1 ? `Año ${y} creado a partir de ${s.anio}.` : undefined))) {
-        setBusy(false);
-        return;
+    const lots = [
+      [
+        op('staffing_config', `stc_${y}`, {
+          ...(src.cfg ? strip(src.cfg) : {}),
+          ...cfg,
+          anio: y,
+          cursos: cfg.cursos.map((c) => ({ ...c, jefe: c.jefe ? (tMap.get(c.jefe) ?? '') : '' })),
+          pie: { ...cfg.pie, coord: { ...cfg.pie.coord, docente: cfg.pie.coord.docente ? (tMap.get(cfg.pie.coord.docente) ?? '') : '' } },
+          actividades: actividadesOf(src.cfg).map((a) => ({ ...a, docentes: a.docentes.map((d) => tMap.get(d) ?? '').filter(Boolean) })),
+        }),
+      ],
+      ...chunks(src.teachers.map((t) => op('staffing_teachers', tMap.get(t.id)!, { ...strip(t), anio: y })), 400),
+      ...chunks(src.assignments.map((a) => op('staffing_assignments', aMap.get(a.id)!, { ...strip(a), anio: y, docente_id: str(a.docente_id) ? (tMap.get(str(a.docente_id)) ?? '') : '' })), 400),
+      ...chunks(src.sessions.filter((x) => unit(str(x.unidad))).map((x) => op('staffing_sessions', newId('sts_'), { ...strip(x), anio: y, unidad: unit(str(x.unidad)) })), 400),
+    ];
+    return { y, lots, next: 0, sent: 0, total: lots.reduce((n, l) => n + l.length, 0) };
+  };
+
+  const go = async () => {
+    setBusy(true);
+    setProblem('');
+    const ok = await run(async () => {
+      try {
+        if (job.current) await sync.sync([...BACKUP_TABLES]);
+        else job.current = await armar();
+        const j = job.current;
+        // `rev` vigente del destino: configuración reiniciada, o un lote que sí se guardó aunque se perdió la respuesta.
+        const lots = j.lots.slice(j.next).map((lot) => lot.map((o) => ({ ...o, expectedRev: sync.get(o.table, o.id)?.rev ?? 0 })));
+        await enviarLotes(sync, lots, (n) => {
+          j.next++;
+          j.sent += n;
+        });
+        return true;
+      } catch (err) {
+        const j = job.current;
+        if (j) setProblem(`La copia a ${j.y} quedó incompleta: se confirmaron ${j.sent} de ${j.total} registros. El año ${s.anio} no cambió. Presione «Reintentar» para seguir donde quedó. Si cierra esta ventana, cambie al año ${j.y} y use «Borrar todo» antes de volver a copiar.`);
+        throw err;
       }
-    }
+    }, `Año ${y} creado a partir de ${s.anio}.`);
+    setBusy(false);
+    if (!ok) return;
     s.setYear(y);
     onClose();
   };
@@ -296,14 +353,20 @@ function CopyYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
         <p>Se copian la configuración (cursos, sedes, bloques, PIE y tabla 65/35), los docentes, las asignaciones, las actividades no lectivas y los horarios por curso. El año {s.anio} no cambia.</p>
         <label className="m-field">
           <span className="m-field__label">Año nuevo</span>
-          <input className="m-input m-input--num" type="number" min={2020} max={2100} value={target} onChange={(e) => setTarget(e.target.value)} />
+          <input className="m-input m-input--num" type="number" min={2020} max={2100} value={target} disabled={busy || !!job.current} onChange={(e) => setTarget(e.target.value)} />
         </label>
+        {taken ? <p className="m-error">El año {y} ya tiene datos. Elija otro año, o cambie a {y} y bórrelo antes de copiar.</p> : null}
+        {problem ? (
+          <div className="alert error" role="alert">
+            {problem}
+          </div>
+        ) : null}
         <div className="row end">
-          <button className="ghost" onClick={onClose}>
-            Cancelar
+          <button className="ghost" onClick={onClose} disabled={busy}>
+            {problem ? 'Cerrar' : 'Cancelar'}
           </button>
-          <button onClick={() => void go()} disabled={busy || !/^20\d{2}$/.test(target) || Number(target) === s.anio}>
-            Copiar
+          <button onClick={() => void go()} disabled={busy || taken || !/^20\d{2}$/.test(target)}>
+            {problem ? 'Reintentar' : 'Copiar'}
           </button>
         </div>
       </div>
@@ -311,39 +374,64 @@ function CopyYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
   );
 }
 
-/** Borra (con marca de eliminación) todo lo del año planificado. */
+/**
+ * Borra (con marca de eliminación) la dotación del año y reinicia su configuración: `stc_<año>` tiene id fijo y debe
+ * seguir vigente para poder configurar el año otra vez. Cada intento parte de lo que queda en el servidor.
+ */
 function WipeYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
+  const { sync, run } = useApp();
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
   const expected = `BORRAR ${s.anio}`;
   const go = async () => {
     setBusy(true);
-    const del = (table: string, rows: { id: string; rev: number }[]): MutateOp[] => rows.map((r) => ({ table, op: 'delete', id: r.id, expectedRev: r.rev }));
-    const lots = [
-      ...chunks(del('staffing_sessions', s.sessions), 400),
-      ...chunks(del('staffing_assignments', s.assignments), 400),
-      ...chunks(del('staffing_teachers', s.teachers), 400),
-      ...(s.cfg ? [del('staffing_config', [s.cfg])] : []),
-    ];
-    for (const [i, lot] of lots.entries()) {
-      if (!(await s.mutate(lot, i === lots.length - 1 ? `Año ${s.anio} borrado.` : undefined))) break;
-    }
+    setProblem('');
+    let sent = 0;
+    let total: number | null = null;
+    const ok = await run(async () => {
+      try {
+        const y = await traerAnio(sync, s.anio);
+        const del = (table: string, rows: Rec[]): MutateOp[] => rows.map((r) => ({ table, op: 'delete', id: r.id, expectedRev: r.rev }));
+        const lots: MutateOp[][] = [
+          ...chunks(del('staffing_sessions', y.sessions), 400),
+          ...chunks(del('staffing_assignments', y.assignments), 400),
+          ...chunks(del('staffing_teachers', y.teachers), 400),
+          ...(y.cfg && !configVacia(y.cfg) ? [[{ table: 'staffing_config', op: 'upsert' as const, id: y.cfg.id, expectedRev: y.cfg.rev, data: { anio: s.anio } }]] : []),
+        ];
+        total = lots.reduce((n, l) => n + l.length, 0);
+        await enviarLotes(sync, lots, (n) => (sent += n));
+        return true;
+      } catch (err) {
+        setProblem(
+          total === null
+            ? 'No se borró nada: no se pudo leer el año desde el servidor. Puede reintentar.'
+            : `El borrado de ${s.anio} quedó incompleto: se confirmaron ${sent} de ${total} registros. Presione «Reintentar» para borrar lo que queda, o cierre y restaure el respaldo para recuperar lo borrado.`,
+        );
+        throw err;
+      }
+    }, `Año ${s.anio} borrado.`);
     setBusy(false);
-    onClose();
+    if (ok) onClose();
   };
   return (
     <Modal title={`Borrar el año ${s.anio}`} onClose={onClose}>
       <div className="form">
         <p>
-          Se borran la dotación, las asignaciones, los horarios por curso y la configuración de {s.anio} ({s.teachers.length} docentes, {s.assignments.length} asignaciones, {s.sessions.length} bloques). Descargue antes un respaldo. Escriba «{expected}» para confirmar.
+          Se borran la dotación, las asignaciones, los horarios por curso y la configuración de {s.anio} ({s.teachers.length} docentes, {s.assignments.length} asignaciones, {s.sessions.length} bloques). Descargue antes un respaldo: con «Restaurar respaldo» se recupera todo. Escriba «{expected}» para confirmar.
         </p>
         <TextInput label="Confirmación" value={confirm} onChange={setConfirm} />
+        {problem ? (
+          <div className="alert error" role="alert">
+            {problem}
+          </div>
+        ) : null}
         <div className="row end">
-          <button className="ghost" onClick={onClose}>
-            Cancelar
+          <button className="ghost" onClick={onClose} disabled={busy}>
+            {problem ? 'Cerrar' : 'Cancelar'}
           </button>
           <button className="danger" disabled={busy || confirm !== expected} onClick={() => void go()}>
-            Borrar todo
+            {problem ? 'Reintentar' : 'Borrar todo'}
           </button>
         </div>
       </div>

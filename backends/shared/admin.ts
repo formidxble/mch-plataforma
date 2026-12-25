@@ -2,7 +2,8 @@
  * Administración y mantenimiento compartidos por los 3 backends (docs/03 §2.7, docs/01 §6).
  *
  * - `admin.importBatch`: importación idempotente por lotes (≤ 500): calcula `expectedRev` desde lo vigente
- *   y omite registros sin cambios. Cada servicio define qué tablas admite y con qué permiso.
+ *   y omite registros sin cambios. Cada servicio define qué tablas admite y con qué permiso. No recupera
+ *   registros eliminados, salvo con `revive: true` en las tablas que el servicio permita (restaurar un respaldo).
  * - `admin.backup`: respaldo JSON de los libros atendidos (año activo) en la carpeta `BACKUP_FOLDER_ID`,
  *   con retención rotativa (`BACKUP_RETENTION_DAYS`, por defecto 30). Lo usa también la tarea diaria.
  * - `admin.closeYear`: respaldo + congelación (`readonly`) de los libros anuales del año + creación de los
@@ -25,6 +26,8 @@ const SYSTEM = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', '
 export interface AdminOptions {
   /** Tabla → permisos que habilitan importarla (además de admin). */
   importTables: Record<string, string[]>;
+  /** Tablas en que `revive: true` puede recuperar registros eliminados. */
+  reviveTables?: string[];
   drive: () => DriveApi;
 }
 
@@ -98,6 +101,8 @@ export function adminActions(served: string[], opts: AdminOptions): Record<strin
         const table = ctx.payload.table;
         if (typeof table !== 'string' || !opts.importTables[table]) throw validation('Tabla no importable en este servicio', { table: String(table) });
         const u = requireAny(ctx.user, opts.importTables[table] as string[]);
+        const revive = ctx.payload.revive === true;
+        if (revive && !opts.reviveTables?.includes(table)) throw validation('Esta tabla no admite recuperar registros eliminados', { table });
         const records = ctx.payload.records;
         if (!Array.isArray(records) || records.length === 0) throw validation('records debe ser una lista no vacía');
         if (records.length > ENGINE_LIMITS.maxOpsPerBatch) throw validation(`Máximo ${ENGINE_LIMITS.maxOpsPerBatch} registros por lote`);
@@ -105,8 +110,11 @@ export function adminActions(served: string[], opts: AdminOptions): Record<strin
         if (!bookKey) throw validation('Tabla no atendida por este servicio', { table });
         const book = ctx.openBook(bookKey, ctx.payload.year);
         const current = new Map((book.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]));
+        const missing = revive ? records.map((r) => (r as Record<string, unknown> | null)?.id).filter((id): id is string => typeof id === 'string' && !current.has(id)) : [];
+        const tombstones = missing.length ? book.tombstoneRevs(table, missing) : new Map<string, number>();
         const ops: MutateOp[] = [];
         let unchanged = 0;
+        let revived = 0;
         for (const [i, raw] of records.entries()) {
           if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw validation(`Registro ${i} inválido`);
           const rec = raw as Record<string, unknown>;
@@ -118,13 +126,15 @@ export function adminActions(served: string[], opts: AdminOptions): Record<strin
             continue;
           }
           const data = Object.fromEntries(Object.entries(rec).filter(([k]) => !SYSTEM.has(k)));
-          // Un registro eliminado no se resucita por importación: se informa como conflicto del lote.
-          ops.push({ table, op: 'upsert', id, expectedRev: cur ? cur.rev : 0, data });
+          // Sin `revive`, un registro eliminado no se resucita: se informa como conflicto del lote.
+          const dead = tombstones.get(id);
+          if (dead !== undefined) revived++;
+          ops.push({ table, op: 'upsert', id, expectedRev: cur ? cur.rev : (dead ?? 0), data });
         }
-        if (ops.length === 0) return { ok: true, data: { applied: 0, unchanged, rev: null } };
+        if (ops.length === 0) return { ok: true, data: { applied: 0, unchanged, revived: 0, rev: null } };
         const res = book.mutate(ops, { userId: u.sub });
-        ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.importBatch', table, record_id: '', summary: `aplicados=${ops.length} sin_cambios=${unchanged} rev=${res.rev}` }]);
-        return { ok: true, rev: res.rev, data: { applied: ops.length, unchanged, rev: res.rev } };
+        ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.importBatch', table, record_id: '', summary: `aplicados=${ops.length} sin_cambios=${unchanged}${revive ? ` recuperados=${revived}` : ''} rev=${res.rev}` }]);
+        return { ok: true, rev: res.rev, data: { applied: ops.length, unchanged, revived, rev: res.rev } };
       },
     },
 

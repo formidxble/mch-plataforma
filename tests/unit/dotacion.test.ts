@@ -194,3 +194,84 @@ describe('API_CORE · planificación de dotación', () => {
     expect(code(post(DOC, 'sync', { tables: ['staffing_sessions'] }))).toBe('FORBIDDEN');
   });
 });
+
+describe('API_CORE · borrar un año de dotación y restaurar su respaldo', () => {
+  const TABLES = ['staffing_config', 'staffing_teachers', 'staffing_assignments', 'staffing_sessions'] as const;
+  const SYSTEM = ['rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v'];
+  const content = (r: HeadlessRecord) => Object.fromEntries(Object.entries(r).filter(([k]) => !SYSTEM.includes(k)));
+  const snapshot = () => Object.fromEntries(TABLES.map((t) => [t, rows(UTP, t).map(content)])) as Record<(typeof TABLES)[number], Record<string, unknown>[]>;
+  const importar = (user: SessionInput, table: string, records: unknown[], extra: Record<string, unknown> = {}) => post(user, 'admin.importBatch', { table, records, ...extra });
+  const applied = (r: unknown) => (r as ApiSuccess).data as { applied: number; unchanged: number; revived: number };
+
+  /** Lo mismo que «Borrar todo»: elimina las filas y reinicia la configuración, siempre con el `rev` vigente. */
+  function borrarAnio() {
+    for (const table of ['staffing_sessions', 'staffing_assignments', 'staffing_teachers'])
+      expect(code(post(UTP, 'mutate', { ops: rows(UTP, table).map((r) => ({ table, op: 'delete', id: r.id, expectedRev: r.rev })) }))).toBe('OK');
+    expect(code(post(UTP, 'mutate', { ops: [{ table: 'staffing_config', op: 'upsert', id: 'stc_2027', expectedRev: rows(UTP, 'staffing_config')[0]!.rev, data: { anio: 2027 } }] }))).toBe('OK');
+  }
+
+  beforeEach(() => {
+    const cfg = { anio: 2027, cursos: [{ id: '1MA', nombre: '1° Medio A', ciclo: 'Media', orden: 1, jornada: 'manana', horas_plan: 42 }], actividades: [{ id: 'a1', titulo: 'Consejo', tipo: 'consejo', dias: [2], ini: '15:15', fin: '16:45', destino: 'todos' }] };
+    expect(code(post(UTP, 'mutate', { ops: [{ table: 'staffing_config', op: 'upsert', id: 'stc_2027', expectedRev: 0, data: cfg }, teacher('stt_a'), teacher('stt_b')] }))).toBe('OK');
+    expect(code(post(UTP, 'mutate', { ops: [assignment('sta_1')] }))).toBe('OK');
+    expect(code(post(UTP, 'mutate', { ops: [{ table: 'staffing_sessions', op: 'upsert', id: 'sts_1', expectedRev: 0, data: { anio: 2027, unidad: 'A:sta_1', dia: 0, p: 0, len: 2 } }] }))).toBe('OK');
+  });
+
+  it('después de borrar el año se puede volver a configurar', () => {
+    borrarAnio();
+    for (const t of TABLES.slice(1)) expect(rows(UTP, t)).toEqual([]);
+    const cfg = rows(UTP, 'staffing_config')[0]!;
+    expect(cfg).toMatchObject({ id: 'stc_2027', cursos: [], actividades: [] });
+    const op = (expectedRev: number) => ({ table: 'staffing_config', op: 'upsert', id: 'stc_2027', expectedRev, data: { anio: 2027, cursos: [{ id: '2MA', nombre: '2° Medio A' }] } });
+    expect(code(post(UTP, 'mutate', { ops: [op(0)] }))).toBe('CONFLICT');
+    expect(code(post(UTP, 'mutate', { ops: [op(cfg.rev)] }))).toBe('OK');
+    expect(rows(UTP, 'staffing_config')[0]!.cursos).toHaveLength(1);
+  });
+
+  it('la configuración del año no se puede eliminar (su id es fijo)', () => {
+    const cfg = rows(UTP, 'staffing_config')[0]!;
+    expect(code(post(UTP, 'mutate', { ops: [{ table: 'staffing_config', op: 'delete', id: cfg.id, expectedRev: cfg.rev }] }))).toBe('VALIDATION_ERROR');
+    expect(rows(UTP, 'staffing_config')).toHaveLength(1);
+  });
+
+  it('respaldar, borrar y restaurar devuelve configuración, docentes, asignaciones y sesiones', () => {
+    const respaldo = snapshot();
+    borrarAnio();
+    expect(snapshot()).not.toEqual(respaldo);
+    for (const t of TABLES) expect(applied(importar(UTP, t, respaldo[t], { revive: true }))).toMatchObject({ applied: respaldo[t].length, revived: t === 'staffing_config' ? 0 : respaldo[t].length });
+    expect(snapshot()).toEqual(respaldo);
+    // Repetir la restauración no cambia nada (reintento tras un corte).
+    for (const t of TABLES) expect(applied(importar(UTP, t, respaldo[t], { revive: true }))).toMatchObject({ applied: 0, unchanged: respaldo[t].length });
+    // Lo restaurado sigue con control de versión: `rev` nuevo, y un `rev` viejo da 409.
+    const t = rows(UTP, 'staffing_teachers').find((r) => r.id === 'stt_a')!;
+    expect(code(post(UTP, 'mutate', { ops: [teacher('stt_a', {}, 1)] }))).toBe('CONFLICT');
+    expect(code(post(UTP, 'mutate', { ops: [teacher('stt_a', { obs: 'ok' }, t.rev)] }))).toBe('OK');
+  });
+
+  it('un lote mezcla vigentes, borrados y nuevos', () => {
+    const respaldo = snapshot();
+    const b = rows(UTP, 'staffing_teachers').find((r) => r.id === 'stt_b')!;
+    expect(code(post(UTP, 'mutate', { ops: [{ table: 'staffing_teachers', op: 'delete', id: 'stt_b', expectedRev: b.rev }] }))).toBe('OK');
+    const lote = [...respaldo.staffing_teachers, { ...respaldo.staffing_teachers[0]!, id: 'stt_c' }];
+    expect(applied(importar(UTP, 'staffing_teachers', lote, { revive: true }))).toMatchObject({ applied: 2, unchanged: 1, revived: 1 });
+    expect(rows(UTP, 'staffing_teachers').map((r) => r.id).sort()).toEqual(['stt_a', 'stt_b', 'stt_c']);
+  });
+
+  it('la importación normal sigue sin recuperar borrados, y `revive` solo vale para la dotación', () => {
+    const respaldo = snapshot();
+    borrarAnio();
+    for (const extra of [{}, { revive: false }, { revive: 'true' }]) expect(code(importar(UTP, 'staffing_teachers', respaldo.staffing_teachers, extra))).toBe('CONFLICT');
+    expect(rows(UTP, 'staffing_teachers')).toEqual([]);
+    expect(code(importar(ADMIN, 'students', [{ id: 'stu_1' }], { revive: true }))).toBe('VALIDATION_ERROR');
+    expect(code(importar(ADMIN, 'students', [{ id: 'stu_1' }]))).toBe('OK');
+  });
+
+  it('sin core.dotacion no se puede borrar ni restaurar', () => {
+    const respaldo = snapshot();
+    const t = rows(UTP, 'staffing_teachers')[0]!;
+    for (const u of [DOC, CONV]) expect(code(post(u, 'mutate', { ops: [{ table: 'staffing_teachers', op: 'delete', id: t.id, expectedRev: t.rev }] }))).toBe('FORBIDDEN');
+    borrarAnio();
+    for (const u of [DOC, CONV]) for (const table of TABLES) expect(code(importar(u, table, respaldo[table], { revive: true }))).toBe('FORBIDDEN');
+    expect(rows(UTP, 'staffing_teachers')).toEqual([]);
+  });
+});

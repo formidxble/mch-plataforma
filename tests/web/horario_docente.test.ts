@@ -22,7 +22,7 @@ import {
   weekRows,
   type DocItem,
 } from '../../apps/web/src/lib/horarioDocente';
-import { planConfig, scheduleUnits } from '../../apps/web/src/lib/mantenimiento';
+import { aniosConDatos, configData, configVacia, planConfig, scheduleUnits } from '../../apps/web/src/lib/mantenimiento';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const rec = (id: string, data: Record<string, unknown> = {}): Rec => ({
@@ -397,5 +397,17 @@ describe('Mantenimiento · cargas, respaldo y tabla 65/35', () => {
     });
     expect(parseTabla('44 = 90\nhola').errors).toHaveLength(2);
     expect(tablaText({ 1: 1, 44: 38 })).toBe('44 = 38\n1 = 1');
+  });
+});
+
+describe('Mantenimiento · años con datos', () => {
+  it('una configuración reiniciada no cuenta; cualquier guardado posterior sí', () => {
+    const vacia = rec('stc_2028', { anio: 2028, cursos: [], jornadas: [], actividades: [], tabla6535: {} });
+    expect(configVacia(vacia)).toBe(true);
+    expect(aniosConDatos([vacia], [ana], [], [])).toEqual([2027]);
+    const guardada = rec('stc_2028', configData(vacia, planConfig(vacia, 2028)));
+    expect(configVacia(guardada)).toBe(false);
+    expect(aniosConDatos([guardada], [ana], [], [])).toEqual([2028, 2027]);
+    expect(aniosConDatos([vacia], [], [], [rec('sts_1', { anio: 2028 })])).toEqual([2028]);
   });
 });

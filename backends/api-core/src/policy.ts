@@ -17,6 +17,7 @@
  * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
  *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
  */
+import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
@@ -172,6 +173,9 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   staffing_sessions: ['core.dotacion'],
 };
 
+/** Tablas en que `admin.importBatch` acepta `revive: true` (restaurar un respaldo de la dotación borrada). */
+export const CORE_REVIVE_TABLES = ['staffing_config', 'staffing_teachers', 'staffing_assignments', 'staffing_sessions'];
+
 /** Normaliza y valida cursos sin clases, los datos del personal (cumpleaños `MM-DD`, horas) y la dotación. */
 export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[] {
   const ops = ctx.ops ?? [];
@@ -189,6 +193,8 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     return teachers;
   };
   return ops.map((op) => {
+    // Id fijo por año (`stc_<AAAA>`): si se eliminara, el año no podría volver a crearse con `expectedRev: 0`.
+    if (op.table === 'staffing_config' && op.op === 'delete') throw validation('La configuración del año no se elimina: guárdela vacía para reiniciarla', { id: op.id });
     if (op.op === 'delete' || !op.data) return op;
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };

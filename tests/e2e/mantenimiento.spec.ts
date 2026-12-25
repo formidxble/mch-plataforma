@@ -226,5 +226,83 @@ test.describe('mantenimiento', () => {
     await page.getByRole('button', { name: 'Descargar respaldo' }).click();
     expect((await download).suggestedFilename()).toMatch(/^Respaldo Mantenimiento 2027 \d{4}-\d{2}-\d{2}\.json$/);
   });
-});
 
+  /** Hace fallar (una vez armado) el envío a API_CORE cuyo cuerpo cumpla `match`, sin que llegue al backend. */
+  const cortar = async (page: import('@playwright/test').Page, match: (body: string) => boolean) => {
+    const corte = { activo: true };
+    await page.route(/^https:\/\/e2e\.invalid\/core$/, (route) => {
+      const body = route.request().postData() ?? '';
+      return corte.activo && match(body) ? route.abort() : route.fallback();
+    });
+    return corte;
+  };
+  const TABLAS = ['staffing_config', 'staffing_teachers', 'staffing_assignments', 'staffing_sessions'];
+  const contenido = (backend: import('./backend').Backend) =>
+    Object.fromEntries(TABLAS.map((t) => [t, backend.rows('DB_CORE', t).map(({ rev: _r, updated_at: _u, updated_by: _b, ...x }) => x)]));
+
+  test('año: respaldar, borrar (con un corte a la mitad), volver a configurar y restaurar', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'staffing_sessions', [{ id: 'sts_len1', anio: 2027, unidad: 'A:sta_len_a', dia: 0, p: 0, len: 2, fijo: false }]);
+    const antes = contenido(backend);
+    await login('admin');
+    await page.goto('./#/admin/sistema');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar respaldo' }).click();
+    const respaldo = await (await import('node:fs/promises')).readFile((await (await download).path())!);
+
+    // Se corta al borrar docentes: lo dice, no cierra y «Reintentar» borra lo que queda.
+    const corte = await cortar(page, (b) => b.includes('"delete"') && b.includes('staffing_teachers'));
+    await page.getByRole('button', { name: 'Borrar todo' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Borrar el año 2027' });
+    await dlg.getByLabel('Confirmación').fill('BORRAR 2027');
+    await dlg.getByRole('button', { name: 'Borrar todo' }).click();
+    await expect(dlg.getByRole('alert')).toContainText('El borrado de 2027 quedó incompleto: se confirmaron 4 de 7 registros.');
+    expect(backend.rows('DB_CORE', 'staffing_teachers')).toHaveLength(2);
+    corte.activo = false;
+    await dlg.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByText('Año 2027 borrado.')).toBeVisible();
+    await expect(dlg).toBeHidden();
+    for (const t of TABLAS.slice(1)) expect(backend.rows('DB_CORE', t)).toEqual([]);
+    expect(config(backend)).toMatchObject({ cursos: [] });
+
+    // El año se puede volver a configurar desde cero.
+    await page.getByLabel('Firma 2 (entrega de carga)').fill('Dirección');
+    await page.getByLabel('Firma 2 (entrega de carga)').blur();
+    await expect.poll(() => (config(backend) as unknown as { establecimiento?: Record<string, unknown> }).establecimiento?.firma2).toBe('Dirección');
+
+    await page.getByLabel('Restaurar respaldo').setInputFiles({ name: 'respaldo.json', mimeType: 'application/json', buffer: respaldo });
+    const imp = page.getByRole('dialog', { name: 'Restaurar respaldo de Mantenimiento' });
+    await imp.getByRole('button', { name: 'Importar 7 registros' }).click();
+    await expect(imp.getByText('DOTACIÓN · docentes: 2 aplicados, 0 sin cambios.')).toBeVisible();
+    await expect(imp.getByText('Horarios por curso (año planificado): 1 aplicados, 0 sin cambios.')).toBeVisible();
+    expect(contenido(backend)).toEqual(antes);
+  });
+
+  test('año: copiar exige un destino sin datos y, si se corta, reintenta sin duplicar', async ({ page, login, backend }) => {
+    // Un año borrado (configuración reiniciada) sí sirve de destino.
+    backend.seed('DB_CORE', 'staffing_config', [{ id: 'stc_2028', anio: 2028, cursos: [] }]);
+    backend.seed('DB_CORE', 'staffing_teachers', [{ id: 'stt_2029', anio: 2029, nombre: 'Nora Nueva Prueba', horas: { sr_tit: 10 } }]);
+    await login('admin');
+    await page.goto('./#/admin/sistema');
+    await page.getByRole('combobox', { name: 'Año', exact: true }).selectOption('2027');
+    await page.getByRole('button', { name: 'Cambiar de año' }).click();
+    await page.getByRole('button', { name: 'Copiar 2027 como punto de partida de otro año…' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Copiar 2027 como punto de partida' });
+    await dlg.getByLabel('Año nuevo').fill('2029');
+    await expect(dlg.getByText('El año 2029 ya tiene datos.', { exact: false })).toBeVisible();
+    await expect(dlg.getByRole('button', { name: 'Copiar' })).toBeDisabled();
+    await dlg.getByLabel('Año nuevo').fill('2028');
+
+    const corte = await cortar(page, (b) => b.includes('"mutate"') && b.includes('staffing_assignments'));
+    await dlg.getByRole('button', { name: 'Copiar' }).click();
+    await expect(dlg.getByRole('alert')).toContainText('La copia a 2028 quedó incompleta: se confirmaron 3 de 6 registros.');
+    corte.activo = false;
+    await dlg.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByText('Año 2028 creado a partir de 2027.')).toBeVisible();
+    const del = (t: string, y: number) => backend.rows('DB_CORE', t).filter((r) => r.anio === y);
+    expect([del('staffing_teachers', 2028).length, del('staffing_assignments', 2028).length]).toEqual([2, 3]);
+    expect([del('staffing_teachers', 2027).length, del('staffing_assignments', 2027).length]).toEqual([2, 3]);
+    const ids = new Set(del('staffing_teachers', 2028).map((t) => t.id));
+    expect(del('staffing_assignments', 2028).every((a) => ids.has(a.docente_id as string))).toBe(true);
+    await expect(page.getByRole('combobox', { name: 'Año', exact: true })).toHaveValue('2028');
+  });
+});

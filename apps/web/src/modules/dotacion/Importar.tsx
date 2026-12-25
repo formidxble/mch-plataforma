@@ -15,8 +15,8 @@ import { MantPage, Note, PanelTitle } from './parts';
 import { useStaffing } from './useStaffing';
 import './mantenimiento.css';
 
-/** Envía los lotes con la carga masiva existente y muestra el avance. */
-export function ImportDialog({ title, plan, year, onClose }: { title: string; plan: ImportPlan; year?: number; onClose: () => void }) {
+/** Envía los lotes con la carga masiva existente y muestra el avance. `revive`: recupera lo borrado (restaurar un respaldo). */
+export function ImportDialog({ title, plan, year, revive, onClose }: { title: string; plan: ImportPlan; year?: number; revive?: boolean; onClose: () => void }) {
   const { call, sync } = useApp();
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -34,7 +34,7 @@ export function ImportDialog({ title, plan, year, onClose }: { title: string; pl
         const lots = chunks(p.records, 500);
         for (let i = 0; i < lots.length; i++) {
           setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `Enviando ${label(p.table)}: lote ${i + 1} de ${lots.length}…`]);
-          const res = await call<{ applied: number; unchanged: number }>(def.service, 'admin.importBatch', { table: p.table, records: lots[i], ...(def.year && year ? { year } : {}) });
+          const res = await call<{ applied: number; unchanged: number }>(def.service, 'admin.importBatch', { table: p.table, records: lots[i], ...(def.year && year ? { year } : {}), ...(revive ? { revive: true } : {}) });
           applied += res.applied;
           unchanged += res.unchanged;
         }

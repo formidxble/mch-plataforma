@@ -1,6 +1,6 @@
 /** Datos del año planificado para las pantallas de Mantenimiento (dotación, cursos, PIE, asignación). */
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { scheduleUnits, configData, planConfig, tablaOf, teacherCodes, type PlanConfig, type Unit } from '../../lib/mantenimiento';
+import { aniosConDatos, scheduleUnits, configData, planConfig, tablaOf, teacherCodes, type PlanConfig, type Unit } from '../../lib/mantenimiento';
 import { staffCourses, type StaffCourse } from '../../lib/dotacion';
 import { actividadesOf, establecimientoOf, fetOf, sessionsOf, type Actividad, type Establecimiento, type FetReglas, type Sesion } from '../../lib/horarioDocente';
 import type { MutateOp, Rec } from '../../lib/sync';
@@ -11,6 +11,8 @@ export interface Staffing {
   error: string | null;
   refresh: () => Promise<void>;
   years: number[];
+  /** Años con datos: a estos no se puede copiar otro año. */
+  yearsWithData: number[];
   anio: number;
   setYear: (y: number) => void;
   cfg: Rec | undefined;
@@ -57,7 +59,9 @@ export function useStaffing(): Staffing {
     sessionStorage.setItem(YEAR_KEY, String(y));
     setYearState(y);
   }, []);
-  const anio = yearSel ?? years[0] ?? new Date().getFullYear() + 1;
+  const sessionsAll = ts.data.staffing_sessions ?? [];
+  const yearsWithData = useMemo(() => aniosConDatos(configs, teachersAll, assignmentsAll, sessionsAll), [configs, teachersAll, assignmentsAll, sessionsAll]);
+  const anio = yearSel ?? yearsWithData[0] ?? years[0] ?? new Date().getFullYear() + 1;
   const cfg = configs.find((c) => Number(c.anio) === anio);
   const plan = useMemo(() => planConfig(cfg, anio), [cfg, anio]);
   const teachers = useMemo(() => teachersAll.filter((x) => Number(x.anio) === anio), [teachersAll, anio]);
@@ -68,7 +72,6 @@ export function useStaffing(): Staffing {
   const codes = useMemo(() => teacherCodes(teachers), [teachers]);
   const courses = useMemo(() => staffCourses(cfg), [cfg]);
   const units = useMemo(() => scheduleUnits(assignments, plan.asignaturas), [assignments, plan.asignaturas]);
-  const sessionsAll = ts.data.staffing_sessions ?? [];
   const sessions = useMemo(() => sessionsOf(sessionsAll, anio), [sessionsAll, anio]);
   const actividades = useMemo(() => actividadesOf(cfg), [cfg]);
   const est = useMemo(() => establecimientoOf(cfg), [cfg]);
@@ -105,7 +108,13 @@ export function useStaffing(): Staffing {
   );
   const mutate = useCallback(async (ops: MutateOp[], okText?: string) => ops.length === 0 || (await run(() => sync.mutate(ops), okText)) !== undefined, [sync, run]);
 
-  return { loading: t.loading, error: t.error, refresh: t.refresh, years, anio, setYear, cfg, plan, tbl: tablaOf(plan), teachers, teacherById, codes, assignments, courses, units, users, usersById, sessions, actividades, est, fet, saveConfig, saveConfigFields, mutate };
+  const { refresh: refreshMain } = t;
+  const { refresh: refreshSessions } = ts;
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshMain(), refreshSessions()]);
+  }, [refreshMain, refreshSessions]);
+
+  return { loading: t.loading, error: t.error, refresh, years, yearsWithData, anio, setYear, cfg, plan, tbl: tablaOf(plan), teachers, teacherById, codes, assignments, courses, units, users, usersById, sessions, actividades, est, fet, saveConfig, saveConfigFields, mutate };
 }
 
 /** Nombre completo del docente (o «Sin docente»). */
