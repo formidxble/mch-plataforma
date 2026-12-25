@@ -554,6 +554,10 @@
   gap: 8px;
   align-items: center;
 }
+.mt-unitbar > .mt-search {
+  flex: 0 1 320px;
+  min-width: 0;
+}
 .mt-search {
   position: relative;
   display: flex;
@@ -874,7 +878,7 @@
   font-size: 14px;
 }
 .mt-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(12, 32, 58, 0.56);
 }
 .mt-dialog[open] {
   display: flex;
@@ -1248,7 +1252,10 @@
 }
 .mt-search-row > select {
   width: auto;
-  flex: 0 1 175px;
+  flex: 0 1 155px;
+}
+.mt-search-row > select.w-asig {
+  flex-basis: 176px;
 }
 .mt-summary {
   font-size: 12.5px;
@@ -1470,6 +1477,9 @@
   }
   .mt-search-row > select {
     flex: 1 1 100%;
+  }
+  .mt-search-row > select.w-asig {
+    flex-basis: 100%;
   }
 }
 @media print {
@@ -1855,6 +1865,12 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+.mt-std-plan-head > div:first-child,
+.mt-std-card-head > div:first-child,
+.mt-std-unit-head > div:first-child {
+  flex: 1 1 0;
+  min-width: min(100%, 240px);
+}
 .mt-std-plan-head p,
 .mt-std-unit-head p {
   margin: 4px 0 0;
@@ -1869,11 +1885,11 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  padding: 10px 12px;
+  padding: 10px;
   min-height: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--soft);
+  background: #fff;
   color: var(--ink);
   font: inherit;
   text-align: left;
@@ -1887,7 +1903,7 @@
 }
 .mt-eje-name {
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .mt-eje-meta {
   font-size: 11.5px;
@@ -1901,6 +1917,7 @@
 }
 .mt-std-filters .mt-search {
   margin-left: auto;
+  flex: 0 1 280px;
 }
 .mt-eje-section {
   display: flex;
@@ -1932,6 +1949,21 @@
   background: #fff;
   margin-bottom: 12px;
 }
+.mt-std-card.accent {
+  border-left: 4px solid var(--navy);
+}
+.mt-doc-pills {
+  gap: 6px;
+}
+.mt-page .mt-doc-pills .mt-subject {
+  padding: 7px 10px;
+}
+.mt-page .mt-std-oas .mt-oa-chip.v-progresion,
+.mt-page .mt-std-oas .mt-oa-chip.v-indirecto {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #1e3a8a;
+}
 .mt-std-card p {
   margin: 4px 0 0;
 }
@@ -1948,7 +1980,7 @@
   border-radius: 10px;
   padding: 9px 11px;
   margin-bottom: 7px;
-  background: #fcfdff;
+  background: #f8fafc;
   font-size: 12.5px;
 }
 .mt-std-oa p {
@@ -2100,6 +2132,24 @@
   border-radius: 999px;
   padding: 6px 12px;
   background: #fff;
+}
+.mt-check-pill:has(input:checked) {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: var(--navy);
+}
+.mt-tray-page .mt-seg {
+  background: #ece9e0;
+  box-shadow: inset 0 0 0 1px #dfddd4;
+}
+.mt-tray-tools .mt-inline-field {
+  flex: 0 1 auto;
+}
+.mt-tray-tools .mt-inline-field select {
+  flex: 0 1 300px;
+}
+.mt-tray-tools .mt-search {
+  flex: 0 1 190px;
 }
 .mt-legend {
   display: flex;
@@ -2348,6 +2398,7 @@ i.gapdot {
 }
 .mt-map-panel {
   overflow: hidden;
+  background: #fbfaf7;
 }
 .mt-map-head {
   display: flex;
@@ -2356,6 +2407,7 @@ i.gapdot {
   gap: 8px 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
+  background: #faf9f5;
   color: var(--navy);
 }
 .mt-map-head strong {
@@ -2532,6 +2584,27 @@ i.gapdot {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 9px 11px;
+  background: #fbfaf7;
+}
+.mt-cuts-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mt-cuts-legend {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.mt-cuts-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
 }
 .mt-cut-top {
   display: flex;
@@ -3085,6 +3158,14 @@ i.gapdot {
 .mt-panel-tools.left {
   flex: 1;
 }
+.mt-cov-tools select {
+  min-width: 0;
+  width: 175px;
+}
+.mt-cov-cards .mt-progress,
+.mt-cov-table .mt-progress {
+  background: #e8e5dc;
+}
 .mt-cov-progress {
   min-width: 150px;
 }
@@ -3168,4 +3249,30 @@ i.gapdot {
   .mt-tray-bar {
     display: none !important;
   }
+}
+
+/* Tarjetas y nodos que son botones: al pasar el cursor conservan su fondo (no el azul de los botones). */
+.mt-page .mt-malla-oa:not(.focus):not(.before):not(.after):not(.direct):hover:not(:disabled),
+.mt-page .mt-map-oa:hover:not(:disabled),
+.mt-page .mt-rev-card:hover:not(:disabled) {
+  background: #fff;
+  border-color: var(--navy-2);
+  color: var(--ink);
+}
+.mt-page .mt-malla-oa.focus:hover:not(:disabled) {
+  background: var(--navy);
+  color: #fff;
+}
+.mt-page .mt-rev-card:not(.all):not(.active):hover:not(:disabled) {
+  background: #eef2f8;
+}
+.mt-page .mt-fpill.t-err:not(.active) {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+.mt-page .mt-fpill.t-warn:not(.active) {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
 }

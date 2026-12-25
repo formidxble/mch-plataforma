@@ -5,7 +5,7 @@
 import { ArrowRightLeft, BookmarkCheck, BookmarkPlus, ExternalLink, Eye, LayoutGrid, Layers, List, Search, SlidersHorizontal, Upload } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { fileKind } from '../../lib/banco';
-import { asigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, origenOf, tipoOf, unitKey, type BoardFilters } from '../../lib/bancoCiclos';
+import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, origenOf, tipoOf, unitKey, type BoardFilters } from '../../lib/bancoCiclos';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
@@ -47,7 +47,7 @@ export function Buscador() {
 
   const base = useMemo(() => (mine ? data.all.filter((m) => m.author_id === user.id) : pub), [mine, data.all, pub, user.id]);
   const cursoOpts = useMemo(() => courseOptions(base, ciclo, labels), [base, ciclo, labels]);
-  const asigOpts = useMemo(() => [...new Set(base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso)).map(asigKey).filter(Boolean))].map((k) => ({ key: k, label: labels.asig(k) })).sort((a, b) => a.label.localeCompare(b.label, 'es')), [base, ciclo, curso, labels]);
+  const asigOpts = useMemo(() => [...new Set(base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso)).map(boardAsigKey).filter(Boolean))].map((k) => ({ key: k, label: labels.asig(k) })).sort((a, b) => a.label.localeCompare(b.label, 'es')), [base, ciclo, curso, labels]);
   const tipoOpts = useMemo(() => [...new Set(base.map(tipoOf))].sort((a, b) => a.localeCompare(b, 'es')), [base]);
   const origenCounts = useMemo(() => {
     const n = new Map<string, number>();
@@ -56,7 +56,7 @@ export function Buscador() {
   }, [base]);
   const extTotal = [...origenCounts.entries()].filter(([o]) => isExternal(o)).reduce((a, [, n]) => a + n, 0);
 
-  const scoped = useMemo(() => base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso) && (!asig || asigKey(m) === asig) && (!unidad || unitKey(m) === unidad || data.unitOf(m) === unidad)), [base, ciclo, curso, asig, unidad, data]);
+  const scoped = useMemo(() => base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso) && (!asig || boardAsigKey(m) === asig) && (!unidad || unitKey(m) === unidad || data.unitOf(m) === unidad)), [base, ciclo, curso, asig, unidad, data]);
   const filtered = useMemo(() => filterBoard(scoped, { ...f, q }, data.versions, data.text), [scoped, f, q, data]);
   const grouped = useMemo(() => groupForDisplay(filtered, data.versions, data.byId, f.agrupar), [filtered, data, f.agrupar]);
   const multi = grouped.filter((g) => g.versions.length > 1).length;
@@ -110,7 +110,7 @@ export function Buscador() {
               </option>
             ))}
           </select>
-          <select value={asig} onChange={(e) => reset(() => setAsig(e.target.value))} aria-label="Asignatura">
+          <select className="w-asig" value={asig} onChange={(e) => reset(() => setAsig(e.target.value))} aria-label="Asignatura">
             <option value="">Asignatura: Todas</option>
             {asigOpts.map((a) => (
               <option key={a.key} value={a.key}>
@@ -236,7 +236,7 @@ export function Buscador() {
                     </td>
                     <td>
                       <strong>{labels.curso(cursoKey(m))}</strong>
-                      <div className="mt-muted small">{labels.asig(asigKey(m))}</div>
+                      <div className="mt-muted small">{labels.asig(boardAsigKey(m))}</div>
                     </td>
                     <td>
                       <div className="mt-chips">

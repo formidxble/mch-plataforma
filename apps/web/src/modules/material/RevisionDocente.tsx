@@ -3,7 +3,7 @@
  * patrones de error consolidados y fichas por documento con objetivo declarado, contenido detectado, hallazgos y
  * sugerencia; más el seguimiento de lo conversado con cada docente.
  */
-import { ClipboardCopy, Download, ExternalLink, Eye, Highlighter, OctagonAlert, Printer, Search, Users } from 'lucide-react';
+import { AlertCircle, ClipboardCopy, Download, ExternalLink, Eye, OctagonAlert, Printer, Search, Users } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { driveLinks } from '../../lib/banco';
 import { CATEGORY_LABEL, CATEGORY_SHORT, categoryLabel, counts, docsOf, EMPTY_REVIEW_FILTERS, feedbackText, filterReviews, findingsOf, FOLLOW_UP, highlightedFor, options, plural, SEVERITY, severityOf, sortTeachers, TEACHER_SORTS, teacherKeys, teachersSummary, type ReviewFilters, type TeacherSort, type TeacherSummary } from '../../lib/revision';
@@ -57,6 +57,17 @@ export function RevisionDocente() {
     const m = new Map<string, number>();
     for (const r of inCiclo) for (const c of Array.isArray(r.categories) ? (r.categories as string[]) : []) m.set(c, (m.get(c) ?? 0) + 1);
     return m;
+  }, [inCiclo]);
+  /** Tono de cada categoría según la severidad que más se repite en sus hallazgos (como los colores de la plataforma anterior). */
+  const catTone = useMemo(() => {
+    const crit = new Map<string, number>();
+    const all = new Map<string, number>();
+    for (const r of inCiclo)
+      for (const x of findingsOf(r)) {
+        all.set(x.categoria, (all.get(x.categoria) ?? 0) + 1);
+        if (x.severidad === 'critico') crit.set(x.categoria, (crit.get(x.categoria) ?? 0) + 1);
+      }
+    return (c: string): 'err' | 'warn' => ((crit.get(c) ?? 0) * 2 > (all.get(c) ?? 0) ? 'err' : 'warn');
   }, [inCiclo]);
   const teachersIn = (c: string) => new Set(all.filter((r) => r.ciclo === c).flatMap(teacherKeys)).size;
   const set = (key: keyof ReviewFilters) => (v: string) => (setF((x) => ({ ...x, [key]: v })), setLimit(PAGE));
@@ -196,7 +207,11 @@ export function RevisionDocente() {
             })}
           </span>
         </div>
-        <MtPills label="Categoría" value={cat} onChange={(v) => (setCat(v), setLimit(PAGE))} options={[{ value: '', label: 'Todas las categorías' }, ...Object.keys(CATEGORY_LABEL).filter((c) => catCounts.get(c)).map((c) => ({ value: c, label: `${CATEGORY_LABEL[c]} (${catCounts.get(c)})` }))]} />
+        <MtPills label="Categoría" value={cat} onChange={(v) => (setCat(v), setLimit(PAGE))} options={[{ value: '', label: 'Todas las categorías' }, ...Object.keys(CATEGORY_LABEL).filter((c) => catCounts.get(c)).map((c) => ({ value: c, tone: catTone(c), label: (
+                <>
+                  {CATEGORY_LABEL[c]} <strong>({catCounts.get(c)})</strong>
+                </>
+              ) }))]} />
       </div>
 
       <div className="mt-panel mt-form-panel">
@@ -330,7 +345,9 @@ function ReviewCard({ r, teacherKey, nameOf }: { r: Rec; teacherKey: string; nam
       <header className="mt-rev-doc-head">
         <div>
           <div className="mt-badges">
-            <span className={`mt-badge ${sev === 'critico' ? 'err' : sev === 'moderado' ? 'warn' : 'ok'}`}>{SEVERITY[sev].label}</span>
+            <span className={`mt-badge ${sev === 'critico' ? 'err' : sev === 'moderado' ? 'warn' : 'ok'}`}>
+              {sev === 'limpio' ? null : <AlertCircle size={11} aria-hidden="true" />} {SEVERITY[sev].label}
+            </span>
             {names.map((n) => (
               <span key={n} className="mt-badge navy">
                 {n}
@@ -358,7 +375,7 @@ function ReviewCard({ r, teacherKey, nameOf }: { r: Rec; teacherKey: string; nam
           ) : null}
           {hl ? (
             <a className="mt-btn sm" href={hlUrl} target="_blank" rel="noopener noreferrer">
-              <Highlighter size={13} aria-hidden="true" /> Copia con hallazgos
+              Destacado en Drive <ExternalLink size={12} aria-hidden="true" />
             </a>
           ) : null}
         </div>

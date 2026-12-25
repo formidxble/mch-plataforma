@@ -556,7 +556,7 @@ test.describe('revisión de material por docente', () => {
     const guia = detalle.getByRole('article', { name: 'Guía de fracciones' });
     await expect(guia.getByText('Declara el OA 5 pero trabaja el OA 9')).toBeVisible();
     await expect(guia.getByText('N° de OA erróneo (MINEDUC)')).toBeVisible();
-    await expect(guia.getByRole('link', { name: 'Copia con hallazgos' })).toHaveAttribute('href', 'https://drive.google.com/file/d/copia_destacada_0001/view');
+    await expect(guia.getByRole('link', { name: 'Destacado en Drive' })).toHaveAttribute('href', 'https://drive.google.com/file/d/copia_destacada_0001/view');
     // Por defecto solo los documentos con errores; «Todos los documentos» muestra también los limpios.
     await expect(detalle.getByRole('article', { name: 'Lectura comprensiva' })).toHaveCount(0);
     await page.getByLabel('Severidad').selectOption('');

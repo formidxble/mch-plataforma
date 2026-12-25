@@ -58,7 +58,7 @@ describe('trayectorias SIMCE (catálogo oficial)', () => {
   it('subir de nivel: OA puente y brechas sin material del banco', () => {
     const p = all.find((x) => x.id === 'lectura-2b')!;
     const first = p.standards[0]!;
-    const someOa = route(cat, oasOf(first.id), first.id, 'inmediato')[0]!.oas[0]!;
+    const someOa = route(cat, oasOf(first.id), first.id, 'completo')[0]!.oas[0]!;
     const per = materialsPerOa([
       { id: 'm1', rev: 1, status: 'activo', oas: [someOa.id] },
       { id: 'm2', rev: 1, status: 'pendiente', oas: [someOa.id] },

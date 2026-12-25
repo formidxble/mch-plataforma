@@ -3,7 +3,7 @@
  * unidades con sus conteos, versiones agrupadas de un mismo material y enlaces de Drive por tipo de archivo.
  */
 import { coverage, fileKind, normText, searchText, type FileKind } from './banco';
-import type { Catalog } from './catalog';
+import type { Catalog, CatOa } from './catalog';
 import type { Rec } from './sync';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
@@ -55,6 +55,53 @@ export function unitKey(m: Rec): string {
   return n ? n[1]! : l;
 }
 
+/* ---------- Ciencias Naturales de 1° y 2° Medio ---------- */
+
+const CN = 'ciencias-naturales';
+const EJES_CN: Record<string, string> = { biologia: 'Biología', fisica: 'Física', quimica: 'Química' };
+const ejeCn = (unidad: string) => /^(biologia|fisica|quimica)-\d+$/.exec(unidad)?.[1] ?? '';
+
+/** Asignatura del catálogo y eje (`biologia`) de una asignatura del tablero (`ciencias-naturales:biologia`). */
+export function splitAsig(key: string): { asignatura: string; eje: string } {
+  const i = key.indexOf(':');
+  return i === -1 ? { asignatura: key, eje: '' } : { asignatura: key.slice(0, i), eje: key.slice(i + 1) };
+}
+
+/** Asignatura del tablero para una asignatura y unidad del catálogo (`ciencias-naturales` + `biologia-1` → `ciencias-naturales:biologia`). */
+export function boardAsig(asignatura: string, unidad: string): string {
+  const eje = asignatura === CN ? ejeCn(unidad) : '';
+  return eje ? `${CN}:${eje}` : asignatura;
+}
+
+/**
+ * Asignatura del tablero: en 1° y 2° Medio el catálogo agrupa Biología, Física y Química en Ciencias
+ * Naturales (unidades `biologia-1`, `fisica-2`…); el banco las muestra por separado, como el anterior.
+ */
+export const boardAsigKey = (m: Rec): string => boardAsig(asigKey(m), unitKey(m));
+
+/** ¿La unidad del catálogo pertenece a la asignatura del tablero? */
+export function unitInAsig(unidad: string, key: string): boolean {
+  const { eje } = splitAsig(key);
+  return !eje || unidad.startsWith(`${eje}-`);
+}
+
+/** ¿El OA del catálogo es del curso y de la asignatura del tablero? */
+export function oaInAsig(o: CatOa, curso: string, key: string): boolean {
+  return o.curso === curso && o.asignatura === splitAsig(key).asignatura && o.unidades.some((u) => unitInAsig(u, key));
+}
+
+/** Unidad con que se abre una asignatura: la primera (`1` o `biologia-1`). */
+export const firstUnit = (key: string): string => (splitAsig(key).eje ? `${splitAsig(key).eje}-1` : '1');
+
+/** % de OA del catálogo de la asignatura del tablero con al menos un material publicado. */
+export function subjectCoverage(cat: Catalog, materials: Rec[], curso: string, key: string): number {
+  const { asignatura, eje } = splitAsig(key);
+  if (!eje) return coverage(cat, materials, curso, asignatura).pct;
+  const oas = cat.oas.filter((o) => oaInAsig(o, curso, key));
+  const withMat = new Set(materials.filter((m) => (s(m.status) || 'activo') === 'activo' && m.curso === curso && m.asignatura === asignatura).flatMap((m) => arr(m.oas)));
+  return oas.length ? Math.round((oas.filter((o) => withMat.has(o.id)).length / oas.length) * 100) : 0;
+}
+
 /** Orden de los cursos del colegio (los que no están, al final y por nombre). */
 const CURSO_ORDER = ['Kínder', 'k', '1b', '2b', '3b', '4b', '5b', '6b', '7b', '8b', '1m', '2m', '3m', '4m', '3m4m', 'hc', 'Electivos', 'Transversal', 'Profesores'];
 const cursoRank = (k: string) => {
@@ -80,7 +127,11 @@ export function labelsFor(materials: Rec[], cat: Catalog | null): Labels {
   const ca = new Map((cat?.asignaturas ?? []).map((a) => [a.id, a.nombre]));
   return {
     curso: (k) => curso.get(k) ?? cc.get(k) ?? (k === 'hc' ? 'Electivos' : k),
-    asig: (k) => ca.get(k) ?? asig.get(k) ?? k,
+    asig: (k) => {
+      const { eje } = splitAsig(k);
+      if (eje) return EJES_CN[eje] ?? k;
+      return ca.get(k) ?? asig.get(k) ?? k;
+    },
   };
 }
 
@@ -107,11 +158,11 @@ export function courseOptions(materials: Rec[], ciclo: string, labels: Labels): 
 /** Asignaturas del curso, de más a menos material, con el % de OA cubiertos. */
 export function subjectOptions(materials: Rec[], ciclo: string, curso: string, labels: Labels, cat: Catalog | null): CountOpt[] {
   const counts = new Map<string, number>();
-  for (const m of materials) if ((!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === curso && asigKey(m)) counts.set(asigKey(m), (counts.get(asigKey(m)) ?? 0) + 1);
+  for (const m of materials) if ((!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === curso && boardAsigKey(m)) counts.set(boardAsigKey(m), (counts.get(boardAsigKey(m)) ?? 0) + 1);
   return [...counts.entries()]
     .map(([key, count]) => {
-      const hasOas = cat?.oas.some((o) => o.curso === curso && o.asignatura === key);
-      return { key, label: labels.asig(key), count, pct: cat && hasOas ? coverage(cat, materials, curso, key).pct : null };
+      const hasOas = cat?.oas.some((o) => oaInAsig(o, curso, key));
+      return { key, label: labels.asig(key), count, pct: cat && hasOas ? subjectCoverage(cat, materials, curso, key) : null };
     })
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'));
 }
@@ -125,8 +176,9 @@ export interface UnitTab {
 export function unitTabs(cat: Catalog | null, curso: string, asig: string, subjectMaterials: Rec[]): UnitTab[] {
   if (curso === 'Profesores') return [{ key: '', label: 'Todas' }];
   if (curso === 'Transversal') return [{ key: 'Transversal', label: 'Transversal' }];
-  const fromCat = (cat?.unidades ?? []).filter((u) => u.curso === curso && u.asignatura === asig && u.unidad !== 'general' && u.unidad !== 'transversal');
-  if (fromCat.length) return [{ key: '', label: 'Todas' }, ...fromCat.map((u) => ({ key: u.unidad, label: u.etiqueta }))];
+  const { asignatura, eje } = splitAsig(asig);
+  const fromCat = (cat?.unidades ?? []).filter((u) => u.curso === curso && u.asignatura === asignatura && unitInAsig(u.unidad, asig) && u.unidad !== 'general' && u.unidad !== 'transversal');
+  if (fromCat.length) return [{ key: '', label: 'Todas' }, ...fromCat.map((u) => ({ key: u.unidad, label: eje ? `Unidad ${u.unidad.slice(eje.length + 1)}` : u.etiqueta }))];
   const keys = new Set(['1', '2', '3', '4', ...subjectMaterials.map(unitKey).filter(Boolean)]);
   const tabs = [...keys].sort((a, b) => (Number(a) || 99) - (Number(b) || 99) || a.localeCompare(b, 'es')).map((k) => ({ key: k, label: /^\d+$/.test(k) ? `Unidad ${k}` : k }));
   return [{ key: '', label: 'Todas' }, ...tabs];
@@ -147,7 +199,7 @@ export function defaultsForCiclo(materials: Rec[], ciclo: string, labels: Labels
   }
   const curso = courseOptions(materials, ciclo, labels)[0]?.key ?? '';
   const asig = subjectOptions(materials, ciclo, curso, labels, null).sort((a, b) => a.label.localeCompare(b.label, 'es'))[0]?.key ?? '';
-  return { ciclo, curso, asig, unidad: curso === 'Transversal' ? 'Transversal' : curso === 'Profesores' ? '' : '1' };
+  return { ciclo, curso, asig, unidad: curso === 'Transversal' ? 'Transversal' : curso === 'Profesores' ? '' : firstUnit(asig) };
 }
 
 /** Al elegir un curso: la asignatura con más material y todas las unidades. */

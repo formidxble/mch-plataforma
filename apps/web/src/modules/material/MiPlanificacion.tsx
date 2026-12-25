@@ -5,7 +5,7 @@
  */
 import { Copy, Download, ExternalLink, Eye, NotebookPen, Printer, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { asigKey, cursoKey, driveUrls, tipoOf } from '../../lib/bancoCiclos';
+import { boardAsigKey, cursoKey, driveUrls, tipoOf } from '../../lib/bancoCiclos';
 import { MOMENTS, planShareText, type Moment, type PlanOa } from '../../lib/miPlanificacion';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
@@ -33,7 +33,7 @@ export function MiPlanificacion() {
     const seen = new Map<string, PlanOa>();
     for (const { m } of items) {
       const curso = data.labels.curso(cursoKey(m));
-      const asig = data.labels.asig(asigKey(m));
+      const asig = data.labels.asig(boardAsigKey(m));
       for (const id of arr(m.oas)) {
         const o = data.index?.oa.get(id);
         if (!seen.has(id)) seen.set(id, { curso, asig, codigo: o?.codigo ?? id, descripcion: o?.descripcion ?? 'Objetivo oficial del Programa de Estudio MINEDUC.' });
@@ -154,7 +154,7 @@ export function MiPlanificacion() {
                         </div>
                         <div className="mt-title sm">{s(m.name)}</div>
                         <div className="mt-muted small">
-                          {data.labels.curso(cursoKey(m))} · {data.labels.asig(asigKey(m))}
+                          {data.labels.curso(cursoKey(m))} · {data.labels.asig(boardAsigKey(m))}
                         </div>
                         <input className="no-print" placeholder="Nota para este recurso (ej. 20 min en parejas)..." value={note} onChange={(e) => setItem(m.id, { note: e.target.value })} aria-label={`Nota para ${s(m.name)}`} />
                         {note ? <div className="mt-moment-note print-only">Nota: {note}</div> : null}

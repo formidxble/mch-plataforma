@@ -132,11 +132,11 @@ export function MtTabs<T extends string>({ label, value, tabs, onChange, classNa
 }
 
 /** Botones tipo «píldora» para filtrar (uno activo). */
-export function MtPills<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode; dot?: string }[]; onChange: (v: T) => void }) {
+export function MtPills<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode; dot?: string; tone?: 'err' | 'warn' }[]; onChange: (v: T) => void }) {
   return (
     <div className="mt-fpills" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} className={`mt-fpill ${value === o.value ? 'active' : ''}`} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+        <button key={o.value} className={`mt-fpill ${value === o.value ? 'active' : ''} ${o.tone ? `t-${o.tone}` : ''}`} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.dot ? <span className="mt-fdot" style={{ background: o.dot }} aria-hidden="true" /> : null}
           {o.label}
         </button>

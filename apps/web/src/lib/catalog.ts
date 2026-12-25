@@ -72,7 +72,7 @@ export interface Catalog {
 
 export const VINCULO_LABEL: Record<Vinculo, string> = {
   directo: 'Directo',
-  progresion: 'Progresión a directo',
+  progresion: 'Progresión a Directo',
   indirecto: 'Indirecto',
 };
 

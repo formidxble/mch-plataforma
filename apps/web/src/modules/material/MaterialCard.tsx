@@ -2,7 +2,7 @@
 import { ArrowRightLeft, BookmarkCheck, BookmarkPlus, ExternalLink, Eye, FileSpreadsheet, FileText, Globe, Layers, Presentation, School } from 'lucide-react';
 import { useState } from 'react';
 import { fileKind, type FileKind } from '../../lib/banco';
-import { cursoKey, asigKey, driveUrls, FILE_BADGE, isExternal, OPEN_SHORT, origenOf, sourceClass, tipoOf } from '../../lib/bancoCiclos';
+import { boardAsigKey, cursoKey, driveUrls, splitAsig, unitKey, FILE_BADGE, isExternal, OPEN_SHORT, origenOf, sourceClass, tipoOf } from '../../lib/bancoCiclos';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import type { BancoData } from './bancoComun';
@@ -45,7 +45,7 @@ export function oaChips(m: Rec, data: BancoData): { id: string; code: string }[]
 }
 
 /** «Curso · Asignatura» del material para la cabecera de la planificación. */
-export const courseLine = (m: Rec, data: BancoData) => [data.labels.curso(cursoKey(m)), data.labels.asig(asigKey(m))].filter(Boolean).join(' · ');
+export const courseLine = (m: Rec, data: BancoData) => [data.labels.curso(cursoKey(m)), data.labels.asig(boardAsigKey(m))].filter(Boolean).join(' · ');
 
 /** Agrega o quita de Mi planificación avisando con un mensaje breve. */
 export function usePlanToggle(data: BancoData): (m: Rec) => void {
@@ -67,7 +67,7 @@ export function MaterialCard({ material, versions, data, onPreview, onRelocate, 
   const k = fileKind(active);
   const links = driveUrls(active);
   const oas = oaChips(active, data);
-  const unit = data.unitOf(active);
+  const unit = splitAsig(boardAsigKey(active)).eje ? `Unidad ${unitKey(active).replace(/^[a-z]+-/, '')}` : data.unitOf(active);
   return (
     <article className={`mt-card ${planned ? 'planned' : ''}`} aria-label={s(active.name)}>
       <div className="mt-card-body">
