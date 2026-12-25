@@ -12,7 +12,8 @@ import { Badge, Modal, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { ElegirEstudiantes, Membrete, Pestanas, SelectCurso, useBase, useImprimir, type Base } from '../cartas/comun';
 import Documentos from './Documentos';
-import { EditorPlan, type TitularPlan } from './EditorPlan';
+import { datosTitular, EditorPlan, type TitularPlan } from './EditorPlan';
+import { HojaPlan } from './HojaPlan';
 import { FilaPlan } from './Planes';
 
 const SIN: Rec[] = [];
@@ -238,6 +239,7 @@ function TodosLosPlanes({ base, plans, abrir }: { base: Base; plans: Rec[]; abri
   const [tipo, setTipo] = useState('');
   const [estado, setEstado] = useState('abiertos');
   const [q, setQ] = useState('');
+  const [nodo, imprimir] = useImprimir();
   const hoy = todayIso();
   const dias = variablesDe(base.config).dias_aviso;
   const titular = (p: Rec) => (p.scope_type === 'course' ? str(base.courseById.get(str(p.scope_id))?.name) : `${nombreLista(base.studentById.get(titularDe(p).id)) || 'Estudiante'} · ${str(base.courseById.get(str(p.course_id))?.name)}`);
@@ -288,6 +290,21 @@ function TodosLosPlanes({ base, plans, abrir }: { base: Base; plans: Rec[]; abri
         <span className="muted small">
           {lista.length} {lista.length === 1 ? 'plan' : 'planes'}
         </span>
+        <button
+          type="button"
+          className="lib-btn"
+          disabled={!lista.length}
+          onClick={() =>
+            imprimir(
+              lista.map((p) => {
+                const q = datosTitular(base, titularDe(p));
+                return <HojaPlan key={p.id} d={leerPlan(p)} titular={q.nombre} subtitulo={q.detalle} />;
+              }),
+            )
+          }
+        >
+          <Printer size={15} aria-hidden="true" /> Imprimir estos planes
+        </button>
       </div>
       <ul className="ca-lista">
         {lista.slice(0, 200).map((p) => (
@@ -296,6 +313,7 @@ function TodosLosPlanes({ base, plans, abrir }: { base: Base; plans: Rec[]; abri
       </ul>
       {lista.length === 0 ? <p className="lib-vacio">No hay planes con estos filtros.</p> : null}
       {reservados ? <p className="muted small">{reservados === 1 ? 'Hay 1 plan reservado' : `Hay ${reservados} planes reservados`} que no puede ver.</p> : null}
+      {nodo}
     </section>
   );
 }

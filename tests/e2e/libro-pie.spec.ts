@@ -41,6 +41,8 @@ test.describe('PIE y planes', () => {
     await login('utp');
     await page.goto('/#/libro/pie/planes');
     await page.getByLabel('Estado del plan').selectOption('aprobar');
+    await page.getByRole('button', { name: 'Imprimir estos planes' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __impreso?: string }).__impreso ?? '')).toContain('Leer en voz alta');
     await page.getByRole('button', { name: 'Abrir' }).click();
     await page.getByRole('tab', { name: 'Firmas y familia' }).click();
     await page.getByRole('button', { name: 'Aprobar' }).click();
