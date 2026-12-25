@@ -75,7 +75,8 @@ export interface RouterConfig {
    */
   prepareOps?: (user: SessionClaims, ctx: AccessContext) => MutateOp[];
   /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
-  recordFilter?: (user: SessionClaims) => RecordFilter | undefined;
+  /** `current`: registros vigentes de otras tablas del mismo libro, por si el acceso a un registro depende de otro. */
+  recordFilter?: (user: SessionClaims, current: AccessContext['current']) => RecordFilter | undefined;
   minSessionVer?: (sub: string) => number | null;
   /** Acciones propias del servicio, además de `health`, `sync`, `mutate` y `admin.diagnostico`. */
   actions?: Record<string, ActionDef>;
@@ -184,7 +185,7 @@ export function createRouter(cfg: RouterConfig) {
     const book = resolveBook(tables as string[]);
     const hb = openBook(book, payload.year);
     guard(user, { action: 'sync', book, tables: tables as string[], current: currentReader(hb) });
-    const filter = cfg.recordFilter?.(user);
+    const filter = cfg.recordFilter?.(user, currentReader(hb));
     const res = hb.sync({ sinceRev: (payload.sinceRev as number | undefined) ?? 0, tables: tables as string[], ...(filter ? { filter } : {}) });
     return { ok: true, rev: res.rev, data: res };
   }

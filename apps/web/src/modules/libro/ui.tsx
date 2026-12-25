@@ -42,7 +42,14 @@ export function Plan({ studentId, courseId, plans }: { studentId: string; course
   return (
     <div>
       {plans.length === 0 ? <Empty>Sin planes registrados.</Empty> : null}
-      {plans.map((p) => (
+      {plans
+        .filter((p) => p.restricted === true)
+        .map((p) => (
+          <p key={p.id} className="muted small">
+            Plan reservado{p.area === 'pie' ? ' · Equipo PIE' : p.area === 'convivencia' ? ' · Convivencia Escolar' : ''}
+          </p>
+        ))}
+      {plans.filter((p) => p.restricted !== true).map((p) => (
         <Card key={p.id} title={PLAN_TYPES.find((t) => t.value === p.type)?.label ?? str(p.type)}>
           <p>{str(p.objective)}</p>
           <ul>
