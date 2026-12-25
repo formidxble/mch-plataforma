@@ -4,12 +4,13 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { libroActions } from '../../backends/api-libro/src/actions';
+import { EVIDENCE_FOLDER_PROP, libroFileActions } from '../../backends/api-libro/src/files';
 import { libroAuthorize, libroPrepareOps, libroRecordFilter } from '../../backends/api-libro/src/policy';
 import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
 import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
 import { createRouter, type ApiSuccess } from '../../backends/shared/router';
 import type { HeadlessRecord } from '../../backends/shared/sheets_engine';
-import { opAcuerdo, opAnular, opsAsistencia, opsNuevoEvento, puedeEditarEvento, TIPO, type Nivel, type TipoId } from '../../apps/web/src/lib/libroRegistro';
+import { adjuntosDe, opAcuerdo, opAnular, opsAsistencia, opsEditarEvento, opsNuevoEvento, puedeEditarEvento, TIPO, type Nivel, type TipoId } from '../../apps/web/src/lib/libroRegistro';
 import type { Rec } from '../../apps/web/src/lib/sync';
 import { bootstrapService, createSimEnv, TEST_SECRET, type SimEnv } from '../unit/simulator';
 
@@ -35,7 +36,7 @@ function post(user: SessionInput, action: string, payload: Record<string, unknow
     authorize: libroAuthorize,
     recordFilter: libroRecordFilter,
     prepareOps: libroPrepareOps,
-    actions: libroActions(),
+    actions: { ...libroActions(), ...libroFileActions(() => env.drive) },
     logger: { error: () => {}, warn: () => {} },
   });
   const token = signJwt(user, { secret: TEST_SECRET, hmac: env.hmac, nowMs: env.clock.now() });
@@ -132,5 +133,61 @@ describe('«Pasar inasistencias» y «Registrar atrasos» contra la política de
     expect(ops.every((o) => o.expectedRev > 0)).toBe(true);
     expect(code(post(PARA, 'mutate', { ops }))).toBe('OK');
     expect(rows(UTP, 'attendance').find((r) => r.student_id === 'stu_1')).toMatchObject({ days: { '01': { st: 'A' }, '02': { st: 'T', note: 'Llegó a las 08:20' } }, totals: { ausentes: 1, atrasos: 1 } });
+  });
+});
+
+describe('archivo adjunto y marca de seguimiento del modal contra la política de API_LIBRO', () => {
+  const b64 = Buffer.alloc(24, 7).toString('base64');
+  const archivo = { name: 'respaldo.pdf', type: 'application/pdf' };
+  beforeEach(() => env.props.set(EVIDENCE_FOLDER_PROP, 'carpeta_evidencias_01'));
+  const subir = (user: SessionInput, ops: ReturnType<typeof nuevo>) => adjuntosDe(ops, archivo, makeId).map((p) => post(user, 'files.upload', { ...p, dataBase64: b64 }));
+
+  it('el adjunto va a Drive con el id del registro; en la planilla no queda el contenido', () => {
+    const ops = nuevo(DOC, 'anotacion_pos', 'docente', { detalle: 'Ayuda a sus compañeros' }, 'normal', { seguimiento: true, adjunto: true });
+    expect(code(post(DOC, 'mutate', { ops }))).toBe('OK');
+    const [r] = subir(DOC, ops);
+    expect(code(r)).toBe('OK');
+    const ev = rows(DOC, 'student_events')[0]!;
+    expect(ev).toMatchObject({ flags: { requiere_seguimiento: true, adjuntar_archivo: true } });
+    const [evi] = rows(DOC_B, 'evidences');
+    expect(evi).toMatchObject({ event_id: ev.id, student_id: 'stu_1', course_id: 'crs_1a', kind: 'respaldo', confidentiality: 'normal', area: 'docente', uploaded_by: 'usr_doc', file_name: 'respaldo.pdf' });
+    expect(typeof evi!.drive_id).toBe('string');
+    expect(JSON.stringify(rows(DOC, 'evidences'))).not.toContain(b64);
+    expect(code(post(DOC_B, 'files.get', { id: evi!.id }))).toBe('OK');
+  });
+
+  it('el adjunto de un registro reservado es igual de reservado: otro docente no lo ve ni lo descarga', () => {
+    const ops = nuevo(DOC, 'entrevista', 'docente', { participantes: 'Apoderado', motivo: 'x', desarrollo: 'y' }, 'restricted', { adjunto: true });
+    expect(code(post(DOC, 'mutate', { ops }))).toBe('OK');
+    const [r] = subir(DOC, ops);
+    expect(code(r)).toBe('OK');
+    const id = rows(DOC, 'evidences')[0]!.id;
+    expect(rows(DOC_B, 'evidences')[0]).toMatchObject({ id, restricted: true });
+    expect(rows(DOC_B, 'evidences')[0]).not.toHaveProperty('drive_id');
+    expect(code(post(DOC_B, 'files.get', { id }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'files.get', { id }))).toBe('OK');
+    expect(code(post(CONV, 'files.get', { id }))).toBe('OK');
+  });
+
+  it('si el registro pasa a reservado al editarlo, su adjunto también', () => {
+    const ops = nuevo(DOC, 'observacion', 'docente', { texto: 'Trabaja concentrado' }, 'normal', { adjunto: true });
+    expect(code(post(DOC, 'mutate', { ops }))).toBe('OK');
+    expect(code(subir(DOC, ops)[0])).toBe('OK');
+    const ev = rows(DOC, 'student_events')[0]! as Rec;
+    const adjuntos = rows(DOC, 'evidences') as Rec[];
+    const edit = opsEditarEvento(ev, { tipo: TIPO.observacion, date: '2026-04-01', values: { texto: 'Trabaja concentrado' }, nivel: 'restricted', sharedWith: [], acuerdos: [], responsables: new Map(), userId: DOC.sub, userName: 'Paula Prueba', adjuntos }, makeId);
+    expect(edit.map((o) => o.table)).toEqual(['student_events', 'evidences']);
+    expect(code(post(DOC, 'mutate', { ops: edit }))).toBe('OK');
+    expect(rows(DOC_B, 'evidences')[0]).toMatchObject({ restricted: true });
+    expect(code(post(DOC_B, 'files.get', { id: adjuntos[0]!.id }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'files.get', { id: adjuntos[0]!.id }))).toBe('OK');
+  });
+
+  it('quien no ve el curso no puede adjuntar a sus registros', () => {
+    const ops = nuevo(DOC, 'anotacion_pos', 'docente', { detalle: 'x' });
+    expect(code(post(DOC, 'mutate', { ops }))).toBe('OK');
+    const otro = session('usr_doc2', 'docente', ['crs_2a']);
+    expect(code(subir(otro, ops)[0])).toBe('FORBIDDEN');
+    expect(env.drive.calls.createFile).toBe(0);
   });
 });

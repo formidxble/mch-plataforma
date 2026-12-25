@@ -1,15 +1,16 @@
 /**
  * Un registro del libro como en la plataforma anterior: tipo, «Sensible», fecha, estudiante, datos, acuerdos
- * (con «Marcar como cumplido»), autor y las acciones Editar y Anular para quien puede.
+ * (con «Marcar como cumplido»), adjuntos, marca de seguimiento, autor y las acciones Editar y Anular para quien puede.
  * Lo reservado (`restricted: true`, ya redactado por el servidor) solo muestra que existe.
  */
-import { Ban, CheckCircle2, Circle, Lock, Pencil } from 'lucide-react';
+import { Ban, CheckCircle2, Circle, Flag, Lock, Paperclip, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { areaLabel, kindLabel } from '../../lib/eventForm';
-import { anulado, etiquetaEvento, fechaCorta, filasEvento, nombreLista, opAcuerdo, opAnular, puedeEditarEvento, sensibleEv, tipoDeEvento } from '../../lib/libroRegistro';
+import { anulado, etiquetaEvento, fechaCorta, filasEvento, nombreLista, opAcuerdo, opAnular, puedeEditarEvento, seguimientoEv, sensibleEv, tipoDeEvento } from '../../lib/libroRegistro';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { personName, str, useApp } from '../../ui/context';
+import { downloadBase64 } from '../../ui/kit';
 import { useLibro } from './RegistroModal';
 
 export interface CardCtx {
@@ -18,6 +19,8 @@ export interface CardCtx {
   users: Map<string, Rec>;
   /** Acuerdos por `event_id`. */
   acuerdos: Map<string, Rec[]>;
+  /** Archivos adjuntos (`evidences`) por `event_id`. */
+  adjuntos?: Map<string, Rec[]>;
 }
 
 export function agruparAcuerdos(list: Rec[]): Map<string, Rec[]> {
@@ -31,7 +34,7 @@ export function agruparAcuerdos(list: Rec[]): Map<string, Rec[]> {
 }
 
 export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: CardCtx; conEstudiante?: boolean; ancho?: boolean }) {
-  const { user, sync, run } = useApp();
+  const { user, sync, run, call } = useApp();
   const { editar } = useLibro();
   const [anulando, setAnulando] = useState(false);
   const [motivo, setMotivo] = useState('');
@@ -40,6 +43,7 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
   const st = ctx.students.get(str(e.student_id));
   const reservado = e.restricted === true;
   const acuerdos = ctx.acuerdos.get(e.id) ?? [];
+  const adjuntos = ctx.adjuntos?.get(e.id) ?? [];
   const puede = puedeEditarEvento(user, e);
   const puedeAcuerdo = can(user, 'libro.create_events') && !anulado(e);
   const autor = personName(ctx.users.get(str(e.author_id)));
@@ -54,6 +58,10 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
       setBusy(false);
     }
   };
+  const descargar = async (a: Rec) => {
+    const res = await run(() => call<{ name: string; mimeType: string; dataBase64: string }>('API_LIBRO', 'files.get', { id: a.id }));
+    if (res) downloadBase64(res.name, res.mimeType, res.dataBase64);
+  };
   const toggle = (a: Rec) => void run(() => sync.mutate([opAcuerdo(a, a.status === 'cumplido' ? 'pendiente' : 'cumplido', user.id, Date.now())]), a.status === 'cumplido' ? 'Acuerdo reabierto.' : 'Acuerdo cumplido.');
 
   return (
@@ -63,6 +71,11 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
         {sensibleEv(e) ? (
           <span className="reg-sens" title="Registro sensible">
             <Lock size={13} aria-hidden="true" /> Sensible
+          </span>
+        ) : null}
+        {seguimientoEv(e) && !reservado ? (
+          <span className="reg-seg" title="Marcado para seguimiento">
+            <Flag size={13} aria-hidden="true" /> Seguimiento
           </span>
         ) : null}
         {anulado(e) ? <span className="reg-tag err">Anulado</span> : null}
@@ -106,6 +119,22 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
                     {str(a.text)}
                     {a.due_date || a.responsible_name ? <small className="muted">{[str(a.responsible_name), a.due_date ? `plazo ${fechaCorta(a.due_date)}` : ''].filter(Boolean).join(' · ')}</small> : null}
                   </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {adjuntos.length ? (
+            <ul className="reg-adj">
+              {adjuntos.map((a) => (
+                <li key={a.id}>
+                  <Paperclip size={14} aria-hidden="true" />
+                  {a.restricted === true || !a.drive_id ? (
+                    <span className="muted">{a.restricted === true ? 'Archivo reservado' : str(a.title) || str(a.file_name)}</span>
+                  ) : (
+                    <button type="button" className="link" onClick={() => void descargar(a)}>
+                      {str(a.title) || str(a.file_name)}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

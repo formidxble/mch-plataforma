@@ -3,7 +3,7 @@
  * marino, botón principal oscuro, pestañas segmentadas y registros con etiqueta de color por grupo.
  */
 .app-libro .page-head {
-  align-items: flex-start;
+  align-items: flex-end;
   margin-bottom: 1.25rem;
 }
 .app-libro .page-head h1 {
@@ -18,7 +18,6 @@
 .app-libro .page-actions {
   align-items: center;
   flex-wrap: wrap;
-  margin-top: 0.5rem;
 }
 
 .lib-primary {
@@ -105,7 +104,7 @@
 /* Inicio */
 .lib-kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -243,12 +242,12 @@
   font-size: 14px;
 }
 .lib-t th {
-  background: var(--bg);
+  background: var(--soft);
   border-bottom: 1px solid var(--line);
   padding: 10px 12px;
   text-align: center;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--muted);
   width: 52px;
 }
@@ -270,6 +269,7 @@
 }
 .lib-t td.nom {
   text-align: left;
+  font-weight: 500;
 }
 .lib-t td.nom a {
   color: var(--ink);
@@ -298,7 +298,7 @@
   margin-bottom: 16px;
   padding: 18px 20px;
   background: #fff;
-  border: 1.5px solid var(--gold);
+  border: 1px solid var(--gold);
   border-radius: 14px;
 }
 .lib-masivo input[type='date'] {
@@ -325,6 +325,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
+  box-shadow: none;
   color: #475569;
   font-size: 13.5px;
   font-weight: 500;
@@ -336,7 +337,7 @@
 .lib-seg button.on {
   background: #fff;
   color: var(--navy);
-  font-weight: 700;
+  font-weight: 600;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
 }
 .lib-filtros {
@@ -358,11 +359,33 @@
 
 /* Estudiantes */
 .lib-buscar {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 1;
   min-width: 220px;
+  color: var(--muted);
+}
+.lib-buscar svg {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+.lib-buscar input {
+  width: 100%;
+  margin: 0;
+  padding-left: 34px;
+}
+.lib-buscar input,
+.lib-filtros select {
+  height: 38px;
+  min-height: 38px;
 }
 .lib-filtros select {
   width: auto;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 14px;
 }
 .lib-est-lista {
   list-style: none;
@@ -372,12 +395,12 @@
 .lib-est-lista a {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 6px;
+  gap: 12px;
+  padding: 10px 6px;
   border-bottom: 1px solid var(--line);
   color: var(--ink);
   text-decoration: none;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .lib-est-lista li:last-child a {
   border-bottom: 0;
@@ -467,9 +490,9 @@
 .reg-tag {
   display: inline-flex;
   align-items: center;
-  padding: 1px 9px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--soft);
   color: #475569;
@@ -507,8 +530,8 @@
 }
 .reg-campo {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
   align-items: baseline;
 }
 .reg-campo span {
@@ -556,6 +579,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
+  box-shadow: none;
   color: #475569;
   font-size: 13.5px;
   font-weight: 500;
@@ -579,9 +603,21 @@
 .modal:has(.reg-form) {
   width: min(720px, calc(100vw - 1.5rem));
 }
+.modal:has(.reg-form) .modal-head {
+  padding: 16px 20px;
+}
 .modal:has(.reg-form) .modal-head h2 {
-  font-size: 1.15rem;
+  font-size: 17px;
   color: var(--navy);
+}
+.modal:has(.reg-form) .modal-head button.icon {
+  color: var(--muted);
+  font-weight: 300;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.modal:has(.reg-form) .modal-body {
+  padding: 18px 20px;
 }
 .reg-form {
   display: grid;
@@ -683,15 +719,13 @@
   font-weight: 400;
 }
 .reg-masivo {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  justify-items: start;
   gap: 8px;
-  align-items: center;
   margin-top: 6px;
 }
 .reg-masivo select {
-  flex: 1;
-  min-width: 200px;
+  width: 100%;
 }
 .reg-acuerdo {
   display: grid;
@@ -720,16 +754,104 @@
   align-items: center;
   gap: 6px;
 }
+.reg-nivel select {
+  width: auto;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+/* Adjunto y marca de seguimiento */
+.reg-marcas {
+  gap: 8px;
+}
+.reg-adjuntar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.reg-adjuntar > small {
+  flex: 1 1 100%;
+}
+.reg-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.reg-file:hover {
+  background: var(--soft);
+}
+.reg-file:focus-within {
+  box-shadow: var(--focus);
+}
+.reg-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.reg-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--info);
+}
+.reg-adj {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.reg-adj li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.reg-adj button.link {
+  text-decoration: none;
+  font-size: 13.5px;
+}
+.reg-adj button.link:hover {
+  text-decoration: underline;
+}
+/* Documentos: botón de archivo con la estética de la plataforma */
+.app-libro .upload-row input[type='file']::file-selector-button {
+  margin-right: 10px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
 .reg-foot {
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin: 6px -1rem -1rem;
-  padding: 14px 1rem;
+  margin: 6px -20px -18px;
+  padding: 14px 20px;
   border-top: 1px solid var(--line);
   position: sticky;
-  bottom: -1rem;
+  bottom: -18px;
   background: #fff;
 }
 
