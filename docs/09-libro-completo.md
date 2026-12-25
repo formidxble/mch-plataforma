@@ -137,6 +137,21 @@ Campos de cada fila a partir de los antiguos:
 - Cada medida con responsable y plazo puede generar un `agreements` del curso (`scope_type: 'course'`, `origen: 'riesgos_AAAA'`); su estado se sigue desde Acuerdos. Si la medida se quita, su acuerdo abierto pasa a `anulado`.
 - Los registra quien tiene `libro.course_events` en el curso; solo UTP (`libro.edit_fichas`) los elimina.
 
+## Informes, presentaciones y Mis acciones
+
+No guardan nada: se arman en la aplicación con lo que la persona ya puede leer (`lib/libroInformes.ts`, `libroPresentaciones.ts`, `libroMisAcciones.ts`). La misma estructura se muestra, se imprime y va a Excel o PowerPoint.
+
+Qué puede salir en un documento se decide en un solo lugar, `lib/libroReserva.ts`:
+
+- **Reservado** (`restricted: true`): nunca se muestra; a lo más se cuenta.
+- **Sensible** (la persona lo puede leer, pero su `confidentiality` no es `normal`): queda fuera salvo que se elija. Son siempre sensibles los protocolos y los planes PIE, PAI, PACI y de convivencia. Un acuerdo o documento hereda el nivel de su `event_id`; si ese registro no está a la vista, se trata como sensible.
+- **Para la familia u otra institución** es el destino inicial de los informes de un estudiante. La pantalla advierte lo que quedó fuera; el documento impreso no lo menciona.
+- **Informes de curso:** no nombran estudiantes en convivencia, salud ni PIE salvo que se elija. Las atenciones de enfermería van solo en cifras, sin detalle si son menos de 5 estudiantes.
+- **Presentaciones:** solo cifras. Los textos del traspaso son optativos y reemplazan los nombres.
+- **Historial:** UTP y administración ven el de cualquier funcionario; el resto, solo el propio (en Mis acciones).
+
+Una pantalla nueva que imprima o exporte registros usa `separar()` de `libroReserva.ts`. `tests/web/libro_enlaces.test.ts` revisa que los enlaces entre áreas lleven a vistas que existen: una vista nueva se agrega ahí.
+
 ## Reglas
 
 - La confidencialidad del servidor manda: un informe, resumen o texto para IA nunca incluye registros con `restricted: true`.
