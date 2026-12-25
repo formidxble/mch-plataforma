@@ -4,6 +4,7 @@
  */
 import { CalendarX } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import { isClosedDate, yearOf } from '../../lib/anios';
 import { BLOQUES, type CoverageData, coverLabel } from '../../lib/cobertura';
 import { addDays, isoWeekday, todayIso } from '../../lib/dates';
 import {
@@ -36,6 +37,7 @@ import { can } from '../../lib/nav';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
@@ -67,11 +69,14 @@ function useView<T extends string>(key: string, fallback: T): [T, (v: T) => void
   ];
 }
 
+const TABLES = ['schedule_blocks', 'absences', 'class_suspensions', 'school_weeks', 'calendar_events', 'weekly_matrix', 'space_bookings'];
+
 export function Horarios() {
   const { user, sync, run, toast } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
-  const g = useTables(['schedule_blocks', 'absences', 'class_suspensions', 'school_weeks', 'calendar_events', 'weekly_matrix', 'space_bookings']);
   const [date, setDate] = useSelectedDay();
+  const days = weekOf(date);
+  const g = useBooks(TABLES, days);
   const [tab, setTab] = useView<Tab>('mch:hor-tab', 'curso');
   const [newSusp, setNewSusp] = useState(false);
   const data: CoverageData = useMemo(
@@ -86,12 +91,14 @@ export function Horarios() {
     }),
     [core.data, g.data],
   );
-  const days = weekOf(date);
   const weekKey = days.join();
   const absent = useMemo(() => weekKey.split(',').map((d) => absentBlocks(data, d)), [data, weekKey]);
   const users = byId(data.users);
   const nameOf = (id: string) => shortName(users.get(id));
-  const gestion = can(user, 'core.gestion_edit');
+  const canEdit = can(user, 'core.gestion_edit');
+  // El horario se repite todas las semanas del año: se edita en el libro activo y solo desde una semana completa suya.
+  const gestion = canEdit && days.every((d) => yearOf(d) === g.active);
+  const mixed = yearOf(days[0]!) !== yearOf(days[4]!);
   const [editor, setEditor] = useState<{ record: Rec | null; defaults?: BlockDefaults } | null>(null);
   const editing: Editing = {
     editable: gestion,
@@ -114,7 +121,7 @@ export function Horarios() {
         sub={sub}
         actions={
           <>
-            {gestion ? (
+            {canEdit && !isClosedDate(days[4]!, g.active) ? (
               <button className="btn sm" onClick={() => setNewSusp(true)}>
                 <CalendarX size={15} aria-hidden="true" /> Sin clases
               </button>
@@ -124,6 +131,12 @@ export function Horarios() {
         }
       />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g} />
+      {canEdit && mixed && !gestion ? (
+        <p className="muted sm">
+          Esta semana cruza de año: cada día muestra el horario de su año. Para editar el de {g.active}, elige una semana completa de {g.active}.
+        </p>
+      ) : null}
       <div className="vbar">
         <div className="pills" role="group" aria-label="Vista">
           <Pill on={tab === 'curso'} onClick={() => setTab('curso')}>
@@ -137,9 +150,9 @@ export function Horarios() {
           </Pill>
         </div>
       </div>
-      {tab === 'curso' ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} editing={editing} /> : null}
-      {tab === 'docente' ? <PorDocente data={data} days={days} absent={absent} nameOf={nameOf} editing={editing} /> : null}
-      {tab === 'sabana' ? <Sabana data={data} days={days} date={date} absent={absent} nameOf={nameOf} /> : null}
+      {tab === 'curso' && g.ready ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} editing={editing} /> : null}
+      {tab === 'docente' && g.ready ? <PorDocente hoursFrom={mixed ? g.book('schedule_blocks', yearOf(days[0]!)) : data.blocks} data={data} days={days} absent={absent} nameOf={nameOf} editing={editing} /> : null}
+      {tab === 'sabana' && g.ready ? <Sabana data={data} days={days} date={date} absent={absent} nameOf={nameOf} /> : null}
       {editor && gestion ? <BlockEditor record={editor.record} defaults={editor.defaults} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
       {editor?.record && !gestion ? <BlockInfo record={editor.record} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
       {newSusp ? <SuspensionEditor record={null} courses={data.courses} onClose={() => setNewSusp(false)} /> : null}
@@ -376,7 +389,7 @@ function PorCurso({ data, days, absent, nameOf, spaces, events, editing }: GridP
   );
 }
 
-function PorDocente({ data, days, absent, nameOf, editing }: GridProps & { data: CoverageData; editing: Editing }) {
+function PorDocente({ hoursFrom, data, days, absent, nameOf, editing }: GridProps & { hoursFrom: Rec[]; data: CoverageData; editing: Editing }) {
   const groups = peopleGroups(data.users);
   const first = groups[0]?.users[0]?.id ?? '';
   const [uid, setUid] = useView('mch:hor-func', first);
@@ -384,6 +397,7 @@ function PorDocente({ data, days, absent, nameOf, editing }: GridProps & { data:
   if (!u) return <p className="muted">No hay funcionarios cargados.</p>;
   const courses = byId(data.courses);
   const blocks = data.blocks.filter((b) => b.user_id === u.id);
+  const own = hoursFrom.filter((b) => b.user_id === u.id);
   const rows = rowsFor(
     blocks.flatMap((b) => slotsOf(b.start, b.end)),
     'ambas',
@@ -410,11 +424,11 @@ function PorDocente({ data, days, absent, nameOf, editing }: GridProps & { data:
           </select>
         </label>
         <div className="stat">
-          <b>{hoursOf(blocks, ['clase'])} h</b>
+          <b>{hoursOf(own, ['clase'])} h</b>
           <small>lectivas</small>
         </div>
         <div className="stat">
-          <b>{hoursOf(blocks, ['no_lectivo'])} h</b>
+          <b>{hoursOf(own, ['no_lectivo'])} h</b>
           <small>no lectivas</small>
         </div>
         <div className="stat">

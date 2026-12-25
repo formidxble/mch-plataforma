@@ -7,11 +7,13 @@ import { AlertTriangle, Check as CheckIcon, User } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { calendarDays, workDays } from '../../lib/ausencias';
 import { absenceKind, affectedBlocks, type CoverageData, jornadaText, modeOf, noClassesReason } from '../../lib/cobertura';
-import { addDays, isoWeekday } from '../../lib/dates';
+import { canContinue, isClosedDate, isClosedYear } from '../../lib/anios';
+import { addDays, isoWeekday, todayIso } from '../../lib/dates';
 import { dayMonth2 } from '../../lib/ausencias';
 import { fullName, shortName } from '../../lib/revisionDatos';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
+import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import { navigate } from '../../ui/router';
@@ -40,6 +42,8 @@ const HELP = {
 };
 const DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
+const ABSENCE_TABLES = ['schedule_blocks', 'absences', 'class_suspensions'];
+
 function tramoOf(v: unknown): { tramo: string; from: string; to: string } {
   const j = str(v).trim();
   const m = RE_HOURS.exec(j);
@@ -58,11 +62,31 @@ function userByName(users: Rec[], name: string): Rec | undefined {
 
 const daysBetween = (a: string, b: string) => (a && b && b >= a ? Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000) + 1 : 1);
 
-/** `year`: libro anual del que salió `record`, si no es el activo; ahí se guarda. Lo nuevo va siempre al libro activo. */
-export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; year?: number; onClose: () => void }) {
+/** Libro del que sale la ausencia y si todavía se puede cambiar (ver `canContinue`). */
+function useOrigin(a: Rec | null): { origin: number; active: number; editable: boolean } {
+  const { sync, info } = useApp();
+  const active = info.activeYear;
+  const origin = a ? sync.originOf('absences', a.id) : active;
+  return { origin, active, editable: !a || canContinue(a, origin, active, todayIso()) };
+}
+
+/** Aviso de una ausencia registrada en un año ya cerrado: el cambio se guarda en el activo y el libro cerrado no se toca. */
+function OriginNote({ origin, active, editable }: ReturnType<typeof useOrigin>) {
+  if (!isClosedYear(origin, active)) return null;
+  return (
+    <div className="alert info note-wide">
+      <span>
+        Se registró en {origin}, que ya está cerrado. {editable ? `Los cambios se guardan en ${active} y reemplazan a esta ficha; el libro ${origin} no se modifica.` : `Terminó antes de ${active}: solo se puede consultar.`}
+      </span>
+    </div>
+  );
+}
+
+/** Se guarda siempre en el libro activo: lo que venía de un libro cerrado sigue ahí como copia (`SyncClient.mutate`). */
+export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; onClose: () => void }) {
   const { sync, run, toast } = useApp();
   const core = useTables(['courses']);
-  const g = useTables(['schedule_blocks', 'absences', 'class_suspensions'], { year });
+  const from = useOrigin(record);
   const active = users.filter((u) => u.status !== 'inactive');
   const initialUser = users.find((u) => u.id === record?.user_id);
   const t0 = tramoOf(record?.jornada);
@@ -77,6 +101,8 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, o
     note: str(record?.note),
   });
   const [reemplazo, setReemplazo] = useState<Rec | null>(null);
+  // Los bloques que deja sin docente salen del horario del año de la fecha de inicio.
+  const g = useBooks(ABSENCE_TABLES, [f.date_from]);
   const set = (k: keyof typeof f) => (v: string) =>
     setF((x) => {
       const next = { ...x, [k]: v };
@@ -119,7 +145,7 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, o
       course_rules: samePerson && Array.isArray(base.course_rules) ? base.course_rules : [],
     };
     const id = record?.id ?? newId('abs_');
-    const res = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id, expectedRev: record?.rev ?? 0, data: out }], { year }), record ? 'Ausencia guardada.' : 'Ausencia registrada.');
+    const res = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id, expectedRev: record?.rev ?? 0, data: out }]), record ? 'Ausencia guardada.' : 'Ausencia registrada.');
     if (!res) return;
     const saved = res[0]?.record as Rec | undefined;
     if (!record && f.kind === 'licencia' && saved) setReemplazo(saved);
@@ -132,6 +158,14 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, o
     <Modal title={record ? 'Editar ausencia' : 'Registrar ausencia'} onClose={onClose}>
       <div className="tf-form">
         <p className="note-box">{f.kind === 'licencia' ? HELP.licencia : HELP.otro}</p>
+        <OriginNote {...from} />
+        {!record && isClosedDate(f.date_from, from.active) ? (
+          <div className="alert info note-wide">
+            <span>
+              {f.date_from.slice(0, 4)} ya está cerrado: esta ausencia queda guardada en {from.active} y se cuenta en el año de sus fechas.
+            </span>
+          </div>
+        ) : null}
         <Fld label="Docente o funcionario/a">
           {(id) => (
             <>
@@ -199,6 +233,8 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, o
               <div className="alert info">
                 <User size={16} aria-hidden="true" /> Nombre libre (fuera de la nómina): se registrará sin cruce de horario.
               </div>
+            ) : !g.ready ? (
+              <p className="muted sm">Consultando el horario…</p>
             ) : affected.length ? (
               <div className="alert error">
                 <AlertTriangle size={16} aria-hidden="true" />
@@ -219,12 +255,12 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, o
       </div>
       <ModalFoot
         left={
-          record ? (
+          record && from.editable ? (
             <button
               className="btn danger"
               onClick={async () => {
                 if (!window.confirm('¿Eliminar la ausencia?')) return;
-                const ok = await run(() => sync.mutate([{ table: 'absences', op: 'delete', id: record.id, expectedRev: record.rev }], { year }), 'Ausencia eliminada.');
+                const ok = await run(() => sync.mutate([{ table: 'absences', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Ausencia eliminada.');
                 if (ok) onClose();
               }}
             >
@@ -233,7 +269,7 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, o
           ) : null
         }
       >
-        <button className="btn dark" onClick={() => void save()}>
+        <button className="btn dark" disabled={!from.editable} onClick={() => void save()}>
           Guardar
         </button>
       </ModalFoot>
@@ -247,10 +283,11 @@ type Modo = 'blocks' | 'full_period' | 'sin_reemplazo';
  * Ficha de una licencia o permiso: inicio, término, días y cómo se reemplaza durante todo el período
  * (por bloques en «Hoy», una persona todo el período o sin reemplazo).
  */
-export function ReplacementModal({ absence, users, isNew, year, onClose }: { absence: Rec; users: Rec[]; isNew?: boolean; year?: number; onClose: () => void }) {
+export function ReplacementModal({ absence, users, isNew, onClose }: { absence: Rec; users: Rec[]; isNew?: boolean; onClose: () => void }) {
   const { sync, run } = useApp();
   const [, setDay] = useSelectedDay();
   const [editing, setEditing] = useState(false);
+  const origin = useOrigin(absence);
   const person = users.find((u) => u.id === absence.user_id);
   const current = modeOf(absence);
   const [mode, setMode] = useState<Modo>(current);
@@ -260,7 +297,7 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
   const from = str(absence.date_from);
   const to = str(absence.date_to) || from;
 
-  if (editing) return <AbsenceEditor record={absence} users={users} defaultDate={from} year={year} onClose={onClose} />;
+  if (editing) return <AbsenceEditor record={absence} users={users} defaultDate={from} onClose={onClose} />;
 
   const save = async () => {
     const u = userByName(users, name);
@@ -272,7 +309,7 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
       data.replacement_user_id = '';
       data.replacement_name = '';
     }
-    const ok = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: absence.id, expectedRev: absence.rev, data }], { year }), 'Reemplazo guardado.');
+    const ok = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: absence.id, expectedRev: absence.rev, data }]), 'Reemplazo guardado.');
     if (ok) onClose();
   };
   const OPTIONS: { value: Modo; title: string; help: string }[] = [
@@ -288,6 +325,7 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
             <CheckIcon size={16} aria-hidden="true" /> Registrada. Indica cómo se reemplaza durante el período.
           </div>
         ) : null}
+        <OriginNote {...origin} />
         <div className="lic-ficha">
           <div className="stat">
             <b>{dayMonth2(from)}</b>
@@ -310,7 +348,7 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
         <div className="rp-opc">
           {OPTIONS.map((o) => (
             <label key={o.value} className={`rp-op${mode === o.value ? ' on' : ''}`}>
-              <input type="radio" name="rp-modo" checked={mode === o.value} onChange={() => setMode(o.value)} />
+              <input type="radio" name="rp-modo" disabled={!origin.editable} checked={mode === o.value} onChange={() => setMode(o.value)} />
               <span>
                 <b>{o.title}</b>
                 <small>{o.help}</small>
@@ -322,7 +360,7 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
           <Fld label="Nombre de quien reemplaza">
             {(id) => (
               <>
-                <input id={id} list={`${id}-dl`} value={name} autoComplete="off" placeholder="Ej.: reemplazante contratado" onChange={(e) => setName(e.target.value)} />
+                <input id={id} list={`${id}-dl`} value={name} disabled={!origin.editable} autoComplete="off" placeholder="Ej.: reemplazante contratado" onChange={(e) => setName(e.target.value)} />
                 <datalist id={`${id}-dl`}>
                   {users
                     .filter((u) => u.status !== 'inactive' && u.id !== absence.user_id)
@@ -338,9 +376,11 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
       <ModalFoot
         left={
           <>
-            <button className="btn" onClick={() => setEditing(true)}>
-              Editar fechas y datos
-            </button>
+            {origin.editable ? (
+              <button className="btn" onClick={() => setEditing(true)}>
+                Editar fechas y datos
+              </button>
+            ) : null}
             <button
               className="btn"
               onClick={() => {
@@ -354,7 +394,7 @@ export function ReplacementModal({ absence, users, isNew, year, onClose }: { abs
           </>
         }
       >
-        <button className="btn dark" onClick={() => void save()} disabled={mode === 'full_period' && !name.trim()}>
+        <button className="btn dark" onClick={() => void save()} disabled={!origin.editable || (mode === 'full_period' && !name.trim())}>
           <CheckIcon size={15} aria-hidden="true" /> Guardar
         </button>
       </ModalFoot>
