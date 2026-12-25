@@ -17,6 +17,8 @@ export type AttStatus = (typeof ATT_STATUSES)[number];
 export interface AttDay {
   st: AttStatus;
   note?: string;
+  /** Respaldo de una ausencia justificada (`ev_…`). */
+  just_ev?: string;
 }
 
 export interface AttTotals {
@@ -78,7 +80,8 @@ export function parseDays(v: unknown, month: string): Record<string, AttDay> {
     if (!ATT_STATUSES.includes(st as AttStatus)) throw validation(`Estado de asistencia inválido el día ${day}`, { field: 'days' });
     const note = typeof r!.note === 'string' ? r!.note.trim() : '';
     if (note.length > 200) throw validation('La nota de asistencia admite hasta 200 caracteres', { field: 'days' });
-    out[day] = { st: st as AttStatus, ...(note ? { note } : {}) };
+    const ev = st === 'J' && typeof r!.just_ev === 'string' && /^ev_[A-Za-z0-9_-]{1,80}$/.test(r!.just_ev) ? r!.just_ev : '';
+    out[day] = { st: st as AttStatus, ...(note ? { note } : {}), ...(ev ? { just_ev: ev } : {}) };
   }
   return out;
 }

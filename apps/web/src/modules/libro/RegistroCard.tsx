@@ -141,7 +141,7 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
           ) : null}
           {anulacion ? <p className="small error-text">Anulado: {str(anulacion.motivo)}</p> : null}
           {tipoDeEvento(e) === 'accidente' ? (
-            <a className="small" href={`#/registro/enfermeria/seguro/${encodeURIComponent(e.id)}`}>
+            <a className="small" href={`#/libro/enfermeria/seguro/${encodeURIComponent(e.id)}`}>
               Declaración del seguro escolar
             </a>
           ) : null}
