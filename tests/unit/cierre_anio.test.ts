@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { coreService } from '../../backends/api-core/src/service';
 import { libroService } from '../../backends/api-libro/src/service';
 import { materialService } from '../../backends/api-material/src/service';
+import { reopenYear } from '../../backends/shared/admin';
 import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
 import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
 import { createRouter, type ApiSuccess } from '../../backends/shared/router';
@@ -260,6 +261,37 @@ describe('admin.closeYear: cortes y reanudación', () => {
     cerrar('API_LIBRO');
     expect(envs.API_LIBRO.props.get('ACTIVE_YEAR')).toBe('2026');
     expect(data(cerrar('API_LIBRO'))).toMatchObject({ activeYear: 2027 });
+  });
+});
+
+describe('reabrirAnio (último recurso, desde el editor)', () => {
+  const SERVED = { API_CORE: ['DB_CORE', 'DB_GESTION'], API_LIBRO: ['DB_LIBRO'], API_MATERIAL: ['DB_MATERIAL'] } as Record<ServiceName, string[]>;
+  const reabrir = (s: ServiceName) => reopenYear(envs[s], envs[s].schema, SERVED[s]);
+  const guardar = (date: string) => post('API_LIBRO', 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: `sev_r${date.slice(0, 4)}`, expectedRev: 0, data: { ...EVENTO, date } }] });
+
+  it('deja todo en 2026, con efecto inmediato, y después se puede volver a cerrar', () => {
+    for (const s of SERVICES) cerrar(s);
+    // La lectura deja `_meta` congelado en caché: reabrir debe invalidarla.
+    expect(code(post('API_LIBRO', 'sync', { year: 2026, tables: ['student_events'] }))).toBe('OK');
+    for (const s of SERVICES) expect(reabrir(s).reopened).toBe(2026);
+    for (const s of SERVICES) expect(diag(s).activeYear).toBe(2026);
+    expect(code(guardar('2026-12-28'))).toBe('OK');
+    // Repetirlo no retrocede otro año.
+    for (const s of SERVICES) expect(() => reabrir(s)).toThrow('no consta un cierre de 2025');
+    for (const s of SERVICES) expect(data(cerrar(s))).toMatchObject({ activeYear: 2027, alreadyClosed: false, created: [] });
+    expect(libros('DB_LIBRO_2027')).toBe(1);
+  });
+
+  it('se niega si ya se trabajó en 2027', () => {
+    for (const s of SERVICES) cerrar(s);
+    expect(code(guardar('2027-03-04'))).toBe('OK');
+    seed('API_CORE', 'DB_CORE', 'students', [{ id: 'stu_1', course_id: 'crs_2a', status: 'activo', promoted_year: 2027 }]);
+    for (const s of ['API_LIBRO', 'API_CORE'] as const) {
+      const antes = props(s);
+      expect(() => reabrir(s)).toThrow('No se cambió nada');
+      expect(props(s)).toEqual(antes);
+    }
+    expect(diag('API_LIBRO').yearly.DB_LIBRO).toMatchObject({ 2026: 'congelado' });
   });
 });
 

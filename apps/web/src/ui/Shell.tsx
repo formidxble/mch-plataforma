@@ -21,7 +21,7 @@ import { Pme } from '../modules/gestion/Pme';
 import { Semana } from '../modules/gestion/Semana';
 import { SinClases } from '../modules/gestion/SinClases';
 import { useMaterialBadges } from '../modules/material/navBadges';
-import { useApp } from './context';
+import { useApp, useTables } from './context';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal } from './kit';
 import { match, navigate, useRoute } from './router';
@@ -268,7 +268,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                     <div className="side-saved">
                       <Cloud size={15} aria-hidden="true" />
                       <span className="side-label">
-                        <strong>Guardado en la plataforma · {info.activeYear + 1}</strong>
+                        <strong>
+                          Guardado en la plataforma · <AnioDotacion />
+                        </strong>
                         <small>Uso interno de UTP. Los datos se guardan en la base de la plataforma, con su sesión.</small>
                       </span>
                     </div>
@@ -386,4 +388,12 @@ function Palette({ items, onClose }: { items: NavItem[]; onClose: () => void }) 
       </ul>
     </Modal>
   );
+}
+
+/** Año de la dotación: el último planificado. Tras el cierre coincide con el año activo hasta que se prepare el siguiente. */
+function AnioDotacion() {
+  const { info } = useApp();
+  const t = useTables(['staffing_config']);
+  const years = (t.data.staffing_config ?? []).map((c) => Number(c.anio)).filter(Number.isInteger);
+  return <>{years.length ? Math.max(...years) : info.activeYear + 1}</>;
 }

@@ -141,6 +141,7 @@ const AGR_STATUS = [
   { value: 'no_cumplido', label: 'No cumplido' },
   { value: 'reprogramado', label: 'Reprogramado' },
 ];
+export const AGR_LABEL: Record<string, string> = Object.fromEntries(AGR_STATUS.map((x) => [x.value, x.label]));
 const AGR_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info'> = { pendiente: 'warn', en_proceso: 'info', cumplido: 'ok', no_cumplido: 'danger', reprogramado: 'neutral' };
 
 export function AgreementsList({ agreements, label }: { agreements: Rec[]; label?: (a: Rec) => string }) {

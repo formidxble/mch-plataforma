@@ -15,10 +15,10 @@ import { ApiError, validation } from './errors';
 import { hasPerm, isAdmin, type SessionClaims } from './jwt_auth';
 import type { ActionContext, ActionDef, ApiSuccess } from './router';
 import { quoteSheet } from './a1';
-import { bookPropertyKey, dataTables, type BookDef } from './schema';
-import { ENGINE_LIMITS, type HeadlessRecord, type MutateOp } from './sheets_engine';
+import { bookPropertyKey, dataTables, type BookDef, type HeadlessSchema } from './schema';
+import { ENGINE_LIMITS, HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp } from './sheets_engine';
 import { ACTIVE_YEAR_PROP, CLOSE_LOCK_PROP, closingInProgress, resolveActiveYear, santiagoYear } from './school_year';
-import type { DriveApi } from './types';
+import type { DriveApi, PropertyStore } from './types';
 
 export const BACKUP_PREFIX = 'respaldo_';
 export const DEFAULT_RETENTION_DAYS = 30;
@@ -285,6 +285,43 @@ function closeYear(ctx: ActionContext, u: SessionClaims, served: string[], opts:
       },
     };
   });
+}
+
+/**
+ * Último recurso si hay que volver atrás el mismo día: reabre en este servicio el año que se cerró. Solo se ejecuta desde
+ * el editor de Apps Script (`reabrirAnio`), porque editar `_meta` a mano no surte efecto mientras dure su caché (6 h).
+ * No borra nada: los libros del año nuevo quedan y se reutilizan al cerrar otra vez. Se niega si ya hay trabajo en ellos.
+ */
+export function reopenYear(deps: EngineDeps & { props: PropertyStore }, schema: HeadlessSchema, served: string[]): { reopened: number; books: string[] } {
+  const { props, clock } = deps;
+  const { year: active } = resolveActiveYear(props, schema, served, clock.now());
+  const y = active - 1;
+  let closed: { year?: number };
+  try {
+    closed = JSON.parse(props.get(CLOSE_BACKUP_PROP) ?? '{}') as { year?: number };
+  } catch {
+    closed = {};
+  }
+  if (closed.year !== y) throw validation(`El año activo es ${active} y aquí no consta un cierre de ${y}. No se cambió nada.`);
+  if (closingInProgress(props, clock.now())) throw validation('Hay un cierre en curso. Espere 7 minutos y repita. No se cambió nada.');
+  const open = (def: BookDef, year?: number) => {
+    const id = props.get(bookPropertyKey(def, year));
+    if (!id) throw validation(`Falta la propiedad ${bookPropertyKey(def, year)}. No se cambió nada.`);
+    return new HeadlessBook(def, id, deps, schema.engine);
+  };
+  const defs = served.map((k) => schema.books[k]).filter((b): b is BookDef => !!b);
+  const yearly = defs.filter((b) => b.sharding === 'yearly');
+  for (const b of yearly) {
+    open(b, y);
+    if (open(b, active).getMeta().globalRev > 0) throw validation(`Ya hay registros en ${b.key}_${active}: si se reabre ${y}, dejarían de verse. No se cambió nada.`);
+  }
+  const core = defs.find((b) => b.tables.students && b.sharding !== 'yearly');
+  if (core && (open(core).sync({ sinceRev: 0, tables: ['students'] }).changes.students?.upserts ?? []).some((s) => s.promoted_year === active)) {
+    throw validation(`Ya hay estudiantes con el paso de curso a ${active}: deshágalo antes en la plataforma («Corregir» → «Deshacer»). No se cambió nada.`);
+  }
+  for (const b of yearly) open(b, y).setReadonly(false);
+  props.set(ACTIVE_YEAR_PROP, String(y));
+  return { reopened: y, books: yearly.map((b) => `${b.key}_${y}`) };
 }
 
 function savedBackup(ctx: ActionContext, year: number, revs: string, drive: DriveApi): string {

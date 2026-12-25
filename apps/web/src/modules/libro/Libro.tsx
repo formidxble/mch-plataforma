@@ -10,10 +10,12 @@ import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
+import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
 import { EventForm } from './EventForm';
+import { Historial } from './Historial';
 import { Alertas, AgendarEntrevista, Inicio } from './Inicio';
 import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts';
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
@@ -54,7 +56,7 @@ function Vista({ path }: { path: string }) {
 
 const inScope = (courses: string[], id: string) => courses.includes('*') || courses.includes(id);
 const ordenCurso = (a: Rec, b: Rec) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name));
-const activos = (list: Rec[]) => list.filter((x) => x.status !== 'retirado');
+const activos = (list: Rec[]) => list.filter(estaActivo);
 
 function useStudents(): Rec[] {
   const { user } = useApp();
@@ -286,6 +288,7 @@ function Curso({ id }: { id: string }) {
 }
 
 const PAGINA = 120;
+const SITUACION: Record<string, string> = { retirado: 'Retirado', egresado: 'Egresado' };
 
 function Estudiantes() {
   const { user } = useApp();
@@ -296,10 +299,13 @@ function Estudiantes() {
   const [n, setN] = useState(PAGINA);
   const courses = (core.data.courses ?? []).filter((c) => inScope(user.courses, c.id) && c.status !== 'inactivo').sort(ordenCurso);
   const names = new Map(courses.map((c) => [c.id, str(c.name)]));
-  const all = activos(studentsT.data.students ?? []).filter((s) => inScope(user.courses, str(s.course_id)));
+  // Egresados y retirados quedan sin curso tras el paso de curso: solo los ve quien tiene acceso a todo el colegio.
+  const [fuera, setFuera] = useState(false);
+  const todos = user.courses.includes('*');
+  const all = (studentsT.data.students ?? []).filter((s) => estaActivo(s) !== fuera && inScope(user.courses, str(s.course_id)));
   const list = all.filter((s) => (!curso || s.course_id === curso) && coincideEstudiante(s, q)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
   return (
-    <Page title="Estudiantes" subtitle={`${all.length} en la matrícula`}>
+    <Page title="Estudiantes" subtitle={fuera ? `${all.length} egresados y retirados` : `${all.length} en la matrícula`}>
       <Status loading={studentsT.loading} error={studentsT.error} onRetry={() => void studentsT.refresh()} />
       <section className="lib-card">
         <div className="lib-filtros">
@@ -315,6 +321,11 @@ function Estudiantes() {
               </option>
             ))}
           </select>
+          {todos ? (
+            <label className="lib-check">
+              <input type="checkbox" checked={fuera} onChange={(e) => (setFuera(e.target.checked), setCurso(''), setN(PAGINA))} /> Egresados y retirados
+            </label>
+          ) : null}
           <span className="muted small">{list.length} {list.length === 1 ? 'resultado' : 'resultados'}</span>
         </div>
         <ul className="lib-est-lista">
@@ -324,7 +335,7 @@ function Estudiantes() {
                 <UserIcon size={16} aria-hidden="true" className="muted" />
                 <span className="nom">{nombreLista(s)}</span>
                 {s.rut ? <span className="muted small run">{str(s.rut)}</span> : null}
-                <span className="lib-pill">{names.get(str(s.course_id)) ?? ''}</span>
+                <span className="lib-pill">{fuera ? SITUACION[str(s.status)] : (names.get(str(s.course_id)) ?? '')}</span>
                 <ChevronRight size={16} aria-hidden="true" className="muted" />
               </a>
             </li>
@@ -344,7 +355,7 @@ function Estudiantes() {
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 function Estudiante({ id }: { id: string }) {
-  const { user, info, call, run, sync } = useApp();
+  const { user, info, run, sync } = useApp();
   const tables = visibleTables(user);
   const core = useTables(['courses', 'users']);
   const studentsT = useTables(['students']);
@@ -353,7 +364,6 @@ function Estudiante({ id }: { id: string }) {
   const [filtro, setFiltro] = useState<'todos' | TipoId>('todos');
   const [verAnulados, setVerAnulados] = useState(false);
   const [agendar, setAgendar] = useState(false);
-  const [archive, setArchive] = useState<{ year: number; data: Record<string, Rec[]> } | null>(null);
   const s = byId(studentsT.data.students ?? []).get(id);
   const users = byId(core.data.users ?? []);
   const course = byId(core.data.courses ?? []).get(str(s?.course_id));
@@ -386,10 +396,6 @@ function Estudiante({ id }: { id: string }) {
       : []),
     ...(!quick && (info.archivedYears ?? []).length ? [{ id: 'historial', label: 'Años anteriores' }] : []),
   ];
-  const loadYear = async (year: number) => {
-    const res = await run(() => call<{ year: number; tables: Record<string, Rec[]> }>('API_LIBRO', 'archive.read', { year, tables: ['student_events', 'agreements', 'grades', 'plans'], scope: { studentId: id } }));
-    if (res) setArchive({ year: res.year, data: res.tables });
-  };
 
   if (!s && !studentsT.loading) return <Page title="Estudiante">{<Empty>No se encontró el estudiante o no está en sus cursos.</Empty>}</Page>;
   const flags = obj(s?.flags);
@@ -401,7 +407,7 @@ function Estudiante({ id }: { id: string }) {
   return (
     <Page
       title={nombreLista(s)}
-      subtitle={[str(course?.name), s?.rut ? `RUN ${str(s.rut)}` : ''].filter(Boolean).join(' · ')}
+      subtitle={[str(course?.name) || (s && !estaActivo(s) ? SITUACION[str(s.status)] : ''), s?.rut ? `RUN ${str(s.rut)}` : ''].filter(Boolean).join(' · ')}
       actions={
         <>
           {!quick && can(user, 'libro.create_events') ? (
@@ -559,33 +565,13 @@ function Estudiante({ id }: { id: string }) {
       ) : null}
       {tab === 'asistencia' ? <Asistencia courseId={str(s?.course_id)} students={s ? [s] : []} attendance={libro.data.attendance ?? []} /> : null}
       {tab === 'notas' ? <Notas grades={mine('grades')} /> : null}
-      {tab === 'historial' ? (
-        <div>
-          <div className="row wrap">
-            {(info.archivedYears ?? []).map((y) => (
-              <button key={y} className={archive?.year === y ? '' : 'ghost'} onClick={() => void loadYear(y)}>
-                {y}
-              </button>
-            ))}
-          </div>
-          {archive ? (
-            <>
-              <h3>Registros {archive.year}</h3>
-              <Timeline scope="student" events={archive.data.student_events ?? []} users={users} />
-              <h3>Notas {archive.year}</h3>
-              <Notas grades={archive.data.grades ?? []} />
-            </>
-          ) : (
-            <p className="muted">Elija un año cerrado para consultarlo (queda registrado en la bitácora).</p>
-          )}
-        </div>
-      ) : null}
-      {tab === 'ficha' && s ? <FichaMatricula s={s} /> : null}
+      {tab === 'historial' && s ? <Historial s={s} users={users} courses={byId(core.data.courses ?? [])} /> : null}
+      {tab === 'ficha' && s ? <FichaMatricula s={s} courses={byId(core.data.courses ?? [])} /> : null}
     </Page>
   );
 }
 
-function FichaMatricula({ s }: { s: Rec }) {
+function FichaMatricula({ s, courses }: { s: Rec; courses: Map<string, Rec> }) {
   const titular = obj(obj(s.contacto).titular);
   const row = (label: string, value: ReactNode) => (
     <div>
@@ -600,7 +586,7 @@ function FichaMatricula({ s }: { s: Rec }) {
       {s.rut ? row('RUN', str(s.rut)) : null}
       {row('Apoderado(a)', str(titular.nombre))}
       {s.direccion ? row('Dirección', `${str(s.direccion)} ${str(s.comuna)}`.trim()) : null}
-      {row('Historial de cursos', (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).map((h) => `${str(h.anio)} ${str(h.curso)} (${str(h.situacion)})`).join(' · '))}
+      {row('Historial de cursos', historialDe(s, courses).map((h) => `${h.anio} ${h.curso} (${h.situacion})`).join(' · '))}
     </dl>
   );
 }

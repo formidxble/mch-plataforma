@@ -9,7 +9,7 @@ import { createRouter, santiagoYear, type ApiResponse } from '../../backends/sha
 import type { ServiceName } from '../../backends/shared/schema';
 import { HeadlessBook } from '../../backends/shared/sheets_engine';
 import type { GoogleTokenInfo, HttpClient } from '../../backends/shared/types';
-import { bootstrapService, createSimEnv, FakeMail, TEST_SECRET } from '../unit/simulator';
+import { bootstrapService, createServiceEnvs, createSimEnv, FakeMail, SERVICES, TEST_SECRET } from '../unit/simulator';
 
 export const CLIENT_ID = 'cliente-e2e.apps.googleusercontent.com';
 export const DOMAIN = 'example.cl';
@@ -25,10 +25,16 @@ export const FOLDERS = {
 /** "ID token" de prueba con forma de JWT: `e2e.<correo en base64url>.firma`. */
 export const idTokenFor = (email: string) => `e2e.${Buffer.from(email).toString('base64url')}.firma`;
 
-export function createBackend() {
-  const env = createSimEnv();
-  env.clock.t = Date.now();
-  const year = santiagoYear(env.clock.now());
+/**
+ * `separate`: cada servicio con sus propias propiedades, caché y lock, como en producción (hace falta para el cierre de
+ * año). `now`: fecha del servidor.
+ */
+export function createBackend({ now = Date.now(), separate = false }: { now?: number; separate?: boolean } = {}) {
+  const year = santiagoYear(now);
+  const shared = createSimEnv();
+  const envs = separate ? createServiceEnvs(year, now) : { API_CORE: shared, API_LIBRO: shared, API_MATERIAL: shared };
+  const env = envs.API_CORE;
+  env.clock.t = now;
   const mail = new FakeMail();
   const tokenInfo: GoogleTokenInfo = {
     fetch(idToken: string) {
@@ -40,26 +46,28 @@ export function createBackend() {
   };
   const http: HttpClient = { request: () => ({ status: 200, body: JSON.stringify({ choices: [{ message: { content: 'Síntesis de prueba generada por el simulador.' } }] }) }) };
 
-  env.props.set('JWT_SECRET', TEST_SECRET);
-  env.props.set('GOOGLE_CLIENT_ID', CLIENT_ID);
-  env.props.set('ALLOWED_DOMAIN', DOMAIN);
-  env.props.set('ACTIVE_YEAR', String(year));
-  env.props.set('GROQ_KEYS', 'clave-ficticia-e2e');
-  for (const [k, v] of Object.entries(FOLDERS)) env.props.set(k, v);
-  for (const s of ['API_CORE', 'API_LIBRO', 'API_MATERIAL'] as ServiceName[]) bootstrapService(env, s, year);
+  for (const s of SERVICES) {
+    const { props } = envs[s];
+    props.set('JWT_SECRET', TEST_SECRET);
+    props.set('GOOGLE_CLIENT_ID', CLIENT_ID);
+    props.set('ALLOWED_DOMAIN', DOMAIN);
+    props.set('ACTIVE_YEAR', String(year));
+    props.set('GROQ_KEYS', 'clave-ficticia-e2e');
+    for (const [k, v] of Object.entries(FOLDERS)) props.set(k, v);
+    if (!separate) bootstrapService(env, s, year);
+  }
 
-  const deps = { ...env };
   const logger = { error: () => {}, warn: () => {} };
   const routers = {
-    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps, logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail }) }),
-    API_LIBRO: createRouter({ service: 'API_LIBRO', version: 'e2e', schema: env.schema, deps, logger, ...libroService({ drive: () => env.drive, http: () => http, mail: () => mail }) }),
-    API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps, logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
+    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps: { ...envs.API_CORE }, logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail }) }),
+    API_LIBRO: createRouter({ service: 'API_LIBRO', version: 'e2e', schema: env.schema, deps: { ...envs.API_LIBRO }, logger, ...libroService({ drive: () => env.drive, http: () => http, mail: () => mail }) }),
+    API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps: { ...envs.API_MATERIAL }, logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
   };
 
   function book(key: string, y = year): HeadlessBook {
     const def = env.schema.books[key]!;
     const prop = def.sharding === 'yearly' ? `${key}_${y}_ID` : `${key}_ID`;
-    return new HeadlessBook(def, env.props.get(prop)!, env, env.schema.engine);
+    return new HeadlessBook(def, envs[def.ownerService].props.get(prop)!, env, env.schema.engine);
   }
   /** `y`: libro anual de otro año (debe existir: ver `addYear`). */
   function seed(bookKey: string, table: string, records: Record<string, unknown>[], y = year) {
@@ -80,7 +88,7 @@ export function createBackend() {
   function handle(service: ServiceName, body: string | undefined): ApiResponse {
     return routers[service].handlePost(body);
   }
-  return { env, year, mail, seed, edit, rows, addYear, handle };
+  return { env, envs, year, mail, seed, edit, rows, addYear, handle };
 }
 
 export type Backend = ReturnType<typeof createBackend>;

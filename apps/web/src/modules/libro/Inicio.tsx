@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
 import { absenceAlerts, dueSoon, interviewAgenda, interviewAgreement, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
+import { estaActivo } from '../../lib/pasoCurso';
 import { newId, type Rec } from '../../lib/sync';
 import { displayName } from '../../lib/session';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
@@ -189,7 +190,7 @@ export function Alertas() {
         <>
           <div className="stats">
             <div className="stat">
-              <strong>{(studentsT.data.students ?? []).filter((x) => x.status !== 'retirado').length}</strong>
+              <strong>{(studentsT.data.students ?? []).filter(estaActivo).length}</strong>
               <span>Estudiantes</span>
             </div>
             <div className="stat green">
@@ -367,7 +368,7 @@ export function AgendarEntrevista({ studentId, onClose }: { studentId?: string; 
   const [student, setStudent] = useState(studentId ?? '');
   const [f, setF] = useState({ date: todayIso(), time: '', motivo: '', with: 'Apoderado(a)' });
   const courseId = str(preset?.course_id) || course;
-  const list = (studentsT.data.students ?? []).filter((x) => x.course_id === courseId).sort((a, b) => studentName(a).localeCompare(studentName(b)));
+  const list = (studentsT.data.students ?? []).filter((x) => x.course_id === courseId && estaActivo(x)).sort((a, b) => studentName(a).localeCompare(studentName(b)));
   const ok = !!student && !!courseId && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && /^\d{2}:\d{2}$/.test(f.time) && f.motivo.trim() !== '';
   const save = async () => {
     const res = await run(

@@ -62,6 +62,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Reuniones (incluye paneo) | 🟡 | Hay pestaña «Paneo y reuniones»; falta el flujo completo |
 | PIE y planes (PAI, PACI, otros) | 🟡 | Hay planes; falta la vista PIE por curso |
 | Traspaso de curso y cierre de ciclo | ❌ | Solo se migraron 2 traspasos con análisis |
+| Cierre de año escolar y paso de curso | ✅ | «Mantenimiento → Año, respaldo y plataforma»: cierre reanudable de los 3 servicios, y paso de curso con propuesta por curso, excepciones por estudiante, vista previa y correcciones. «Años anteriores» en la ficha del estudiante muestra el curso, registros, acuerdos, asistencia, notas y documentos de ese año |
 | Riesgos por curso, resumen de curso, cursos sin reportes | ❌ | |
 | Reportes, presentaciones y exportaciones (PPT/PDF) | ❌ | |
 | Prebásica (evaluación propia) | ❌ | |

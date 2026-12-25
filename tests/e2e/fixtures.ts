@@ -17,17 +17,20 @@ window.google = { accounts: { id: {
   disableAutoSelect: function () {}
 } } };`;
 
-export function todayParts(): { today: string; weekday: number } {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export function todayParts(at = new Date()): { today: string; weekday: number } {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
   const [y, m, d] = today.split('-').map(Number);
   const wd = new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay();
   return { today, weekday: wd === 0 ? 7 : wd };
 }
 
-export const test = base.extend<{ backend: Backend; login: (who: string) => Promise<void> }>({
-  backend: async ({ page }, use) => {
-    const backend = createBackend();
-    const { today, weekday } = todayParts();
+/** `simulador`: `now` fija la fecha del servidor y del navegador; `separate`, un juego de propiedades por servicio. */
+export const test = base.extend<{ simulador: { now?: number; separate?: boolean }; backend: Backend; login: (who: string) => Promise<void> }>({
+  simulador: [{}, { option: true }],
+  backend: async ({ page, simulador }, use) => {
+    const backend = createBackend(simulador);
+    if (simulador.now) await page.clock.install({ time: simulador.now });
+    const { today, weekday } = todayParts(new Date(simulador.now ?? Date.now()));
     seedSchool(backend, today, weekday);
     await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
     await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)$/, async (route) => {
