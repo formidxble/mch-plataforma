@@ -15,7 +15,7 @@ import { newId, type MutateOp, type Rec, type SyncClient } from '../../lib/sync'
 import { downloadBytes } from '../../lib/descarga';
 import { str, useApp } from '../../ui/context';
 import { Badge, Modal, TextInput } from '../../ui/kit';
-import { fileName } from './cargaParts';
+import { enviarLotes, fileName } from './cargaParts';
 import { ImportDialog } from './Importar';
 import { MantPage, Note, numOrNull, PanelTitle } from './parts';
 import { LinkUsers } from './Resumen';
@@ -30,14 +30,6 @@ async function traerAnio(sync: SyncClient, anio: number) {
   const [configs, teachers, assignments, sessions] = BACKUP_TABLES.map((t) => sync.select(t)) as [Rec[], Rec[], Rec[], Rec[]];
   const delAnio = (rows: Rec[]) => rows.filter((r) => Number(r.anio) === anio);
   return { cfg: delAnio(configs)[0], teachers: delAnio(teachers), assignments: delAnio(assignments), sessions: delAnio(sessions), conDatos: aniosConDatos(configs, teachers, assignments, sessions) };
-}
-
-/** Envía los lotes en orden y avisa cuántos registros van confirmados. */
-async function enviarLotes(sync: SyncClient, lots: MutateOp[][], onSent: (registros: number) => void) {
-  for (const lot of lots) {
-    await sync.mutate(lot);
-    onSent(lot.length);
-  }
 }
 
 export function Sistema() {

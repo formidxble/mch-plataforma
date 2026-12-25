@@ -68,6 +68,11 @@ export function createBackend() {
   function rows(bookKey: string, table: string, y = year) {
     return book(bookKey, y).sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? [];
   }
+  /** Reemplaza un registro sembrado, sobre su revisión vigente. */
+  function edit(bookKey: string, table: string, id: string, data: Record<string, unknown>, y = year) {
+    const cur = rows(bookKey, table, y).find((r) => r.id === id);
+    book(bookKey, y).mutate([{ table, op: 'upsert' as const, id, expectedRev: cur?.rev ?? 0, data }], { userId: 'usr_semilla' });
+  }
   /** Crea los libros anuales de API_CORE de otro año, sin cambiar el año activo. */
   function addYear(y: number) {
     bootstrapService(env, 'API_CORE', y);
@@ -75,7 +80,7 @@ export function createBackend() {
   function handle(service: ServiceName, body: string | undefined): ApiResponse {
     return routers[service].handlePost(body);
   }
-  return { env, year, mail, seed, rows, addYear, handle };
+  return { env, year, mail, seed, edit, rows, addYear, handle };
 }
 
 export type Backend = ReturnType<typeof createBackend>;

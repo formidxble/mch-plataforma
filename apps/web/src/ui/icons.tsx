@@ -51,7 +51,7 @@ import {
   ShieldCheck,
   SquarePlus,
   FilePenLine,
-  Landmark,
+  DoorOpen,
   SlidersHorizontal,
   SquareUser,
   type LucideIcon,
@@ -102,7 +102,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   fet: SlidersHorizontal,
   horarioscurso: CalendarDays,
   horariodocente: SquareUser,
-  ocupacion: Landmark,
+  ocupacion: DoorOpen,
   entrega: FilePenLine,
   // Clases y Material (mismos íconos que la plataforma publicada)
   miplan: ClipboardList,

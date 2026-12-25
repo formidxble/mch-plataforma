@@ -98,7 +98,10 @@ const APP_OF: Record<string, string> = {
   'PIE (decreto 170)': 'Mantenimiento',
   'Cursos, sedes y bloques': 'Mantenimiento',
   'Actividades no lectivas': 'Mantenimiento',
+  'Parámetros y FET': 'Mantenimiento',
+  'Horarios por curso': 'Mantenimiento',
   'Horario del docente': 'Mantenimiento',
+  'Ocupación de espacios': 'Mantenimiento',
   'Entrega de carga': 'Mantenimiento',
 };
 

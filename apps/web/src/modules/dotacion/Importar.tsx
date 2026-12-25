@@ -99,7 +99,7 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
 }
 
 /** Botón que abre un archivo y lo deja listo para revisar antes de importar. */
-function FileButton({ label, accept, primary, onText }: { label: string; accept: string; primary?: boolean; onText: (text: string, name: string) => void }) {
+export function FileButton({ label, accept, primary, onText }: { label: string; accept: string; primary?: boolean; onText: (text: string, name: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -125,6 +125,9 @@ function FileButton({ label, accept, primary, onText }: { label: string; accept:
 const isSpreadsheet = (name: string) => /\.(xlsx?|ods)$/i.test(name);
 const SPREADSHEET_ERR = 'La plataforma no lee archivos de Excel: guarde cada hoja como CSV (Archivo → Descargar → CSV) o use el JSON que exporta esta utilidad.';
 
+/** Lee una carga; los libros de Excel se rechazan con una explicación. */
+export const planDeArchivo = (text: string, name: string, allowed: readonly string[], fallback: string): ImportPlan => (isSpreadsheet(name) ? { parts: [], errors: [SPREADSHEET_ERR] } : readImport(text, allowed, fallback));
+
 export function Importar() {
   const s = useStaffing();
   const { info } = useApp();
@@ -135,8 +138,7 @@ export function Importar() {
   const def = IMPORTS.find((i) => i.table === table)!;
 
   const open = (title: string, text: string, name: string, allowed: readonly string[], fallback: string, y?: number) => {
-    const plan = isSpreadsheet(name) ? { parts: [], errors: [SPREADSHEET_ERR] } : readImport(text, allowed, fallback);
-    setDialog({ title, plan, ...(y ? { year: y } : {}) });
+    setDialog({ title, plan: planDeArchivo(text, name, allowed, fallback), ...(y ? { year: y } : {}) });
   };
   const exportDotacion = () => {
     const json = exportTables({ staffing_config: s.cfg ? [s.cfg] : [], staffing_teachers: s.teachers, staffing_assignments: s.assignments });
@@ -197,7 +199,11 @@ export function Importar() {
         <p className="m-p">Si distribuye los horarios en otro programa, use esta utilidad para preparar los datos y para revisar el resultado:</p>
         <ol className="m-ol">
           <li>
-            <strong>FET</strong> (libre): en <strong>Parámetros y FET</strong> exporte el archivo <code>.fet</code>, ábralo y genere en FET, e importe aquí el resultado.
+            <strong>FET</strong> (libre): en{' '}
+            <button className="m-link" onClick={() => navigate('/mantenimiento/fet')}>
+              <strong>Parámetros y FET</strong>
+            </button>{' '}
+            exporte el archivo <code>.fet</code>, ábralo y genere en FET, e importe ahí mismo el resultado.
           </li>
           <li>
             Otro programa: exporte la lista de clases (curso, asignatura, docente, horas, sala y franja) desde{' '}

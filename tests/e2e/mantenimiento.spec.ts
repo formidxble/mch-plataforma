@@ -305,4 +305,159 @@ test.describe('mantenimiento', () => {
     expect(del('staffing_assignments', 2028).every((a) => ids.has(a.docente_id as string))).toBe(true);
     await expect(page.getByRole('combobox', { name: 'Año', exact: true })).toHaveValue('2028');
   });
+
+  const sesiones = (backend: import('./backend').Backend) => backend.rows('DB_CORE', 'staffing_sessions').map((x) => ({ unidad: x.unidad, dia: x.dia, p: x.p, len: x.len, fijo: x.fijo === true }));
+
+  test('horarios por curso: ubicar, ver por qué no cabe, fijar, mover y quitar', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'staffing_sessions', [{ id: 'sts_mat', anio: 2027, unidad: 'A:sta_mat', dia: 1, p: 0, len: 2, fijo: false }]);
+    await login('utp');
+    await page.goto('./#/mantenimiento/horarios');
+    await expect(page.getByLabel('Curso', { exact: true })).toHaveValue('1MA');
+    await expect(page.getByText('2 de 27 h ubicadas')).toBeVisible();
+    const lado = page.getByRole('complementary', { name: 'Por ubicar' });
+    const len = lado.getByRole('button', { name: /^Lenguaje.*faltan 6 h/ });
+    await len.click();
+    await expect(lado.getByRole('button', { name: '2 h', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Martes, bloque 1: 1° Medio A ya tiene Matemática a esa hora.' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Lunes, bloque 2: El bloque cruzaría un recreo.' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Lunes, bloque 1: Disponible.' }).click();
+    await expect(page.getByText('Bloque ubicado.')).toBeVisible();
+    await expect.poll(() => sesiones(backend)).toContainEqual({ unidad: 'A:sta_len_a', dia: 0, p: 0, len: 2, fijo: false });
+    // Sigue elegida mientras falten horas y advierte el mismo día.
+    await expect(lado.getByRole('button', { name: /^Lenguaje.*faltan 4 h/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Lunes, bloque 3: Disponible, pero ya hay un bloque/ })).toBeEnabled();
+    await lado.getByRole('button', { name: /^Lenguaje/ }).click();
+
+    const tabla = page.getByRole('table', { name: 'Horario de 1° Medio A' });
+    await tabla.getByRole('button', { name: /^Lenguaje/ }).first().click();
+    const dlg = page.getByRole('dialog', { name: 'Lenguaje' });
+    await expect(dlg.getByText('Lunes, bloque 1 al 2', { exact: false })).toBeVisible();
+    await dlg.getByRole('button', { name: 'Fijar' }).click();
+    await expect.poll(() => sesiones(backend).find((x) => x.unidad === 'A:sta_len_a')?.fijo).toBe(true);
+    await tabla.getByRole('button', { name: /^Lenguaje/ }).first().click();
+    await dlg.getByRole('button', { name: 'Mover' }).click();
+    await page.getByRole('button', { name: 'Viernes, bloque 5: Disponible.' }).click();
+    await expect.poll(() => sesiones(backend).filter((x) => x.unidad === 'A:sta_len_a')).toEqual([{ unidad: 'A:sta_len_a', dia: 4, p: 4, len: 2, fijo: true }]);
+    await tabla.getByRole('button', { name: /^Lenguaje/ }).first().click();
+    await dlg.getByRole('button', { name: 'Quitar' }).click();
+    await expect.poll(() => sesiones(backend).filter((x) => x.unidad === 'A:sta_len_a')).toEqual([]);
+  });
+
+  test('horarios por curso: sin clases, generar todo, Resumen, vaciar y Excel', async ({ page, login, backend }) => {
+    await login('utp');
+    await page.goto('./#/mantenimiento/horarios');
+    await page.getByRole('button', { name: 'Bloques sin clases' }).click();
+    await page.getByRole('button', { name: 'Miércoles, bloque 1: sin clases' }).click();
+    await expect.poll(() => (config(backend) as unknown as { cursos: { sin_clases: string[] }[] }).cursos[0]!.sin_clases).toEqual(['2-0']);
+    await page.getByRole('button', { name: 'Bloques sin clases' }).click();
+
+    await page.getByRole('button', { name: 'Generar automáticamente' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Generar automáticamente' });
+    await dlg.getByRole('button', { name: 'Generar', exact: true }).click();
+    await expect(dlg.getByText('(27 h)', { exact: false })).toBeVisible();
+    await dlg.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    await expect(page.getByText('27 de 27 h ubicadas')).toBeVisible();
+    expect(sesiones(backend).some((x) => x.dia === 2 && x.p === 0)).toBe(false);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel Oficial' }).click();
+    expect((await download).suggestedFilename()).toBe('Horarios 2027 oficial.xlsx');
+
+    await page.goto('./#/mantenimiento/resumen');
+    await expect(page.locator('.m-stat', { hasText: 'horas ubicadas en horarios' })).toContainText('27/27');
+    await expect(page.locator('.m-stat', { hasText: 'choques de horario' })).toContainText('0');
+
+    await goTo(page, 'Horarios por curso');
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Vaciar' }).click();
+    await expect(page.getByText('0 de 27 h ubicadas')).toBeVisible();
+    expect(sesiones(backend)).toEqual([]);
+  });
+
+  test('ocupación de espacios: uso del espacio elegido y resumen', async ({ page, login, backend }) => {
+    const cfg = backend.rows('DB_CORE', 'staffing_config')[0]!;
+    const cursos = (cfg.cursos as Record<string, unknown>[]).map((c, i) => ({ ...c, sala: `s${i + 1}` }));
+    const { rev, id, ...data } = cfg;
+    void rev;
+    backend.edit('DB_CORE', 'staffing_config', id, { ...data, cursos });
+    backend.seed('DB_CORE', 'staffing_sessions', [{ id: 'sts_len1', anio: 2027, unidad: 'A:sta_len_a', dia: 0, p: 0, len: 2, fijo: false }]);
+    await login('utp');
+    await page.goto('./#/mantenimiento/ocupacion');
+    await expect(page.getByLabel('Espacio')).toHaveValue('s1');
+    const panel = page.getByRole('region', { name: 'Ocupación de Sala 1' });
+    await expect(panel.getByText('Uso: 2 h pedagógicas por semana')).toBeVisible();
+    await expect(panel.getByRole('row', { name: /08:00–09:30.*1° Medio A.*Lenguaje/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^Sala 1 Sede Matriz Sala de clases 1° Medio A 2 +2$/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Gimnasio' }).click();
+    await expect(page.getByText('Capacidad: 2 curso(s) a la vez')).toBeVisible();
+    await expect(page.getByText('No hay bloques en este horario todavía.')).toBeVisible();
+  });
+
+  test('parámetros y FET: reglas, condiciones por docente, exportar y traer el resultado (con un corte)', async ({ page, login, backend }) => {
+    await login('utp');
+    await page.goto('./#/mantenimiento/fet');
+    const ventanas = page.getByLabel('Horas libres (ventanas) por semana, máximo por docente');
+    await expect(ventanas).toHaveValue('6');
+    await ventanas.fill('4');
+    await ventanas.blur();
+    await expect.poll(() => (config(backend) as unknown as { fet?: Record<string, unknown> }).fet?.ventanas).toBe(4);
+    // Vaciar «Repartir…» vuelve a su valor por defecto, también a la vista.
+    const repartir = page.getByLabel('Repartir una asignatura en días distintos (importancia %)');
+    await repartir.fill('');
+    await repartir.blur();
+    await expect(repartir).toHaveValue('95');
+    const dias = page.getByLabel('Días máx. por semana de Ana María Prueba Ejemplo');
+    await dias.fill('4');
+    await dias.blur();
+    const ana = () => backend.rows('DB_CORE', 'staffing_teachers').find((t) => t.id === 'stt_ana')!;
+    await expect.poll(() => (ana().fet as Record<string, unknown> | undefined)?.dias_max).toBe(4);
+
+    // «No disponible» se edita en la ficha y no pierde lo demás.
+    await page.getByRole('button', { name: 'Editar a Ana María Prueba Ejemplo' }).click();
+    const ficha = page.getByRole('dialog', { name: 'Editar docente' });
+    await ficha.getByRole('button', { name: 'Agregar horario no disponible' }).click();
+    await ficha.getByRole('group', { name: 'No disponible 1' }).getByLabel('Día').selectOption('4');
+    await ficha.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByRole('row', { name: /Ana María Prueba Ejemplo/ })).toContainText('Vi 08:00–13:00');
+    expect(ana()).toMatchObject({ fet: { dias_max: 4 }, no_disponible: [{ dia: 4, ini: '08:00', fin: '13:00' }] });
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Exportar a FET (.fet)' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('Horarios 2027.fet');
+    await expect(page.getByText('Última exportación a FET en esta sesión', { exact: false })).toBeVisible();
+    const xml = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8');
+    // Resultado simulado: FET agrega la hora de cada actividad.
+    const inicio = (id: number) => {
+      const c = [...xml.matchAll(/<ConstraintActivityPreferredStartingTimes>[\s\S]*?<\/ConstraintActivityPreferredStartingTimes>/g)].map((m) => m[0]).find((x) => x.includes(`<Activity_Id>${id}</Activity_Id>`))!;
+      const ops = [...c.matchAll(/<Preferred_Starting_Day>(.*?)<\/Preferred_Starting_Day><Preferred_Starting_Hour>(.*?)</g)];
+      const [, d, h] = ops[id % ops.length]!;
+      return `<ConstraintActivityPreferredStartingTime><Activity_Id>${id}</Activity_Id><Preferred_Day>${d}</Preferred_Day><Preferred_Hour>${h}</Preferred_Hour></ConstraintActivityPreferredStartingTime>`;
+    };
+    const n = xml.match(/<Activity>/g)!.length;
+    const res = xml.replace('</Time_Constraints_List>', `${Array.from({ length: n }, (_, i) => inicio(i + 1)).join('')}</Time_Constraints_List>`);
+    const corte = await cortar(page, (b) => b.includes('"mutate"') && b.includes('staffing_sessions'));
+    await page.getByLabel('Importar resultado de FET').setInputFiles({ name: 'x_data_and_timetable.fet', mimeType: 'application/xml', buffer: Buffer.from(res) });
+    const dlg = page.getByRole('dialog', { name: 'Importar resultado de FET' });
+    await dlg.getByRole('button', { name: `Aplicar ${n} bloques` }).click();
+    await expect(dlg.getByRole('alert')).toContainText(`se confirmaron 0 de ${n} cambios`);
+    corte.activo = false;
+    await dlg.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByText(`${n} bloques de FET en los horarios por curso.`)).toBeVisible();
+    expect(sesiones(backend)).toHaveLength(n);
+    expect(sesiones(backend).reduce((t, x) => t + (x.len as number), 0)).toBe(27);
+
+    // Orientación (1 h) se fija en otro lugar después de exportar: se avisa antes de aplicar y no queda con horas de más.
+    const ori = backend.rows('DB_CORE', 'staffing_sessions').find((x) => x.unidad === 'A:sta_ori_a')!;
+    const { rev: _rev, id: oriId, ...datos } = ori;
+    const p = ori.p === 0 ? 1 : 0;
+    backend.edit('DB_CORE', 'staffing_sessions', oriId, { ...datos, p, fijo: true });
+    await page.getByLabel('Importar resultado de FET').setInputFiles({ name: 'x_data_and_timetable.fet', mimeType: 'application/xml', buffer: Buffer.from(res) });
+    await expect(dlg.getByText('Una asignación queda con diferencias por bloques fijados u horas cambiadas después de exportar')).toBeVisible();
+    await expect(dlg.getByRole('listitem').filter({ hasText: /^Orientación \(1° Medio A\): no se aplica/ })).toBeVisible();
+    await dlg.getByRole('button', { name: `Aplicar ${n - 1} bloques` }).click();
+    await expect(page.getByText('Una asignación quedó con diferencias: revise Horarios por curso.', { exact: false })).toBeVisible();
+    expect(sesiones(backend).filter((x) => x.unidad === 'A:sta_ori_a')).toEqual([{ unidad: 'A:sta_ori_a', dia: ori.dia, p, len: 1, fijo: true }]);
+    expect(sesiones(backend).reduce((t, x) => t + (x.len as number), 0)).toBe(27);
+  });
 });
