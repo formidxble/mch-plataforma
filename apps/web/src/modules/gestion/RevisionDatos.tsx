@@ -85,7 +85,8 @@ export function RevisionDatos() {
   const bySev = pool.filter((f) => !sev || f.severity === sev);
   const shown = bySev.filter((f) => !group || f.group === group);
   const count = (s: Severity) => pool.filter((f) => f.severity === s).length;
-  const groupCount = (g: Group) => bySev.filter((f) => f.group === g).length;
+  // Las pestañas por tipo de dato muestran siempre el total (como la plataforma publicada); la lista combina ambos filtros.
+  const groupCount = (g: Group) => pool.filter((f) => f.group === g).length;
 
   const toggleIgnore = (f: Finding) => {
     const next = new Set(ignored);
@@ -158,7 +159,7 @@ export function RevisionDatos() {
       </div>
       <div className="pills" role="group" aria-label="Tipo de dato">
         <button className={`pill${group === null ? ' on' : ''}`} aria-pressed={group === null} onClick={() => setGroup(null)}>
-          Todo <span className="cnt">{bySev.length}</span>
+          Todo <span className="cnt">{pool.length}</span>
         </button>
         {GROUPS.filter((g) => groupCount(g) > 0 || group === g).map((g) => (
           <button key={g} className={`pill${group === g ? ' on' : ''}`} aria-pressed={group === g} onClick={() => setGroup(g)}>
@@ -188,7 +189,7 @@ export function RevisionDatos() {
         </ul>
         {shown.length > limit ? (
           <button className="btn sm rev-more" onClick={() => setLimit((n) => n + 60)}>
-            Mostrar más ({shown.length - limit})
+            Mostrar {Math.min(60, shown.length - limit)} más (quedan {shown.length - limit})
           </button>
         ) : null}
       </div>

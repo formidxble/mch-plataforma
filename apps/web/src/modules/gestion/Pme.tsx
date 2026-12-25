@@ -278,7 +278,7 @@ export function Pme() {
               ) : (
                 <tr>
                   <td colSpan={cols.length + 1} className="gvac">
-                    {projects.length ? 'No hay tareas con estos filtros.' : 'Aún no hay proyectos. Cárgalos en Mantenimiento → Cargas masivas, o crea el primero.'}
+                    {projects.length ? 'No hay tareas con estos filtros.' : 'Aún no hay proyectos. Cárgalos en Mantenimiento → Importar planillas, o crea el primero.'}
                   </td>
                 </tr>
               )}

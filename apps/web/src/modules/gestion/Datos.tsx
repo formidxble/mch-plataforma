@@ -3,17 +3,21 @@
  * «Datos y conexión», Funcionarios, Cursos, Espacios, Matriz fija y Semanas lectivas, con buscador y columnas
  * ordenables. Edita según los permisos de cada tabla (el servidor vuelve a verificarlos).
  */
-import { ArrowDownUp, Eye, Mail, Plus, User } from 'lucide-react';
+import { ChevronsUpDown, Eye, Mail, Plus, User } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { repeatedPairs } from '../../lib/choques';
 import { estamentosOf, fullName, shortName } from '../../lib/revisionDatos';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { useViewProfile } from '../../lib/vista';
+import { buildXlsx, type Sheet, tableRows } from '../../lib/xlsx';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { Fld, ModalFoot, Seg } from './ActForm';
+import { setVerComo } from './docente/Docente';
 import { Ficha } from './Personal';
+import { RepetidosModal } from './Repetidos';
 import { DATOS_TAB_KEY } from './RevisionDatos';
 import './tramites.css';
 
@@ -74,7 +78,7 @@ function DataTable({ rows, cols, onOpen, extra, label }: { rows: Rec[]; cols: Co
               {cols.map((c, i) => (
                 <th key={c.label} className={c.className} aria-sort={sort?.i === i ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                   <button className="th-sort" onClick={() => setSort((s) => (s?.i === i ? { i, dir: s.dir === 1 ? -1 : 1 } : { i, dir: 1 }))}>
-                    {c.label} <ArrowDownUp size={10} aria-hidden="true" />
+                    {c.label} <ChevronsUpDown size={11} aria-hidden="true" />
                   </button>
                 </th>
               ))}
@@ -117,7 +121,7 @@ export function Datos() {
   const g = useTables(['schedule_blocks', 'weekly_matrix', 'school_weeks', 'calendar_events']);
   const [tab, setTabState] = useState<Tab>(() => {
     const t = sessionStorage.getItem(DATOS_TAB_KEY) as Tab | null;
-    return t && t in TAB_LABEL ? t : 'funcionarios';
+    return t && t in TAB_LABEL ? t : 'datos';
   });
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -208,7 +212,7 @@ export function Datos() {
       </div>
       <Status loading={core.loading || g.loading} error={core.error ?? g.error} onRetry={() => void Promise.all([core.refresh(), g.refresh()])} />
 
-      {tab === 'datos' ? <DatosConexion events={g.data.calendar_events ?? []} onPreview={preview} /> : null}
+      {tab === 'datos' ? <DatosConexion events={g.data.calendar_events ?? []} users={users} onPreview={preview} /> : null}
       {tab === 'funcionarios' ? (
         <DataTable
           label="Funcionarios"
@@ -296,68 +300,182 @@ export function Datos() {
 
 /* ---------- Datos y conexión ---------- */
 
-function DatosConexion({ events, onPreview }: { events: Rec[]; onPreview: () => void }) {
+/** Tablas que entran en «Descargar base unificada», con el nombre de su hoja. */
+const BASE_TABLES: [string, string][] = [
+  ['users', 'Funcionarios'],
+  ['courses', 'Cursos'],
+  ['spaces', 'Espacios'],
+  ['school_weeks', 'Semanas lectivas'],
+  ['weekly_matrix', 'Matriz fija'],
+  ['schedule_blocks', 'Horario'],
+  ['calendar_events', 'Calendario'],
+  ['absences', 'Ausencias'],
+  ['leave_requests', 'Solicitudes'],
+  ['class_suspensions', 'Cursos sin clases'],
+  ['space_bookings', 'Reservas de espacios'],
+  ['pme_projects', 'Proyectos PME'],
+  ['pme_tasks', 'Tareas PME'],
+];
+
+function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec[]; onPreview: () => void }) {
   const { user, info, sync, logout, toast } = useApp();
   useSyncExternalStore(
     (cb) => sync.subscribeActivity(cb),
     () => sync.getActivityVersion(),
   );
+  const [verComo, setVer] = useState(() => {
+    try {
+      return sessionStorage.getItem('mch:ver-como') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [repetidos, setRepetidos] = useState(false);
+  const [historial, setHistorial] = useState(false);
+  const [busy, setBusy] = useState('');
   const pending = sync.pendingRequests();
   const last = sync.lastSyncAt();
-  // Eventos que aparecen dos veces el mismo día: como hito del calendario (INFO) y como actividad de otra sección.
-  const repeated = useMemo(() => {
-    const key = (e: Rec) => `${str(e.date)}|${norm(str(e.title)).trim()}`;
-    const info = new Set(events.filter((e) => e.section === 'INFO').map(key));
-    return events.filter((e) => e.section !== 'INFO' && info.has(key(e))).length;
-  }, [events]);
-  const syncNow = async () => {
+  const pairs = useMemo(() => repeatedPairs(events), [events]);
+  const imports = can(user, 'core.imports');
+  const people = users.filter((u) => u.status !== 'inactive').sort(byName);
+  const groups = [
+    ['users', 'courses', 'spaces'],
+    ['schedule_blocks', 'weekly_matrix', 'school_weeks', 'calendar_events', 'absences'],
+  ];
+  const syncNow = async (full = false) => {
+    setBusy(full ? 'reload' : 'sync');
     try {
-      await Promise.all([sync.sync(['users', 'courses', 'spaces']), sync.sync(['schedule_blocks', 'weekly_matrix', 'school_weeks', 'calendar_events', 'absences'])]);
-      toast('Sincronizado.', 'ok');
+      await Promise.all(groups.map((t) => sync.sync(t, { full })));
+      toast(full ? 'Datos recargados desde la Hoja.' : 'Sincronizado.', 'ok');
     } catch {
       toast('No se pudo sincronizar. Revisa la conexión.', 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+  const download = async () => {
+    setBusy('xlsx');
+    try {
+      // Cada tabla por separado: si el rol no puede leer alguna, el libro sale con las demás.
+      const ok = await Promise.allSettled(BASE_TABLES.map(([t]) => sync.sync([t])));
+      const sheets: Sheet[] = [];
+      BASE_TABLES.forEach(([t, label], i) => {
+        if (ok[i]!.status === 'fulfilled') sheets.push({ name: label, rows: tableRows(sync.select(t)) });
+      });
+      const now = new Date();
+      const stamp = now.toLocaleString('es-CL');
+      sheets.unshift({
+        name: 'LEEME',
+        rows: [
+          ['Base unificada de Actividades · Colegio Marina de Chile'],
+          [`Descargada el ${stamp} por ${user.email} (año escolar ${info.activeYear}).`],
+          ['Una hoja por tabla, con los registros vigentes que tu rol puede ver. Los campos con listas van en formato JSON.'],
+          ['Es un respaldo de consulta: para cargar cambios usa Mantenimiento → Importar planillas (agrega y actualiza por id; no borra nada).'],
+          [],
+          ['Hoja', 'Tabla', 'Registros'],
+          ...sheets.map((s) => [s.name, BASE_TABLES.find(([, l]) => l === s.name)?.[0] ?? '', s.rows.length - 1]),
+        ],
+      });
+      const bytes = buildXlsx(sheets);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `base-unificada-${now.toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`Base descargada (${sheets.length - 1} hojas).`, 'ok');
+    } catch {
+      toast('No se pudo armar la base. Revisa la conexión.', 'error');
+    } finally {
+      setBusy('');
     }
   };
   return (
     <div className="cfg-grid">
       <div className="card g-card">
-        <div className="g-ch"><h3>
-          <User size={15} aria-hidden="true" /> Vista docente
-        </h3></div>
+        <div className="g-ch">
+          <h3>
+            <User size={16} aria-hidden="true" /> Vista docente
+          </h3>
+        </div>
         <p className="muted sm">
-          Lo que ve cada docente al entrar con su correo: <b>Mi día</b>, <b>Mi semana</b> y <b>Permisos</b>. Cambia el perfil de vista a «Docente» para verla como ellos (también desde el pie del menú).
+          Lo que ve cada docente al entrar con su correo: <b>Mi día</b>, <b>Mi semana</b>, <b>Pedir espacio</b> y <b>Permisos</b>. Elige a una persona para verla como ella.
         </p>
+        <label className="cfg-fld">
+          <span>Ver como</span>
+          <select
+            value={verComo}
+            onChange={(e) => {
+              setVer(e.target.value);
+              setVerComo(e.target.value);
+            }}
+          >
+            <option value="">Mi propia ficha</option>
+            {people.map((u) => (
+              <option key={u.id} value={u.id}>
+                {shortName(u)}
+              </option>
+            ))}
+          </select>
+        </label>
         <button className="btn dark wide" onClick={onPreview}>
           <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
         </button>
       </div>
       <div className="card g-card">
-        <div className="g-ch"><h3>Respaldo y cargas</h3></div>
+        <div className="g-ch">
+          <h3>Base de datos unificada</h3>
+        </div>
         <p className="muted sm">
-          Los datos viven en las Hojas de Google del colegio. Las cargas masivas (horarios, calendario, nóminas) y los respaldos se hacen en <b>Mantenimiento</b>; nada se borra: lo eliminado queda marcado.
+          Las tablas de Actividades se descargan en <b>un solo libro .xlsx</b> (una hoja por tabla + un LEEME). Guárdalo como respaldo o revísalo en Excel; para sumar cambios, cárgalos en Mantenimiento.
         </p>
-        {can(user, 'core.imports') ? (
-          <button className="btn wide" onClick={() => navigate('/admin/importar')}>
-            Cargas masivas
-          </button>
-        ) : null}
-        {user.role === 'admin' ? (
-          <button className="btn wide" onClick={() => navigate('/admin/sistema')}>
-            Sistema y respaldos
-          </button>
-        ) : null}
-      </div>
-      <div className="card g-card">
-        <div className="g-ch"><h3>Limpieza del calendario</h3></div>
-        <p className="muted sm">
-          <b>{repeated} evento{repeated === 1 ? '' : 's'}</b> aparece{repeated === 1 ? '' : 'n'} dos veces el mismo día: como hito del calendario y como actividad de la semana.
-        </p>
-        <button className="btn wide" onClick={() => navigate('/revision-datos')}>
-          Revisar en Revisión de datos
+        <button className="btn dark wide" disabled={busy === 'xlsx'} onClick={() => void download()}>
+          {busy === 'xlsx' ? 'Armando la base…' : 'Descargar base unificada (.xlsx)'}
         </button>
+        {imports ? (
+          <button className="btn wide" onClick={() => navigate('/admin/importar')}>
+            Actualizar / agregar a la base
+          </button>
+        ) : null}
+        <p className="muted sm">
+          Agrega las filas nuevas y actualiza las que tienen el mismo id. <b>No borra nada</b>: lo que ya está en la plataforma y no viene en el archivo se conserva.
+        </p>
       </div>
       <div className="card g-card">
-        <div className="g-ch"><h3>Conexión</h3></div>
+        <div className="g-ch">
+          <h3>Agregar desde archivos originales</h3>
+        </div>
+        <p className="muted sm">
+          Opcional. Para incorporar datos desde las planillas antiguas del colegio: base de horarios, Calendario Anual o Semanal, o los listados de docentes y asistentes del Mineduc (.csv) para los cumpleaños. El formato se revisa antes de cargar y nada se duplica.
+        </p>
+        {imports ? (
+          <button className="btn wide" onClick={() => navigate('/admin/importar')}>
+            <Plus size={15} aria-hidden="true" /> Elegir archivo original
+          </button>
+        ) : (
+          <p className="muted sm">Las cargas las hace la administración en Mantenimiento → Importar planillas.</p>
+        )}
+      </div>
+      <div className="card g-card">
+        <div className="g-ch">
+          <h3>Limpieza del calendario</h3>
+        </div>
+        <p className="muted sm">
+          <b>
+            {pairs.length} evento{pairs.length === 1 ? '' : 's'}
+          </b>{' '}
+          aparece{pairs.length === 1 ? '' : 'n'} dos veces el mismo día: como hito del mensual y como actividad de la semana.
+        </p>
+        {can(user, 'core.gestion_edit') ? (
+          <button className="btn wide" disabled={!pairs.length} onClick={() => setRepetidos(true)}>
+            Revisar y unir repetidos
+          </button>
+        ) : null}
+      </div>
+      <div className="card g-card">
+        <div className="g-ch">
+          <h3>Conexión</h3>
+        </div>
         <p className="cfg-ok">
           <span className={`dot ${pending ? 'amber' : 'green'}`} aria-hidden="true" /> {pending ? 'Sincronizando…' : 'Conectado a Google Sheets (nube)'}
         </p>
@@ -368,35 +486,93 @@ function DatosConexion({ events, onPreview }: { events: Rec[]; onPreview: () => 
           {last ? ` · Última sincronización ${new Date(last).toLocaleTimeString('es-CL')}` : ''}
         </p>
         <div className="row wrap">
-          <button className="btn" onClick={() => void syncNow()}>
+          <button className="btn" disabled={!!busy} onClick={() => void syncNow()}>
             Sincronizar ahora
           </button>
+          <button className="btn" onClick={() => setHistorial(true)}>
+            Estado e historial de guardado
+          </button>
+          <button className="btn" disabled={!!busy} onClick={() => void syncNow(true)}>
+            Recargar todo desde la Hoja
+          </button>
           <button className="btn" onClick={() => logout()}>
-            Cerrar sesión
+            Cerrar sesión y borrar datos de este equipo
           </button>
         </div>
       </div>
       <div className="card g-card">
-        <div className="g-ch"><h3>Roles</h3></div>
+        <div className="g-ch">
+          <h3>Roles</h3>
+        </div>
         <p className="muted sm">
-          <b>admin</b>: todo, incluida la configuración y las cargas. <b>directivo/UTP</b>: eventos, ausencias, reemplazos y planificación. <b>docente</b>: su día, su semana y sus solicitudes. Los permisos se administran en Mantenimiento → Usuarios y permisos.
+          <b>admin</b>: todo, incluida la configuración y las cargas. <b>directivo/UTP</b>: eventos, ausencias, reemplazos y planificación. <b>docente</b>: su día, su semana y sus solicitudes. Los permisos se administran en Mantenimiento → <b>Usuarios y permisos</b>.
         </p>
-        {can(user, 'core.users') ? (
-          <button className="btn" onClick={() => navigate('/admin/usuarios')}>
-            Usuarios y permisos
-          </button>
-        ) : null}
       </div>
       {can(user, 'core.audit') ? (
         <div className="card g-card cfg-wide">
-          <div className="g-ch"><h3>Ingresos a la plataforma</h3></div>
-          <p className="muted sm">Registra quién entró y cuándo, junto con cada cambio. Solo la administración lo ve.</p>
-          <button className="btn" onClick={() => navigate('/admin/bitacora')}>
-            Ver últimos ingresos
-          </button>
+          <div className="g-ch">
+            <h3>Ingresos a la plataforma</h3>
+          </div>
+          <p className="muted sm">Registra quién entró y cuándo (una fila por visita, sin el contenido de los registros). Solo la administración lo ve.</p>
+          <div>
+            <button className="btn" onClick={() => navigate('/admin/bitacora')}>
+              Ver últimos ingresos
+            </button>
+          </div>
         </div>
       ) : null}
+      {repetidos ? <RepetidosModal pairs={pairs} onClose={() => setRepetidos(false)} /> : null}
+      {historial ? <HistorialModal onClose={() => setHistorial(false)} /> : null}
     </div>
+  );
+}
+
+/** «Estado e historial de guardado»: solicitudes de esta sesión al servidor y su resultado. */
+function HistorialModal({ onClose }: { onClose: () => void }) {
+  const { sync } = useApp();
+  useSyncExternalStore(
+    (cb) => sync.subscribeActivity(cb),
+    () => sync.getActivityVersion(),
+  );
+  const log = sync.history();
+  const pending = sync.pendingRequests();
+  const last = sync.lastSyncAt();
+  const fails = log.filter((e) => !e.ok).length;
+  return (
+    <Modal title="Estado e historial de guardado" onClose={onClose}>
+      <p className="cfg-ok">
+        <span className={`dot ${pending ? 'amber' : fails ? 'red' : 'green'}`} aria-hidden="true" />
+        {pending ? `${pending} solicitud${pending === 1 ? '' : 'es'} en curso` : 'Todo guardado'}
+        {last ? <span className="muted sm"> · última respuesta {new Date(last).toLocaleTimeString('es-CL')}</span> : null}
+      </p>
+      <p className="muted sm">Cada cambio se guarda de inmediato en la Hoja de Google; si otra persona editó el mismo registro, se avisa y se recarga. El historial es de esta pestaña.</p>
+      {log.length === 0 ? (
+        <p className="muted sm">Aún no hay solicitudes en esta sesión.</p>
+      ) : (
+        <div className="tbl-wrap">
+          <table className="adm-tbl cfg-log">
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Acción</th>
+                <th>Tablas</th>
+                <th>Resultado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {log.map((e, i) => (
+                <tr key={i}>
+                  <td>{new Date(e.at).toLocaleTimeString('es-CL')}</td>
+                  <td>{e.kind === 'mutate' ? `Guardado (${e.count ?? 1} cambio${e.count === 1 ? '' : 's'})` : 'Sincronización'}</td>
+                  <td className="muted sm">{e.tables.join(', ')}</td>
+                  <td className={e.ok ? undefined : 'sin-r'}>{e.ok ? 'OK' : e.error || 'Error'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
   );
 }
 

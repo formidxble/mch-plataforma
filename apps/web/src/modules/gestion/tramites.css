@@ -123,7 +123,8 @@ dialog.modal button.btn.danger {
   align-items: center;
   gap: 7px;
   min-height: 0;
-  padding: 7px 13px;
+  padding: 6px 13px;
+  line-height: 1.25;
   border-radius: 999px;
   background: #fff;
   border: 1px solid var(--line);
@@ -217,14 +218,23 @@ dialog.modal button.btn.danger {
 .act .pfil select {
   width: auto;
   min-width: 74px;
-  min-height: 34px;
+  min-height: 32px;
   padding: 0 10px;
+  border-radius: 12px;
 }
 .pchk {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+/* La casilla de la Gantt va sin recuadro (semana.css define otra .pchk con borde). */
+.act .pfil .pchk {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
 }
 .pchk input {
   width: 18px;
@@ -678,6 +688,9 @@ dialog.modal:has(.tf-form) .tf-foot {
 .tram-page .g-card {
   margin: 0;
 }
+.tram-page > .pills {
+  margin: 0;
+}
 .act .row {
   display: flex;
   align-items: center;
@@ -779,6 +792,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 26px;
   padding: 0 4px 2px;
   font-size: 14px;
   font-weight: 500;
@@ -797,8 +811,8 @@ dialog.modal:has(.tf-form) .tf-foot {
   min-width: 26px;
   padding: 1px 7px;
   border-radius: 99px;
-  background: var(--soft);
-  color: var(--muted);
+  background: #eceef1;
+  color: #555;
   font-size: 11px;
   font-weight: 600;
   text-align: center;
@@ -808,15 +822,16 @@ dialog.modal:has(.tf-form) .tf-foot {
   display: block;
   width: 100%;
   min-height: 0;
-  padding: 3px 8px;
+  margin-top: 3px;
+  padding: 3px 7px;
   border: 0;
-  border-left: 3px solid var(--navy);
-  border-radius: 6px;
+  border-left: 3px solid #4f7bd6;
+  border-radius: 7px;
   box-shadow: none;
-  background: #e8eefb;
-  color: var(--navy);
-  font-size: 12.5px;
-  font-weight: 500;
+  background: #e6eefc;
+  color: #1f3f86;
+  font-size: 12px;
+  font-weight: 400;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -824,15 +839,15 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 .act button.lic-chip.lic,
 .act button.lic-chip.lic:hover:not(:disabled) {
-  border-left-color: #e11d48;
-  background: #ffe4e6;
-  color: #9f1239;
+  border-left-color: #e0676c;
+  background: #ffe9e9;
+  color: #8f1d22;
 }
 .act button.lic-chip.otra,
 .act button.lic-chip.otra:hover:not(:disabled) {
-  border-left-color: #64748b;
-  background: #eef2f7;
-  color: #334155;
+  border-left-color: #8a919e;
+  background: var(--soft);
+  color: #4b5260;
 }
 .act button.lic-chip:hover:not(:disabled) {
   filter: brightness(0.97);
@@ -858,7 +873,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   text-align: left;
 }
 .act div.lic-row {
-  grid-template-columns: minmax(140px, 1.3fr) minmax(110px, 1fr) auto minmax(0, 1.4fr) auto;
+  grid-template-columns: 18px minmax(140px, 1.3fr) minmax(110px, 1fr) auto minmax(0, 1.4fr) auto;
 }
 .act .g-card > .lic-row:last-child {
   border-bottom: 0;
@@ -930,7 +945,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   font-weight: 700;
 }
 .adm-tbl td.sm {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
 }
 .adm-tbl tfoot th,
@@ -969,6 +984,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
 }
 .act button.lnk:hover:not(:disabled) {
   text-decoration: underline;
@@ -1118,6 +1134,28 @@ dialog.modal:has(.tf-form) .tf-foot {
 .cfg-wide {
   grid-column: 1 / -1;
 }
+.cfg-fld {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cfg-fld select {
+  width: 100%;
+  color: var(--ink);
+  font-size: 14px;
+}
+.cfg-grid .row.wrap {
+  gap: 8px;
+}
+.cfg-grid .row.wrap .btn {
+  min-height: 0;
+  padding: 8px 14px;
+  font-size: 13.5px;
+}
+.act .dot.red {
+  background: #e11d48;
+}
 .cfg-ok {
   display: flex;
   align-items: center;
@@ -1184,9 +1222,21 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 .rev-kn {
   grid-column: 1 / -1;
-  font-size: 44px;
+  font-size: 46px;
   font-weight: 400;
-  line-height: 1;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+/* La tarjeta elegida se compacta en una fila (ícono, rótulo y número), como en la plataforma publicada. */
+.act button.rev-kpi.on {
+  grid-template-columns: auto auto auto;
+  grid-template-rows: 1fr;
+  justify-content: start;
+  column-gap: 14px;
+}
+.rev-kpi.on .rev-kn {
+  grid-column: auto;
+  margin-left: 12px;
 }
 .rev-card.g-card {
   padding: 0;
@@ -1231,9 +1281,9 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 .rev-ok {
   margin: 0;
-  padding: 22px;
-  color: var(--ok);
-  font-weight: 600;
+  padding: 48px 22px;
+  color: var(--ink);
+  text-align: center;
 }
 
 /* ---------- Pie del menú: sincronización y acciones pendientes ---------- */
@@ -1288,22 +1338,25 @@ button.side-pend:hover:not(:disabled) {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--navy);
 }
 .pend-list .cnt {
   padding: 1px 8px;
   border-radius: 99px;
-  background: var(--soft);
-  font-size: 11px;
+  background: #eceef1;
+  color: #3b414c;
+  font-size: 12px;
   letter-spacing: 0;
 }
 button.pend-i,
 button.pend-i:hover:not(:disabled) {
   display: grid;
+  justify-content: stretch;
+  justify-items: start;
   gap: 2px;
   width: 100%;
   min-height: 0;

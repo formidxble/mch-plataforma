@@ -114,6 +114,17 @@ export function newId(prefix: string): string {
 
 type Listener = () => void;
 
+/** Entrada del historial de guardado (pie del menú y Datos y nóminas → Conexión). */
+export interface SyncLogEntry {
+  at: number;
+  kind: 'sync' | 'mutate';
+  tables: string[];
+  ok: boolean;
+  /** Cambios enviados (solo `mutate`). */
+  count?: number;
+  error?: string;
+}
+
 export class SyncClient {
   private readonly states = new Map<string, BookState>();
   private readonly loaded = new Map<string, Promise<void>>();
@@ -125,6 +136,8 @@ export class SyncClient {
   private lastOk = 0;
   private readonly activity = new Set<Listener>();
   private activityVersion = 0;
+  /** Últimas solicitudes al servidor (memoria de la pestaña; se pierde al recargar). */
+  private readonly log: SyncLogEntry[] = [];
 
   constructor(
     private readonly api: ApiClient,
@@ -165,6 +178,23 @@ export class SyncClient {
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  private record(entry: Omit<SyncLogEntry, 'at' | 'ok'>, p: Promise<unknown>): void {
+    p.then(
+      () => this.pushLog({ ...entry, at: Date.now(), ok: true }),
+      (err: unknown) => this.pushLog({ ...entry, at: Date.now(), ok: false, error: err instanceof Error ? err.message : String(err) }),
+    );
+  }
+
+  private pushLog(e: SyncLogEntry): void {
+    this.log.unshift(e);
+    this.log.length = Math.min(this.log.length, 40);
+  }
+
+  /** Historial reciente de sincronizaciones y guardados, del más nuevo al más antiguo. */
+  history(): SyncLogEntry[] {
+    return [...this.log];
   }
 
   private track<T>(p: Promise<T>): Promise<T> {
@@ -222,18 +252,23 @@ export class SyncClient {
     return this.states.get(key)?.tables[table]?.[id];
   }
 
-  /** Carga la caché local (pinta de inmediato) y luego pide el delta al servidor. */
-  async sync(tables: string[], opts: { year?: number } = {}): Promise<void> {
+  /**
+   * Carga la caché local (pinta de inmediato) y luego pide el delta al servidor. Con `full`, pide las tablas
+   * completas (sinceRev 0) y reemplaza la copia local: «Recargar todo desde la Hoja».
+   */
+  async sync(tables: string[], opts: { year?: number; full?: boolean } = {}): Promise<void> {
     const { loc, key, year } = this.resolve(tables, opts.year);
     await this.ensureLoaded(key);
-    const flightKey = `${key}|${[...tables].sort().join(',')}`;
+    const flightKey = `${key}|${[...tables].sort().join(',')}${opts.full ? '|full' : ''}`;
     const running = this.inflight.get(flightKey);
     if (running) return running;
     const p = (async () => {
       const state = this.states.get(key) ?? emptyState();
       if (this.states.get(key) === undefined) this.commit(key, state);
-      const sinceRev = sinceRevFor(state, tables);
-      const { data } = await this.track(this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) }));
+      const sinceRev = opts.full ? 0 : sinceRevFor(state, tables);
+      const req = this.track(this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) }));
+      this.record({ kind: 'sync', tables }, req);
+      const { data } = await req;
       this.commit(key, applySync(this.states.get(key) ?? emptyState(), tables, data));
     })().finally(() => this.inflight.delete(flightKey));
     this.inflight.set(flightKey, p);
@@ -253,7 +288,9 @@ export class SyncClient {
     const { loc, key, year } = this.resolve(tables, opts.year);
     await this.ensureLoaded(key);
     try {
-      const { data } = await this.track(this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) }));
+      const req = this.track(this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) }));
+      this.record({ kind: 'mutate', tables, count: ops.length }, req);
+      const { data } = await req;
       this.commit(key, applyMutation(this.states.get(key) ?? emptyState(), data.results));
       return data.results;
     } catch (err) {

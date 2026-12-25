@@ -125,6 +125,27 @@ describe('SyncClient', () => {
     expect(codes).toEqual(['AUTH_EXPIRED']);
   });
 
+  it('«Recargar todo» pide la tabla completa y el historial registra sincronizaciones y guardados', async () => {
+    const { api, calls } = fakeApi((_s, b) =>
+      b.action === 'mutate'
+        ? { ok: false, error: { code: 'VALIDATION', message: 'falta el nombre' } }
+        : { ok: true, rev: 5, data: res(5, { users: { upserts: [rec('usr_1', 5)], deletes: [] } }, { full: (b.payload as { sinceRev: number }).sinceRev === 0 }) },
+    );
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await sync.sync(['users']);
+    await sync.sync(['users'], { full: true });
+    expect(calls.map((c) => (c.body.payload as { sinceRev: number }).sinceRev)).toEqual([0, 0]);
+    await sync.mutate([{ table: 'users', op: 'upsert', id: 'usr_2', expectedRev: 0, data: {} }]).catch(() => {});
+    await Promise.resolve();
+    const h = sync.history();
+    expect(h.map((e) => [e.kind, e.ok])).toEqual([
+      ['mutate', false],
+      ['sync', true],
+      ['sync', true],
+    ]);
+    expect(h[0]).toMatchObject({ tables: ['users'], count: 1, error: 'falta el nombre' });
+  });
+
   it('la caché local se limpia por completo', async () => {
     const store = new MemoryStore();
     const { api } = fakeApi(() => ({ ok: true, rev: 1, data: res(1, { users: { upserts: [rec('usr_1', 1)], deletes: [] } }, { full: true }) }));

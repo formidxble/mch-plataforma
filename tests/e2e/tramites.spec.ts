@@ -114,7 +114,11 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await login('utp');
     await goTo(page, 'Datos y nóminas');
     await expect(page.getByRole('heading', { name: 'Configuración' })).toBeVisible();
+    // Abre en «Datos y conexión», como la plataforma publicada.
+    await expect(page.getByRole('tab', { name: 'Datos y conexión' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: 'Descargar base unificada (.xlsx)' })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Funcionarios/ })).toContainText('7');
+    await page.getByRole('tab', { name: /Funcionarios/ }).click();
     await expect(page.getByRole('columnheader', { name: 'Cumpleaños' })).toBeVisible();
     await page.getByRole('searchbox', { name: 'Buscar en Funcionarios' }).fill('paula');
     await expect(page.locator('.adm-tbl tbody tr')).toHaveCount(1);
@@ -160,5 +164,25 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await items.first().getByRole('button', { name: 'Restaurar' }).click();
     await expect(items).toHaveCount(0);
     await expect(page.getByText('✓ Nada pendiente en esta selección.')).toBeVisible();
+
+    // Con un indicador elegido, las pestañas por tipo de dato siguen mostrando el total.
+    await page.getByRole('button', { name: 'Ver pendientes' }).click();
+    const todo = page.getByRole('button', { name: /^Todo/ });
+    const total = await todo.innerText();
+    await page.getByRole('button', { name: /Errores\s+de datos/ }).click();
+    await expect(todo).toHaveText(total);
+  });
+
+  test('Datos y conexión: base unificada en .xlsx e historial de guardado', async ({ page, login }) => {
+    await login('utp');
+    await goTo(page, 'Datos y nóminas');
+    await expect(page.getByLabel('Ver como')).toHaveValue('');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar base unificada (.xlsx)' }).click()]);
+    expect(download.suggestedFilename()).toMatch(/^base-unificada-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    await expect(page.getByText(/Base descargada \(\d+ hojas\)/)).toBeVisible();
+    await page.getByRole('button', { name: 'Estado e historial de guardado' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Estado e historial de guardado' });
+    await expect(dlg).toContainText('Todo guardado');
+    await expect(dlg.locator('tbody tr').first()).toContainText('Sincronización');
   });
 });
