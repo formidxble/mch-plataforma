@@ -236,8 +236,62 @@ describe('delta sync(sinceRev) y CacheService', () => {
     env.sheets.resetCounters();
     const delta = book.sync({ sinceRev: 1, tables: ['student_events', 'agreements', 'course_events'] });
     expect(env.sheets.calls.batchGet).toBe(1);
-    expect(env.sheets.batchGetLog[0]).toEqual(["'agreements'"]);
+    expect(env.sheets.batchGetLog[0]).toEqual(["'agreements'!A1:P1", "'agreements'!A2:P2"]);
     expect(Object.keys(delta.changes)).toEqual(['agreements']);
+  });
+
+  it('agrupa filas contiguas, deduplica revisiones y respeta bajas y visibilidad', () => {
+    book.mutate(['a', 'b', 'c', 'd', 'e'].map(id => upsert('sev_' + id, 0)), ADMIN);
+    book.mutate([upsert('sev_a', 1), upsert('sev_b', 1)], ADMIN);
+    book.mutate([upsert('sev_a', 2), { table: 'student_events', id: 'sev_e', op: 'delete', expectedRev: 1 }], ADMIN);
+    env.sheets.resetCounters();
+    const delta = book.sync({ tables: ['student_events'], sinceRev: 1, filter: (_, r) => r.id === 'sev_b' ? null : r });
+    expect(env.sheets.batchGetLog).toEqual([["'student_events'!A1:R1", "'student_events'!A2:R3", "'student_events'!A6:R6"]]);
+    expect(delta.changes.student_events?.upserts.map(r => [r.id, r.rev])).toEqual([['sev_a', 3]]);
+    expect(delta.changes.student_events?.deletes).toEqual(['sev_b', 'sev_e']);
+  });
+
+  it('si no hay historial continuo o expira la caché, conserva todos los cambios', () => {
+    book.mutate([upsert('sev_a', 0)], ADMIN);
+    book.mutate(Array.from({ length: 129 }, (_, i) => upsert('sev_' + i, 0)), ADMIN);
+    book.mutate([upsert('sev_a', 1)], ADMIN);
+    for (const cold of [false, true]) {
+      if (cold) book.invalidateCache();
+      env.sheets.resetCounters();
+      const delta = book.sync({ tables: ['student_events'], sinceRev: 1 });
+      expect(delta.changes.student_events?.upserts).toHaveLength(130);
+      expect(env.sheets.batchGetLog.flat()).toContain("'student_events'");
+    }
+  });
+
+  it('si una fila cambió de posición descarta las lecturas parciales', () => {
+    book.mutate([upsert('sev_a', 0), upsert('sev_b', 0)], ADMIN);
+    book.mutate([upsert('sev_b', 1)], ADMIN);
+    env.sheets.poke(book.spreadsheetId, 'student_events', 3, 1, 'sev_c');
+    env.sheets.resetCounters();
+    const delta = book.sync({ tables: ['student_events'], sinceRev: 1 });
+    expect(env.sheets.batchGetLog[1]).toEqual(["'student_events'"]);
+    expect(delta.changes.student_events?.upserts.map(r => r.id)).toEqual(['sev_c']);
+  });
+
+  it('combina varias tablas en una llamada y mantiene el resultado al vaciar la caché', () => {
+    book.mutate([upsert('sev_a', 0), upsert('sev_b', 0)], ADMIN);
+    book.mutate([upsert('sev_b', 1), { table: 'agreements', op: 'upsert', id: 'agr_1', expectedRev: 0, data: { text: 'x' } }], ADMIN);
+    book.mutate([upsert('sev_b', 2, { summary: 'último' })], ADMIN);
+    env.sheets.resetCounters();
+    const req = { tables: ['agreements', 'student_events'], sinceRev: 1 };
+    const delta = book.sync(req);
+    expect(env.sheets.batchGetLog).toEqual([["'agreements'!A1:P1", "'agreements'!A2:P2", "'student_events'!A1:R1", "'student_events'!A3:R3"]]);
+    book.invalidateCache();
+    expect(book.sync(req)).toEqual(delta);
+  });
+
+  it('no omite cambios anteriores a la ventana de 16 revisiones', () => {
+    book.mutate([upsert('sev_a', 0)], ADMIN);
+    for (let i = 0; i < 17; i++) book.mutate([upsert('sev_' + i, 0)], ADMIN);
+    env.sheets.resetCounters();
+    expect(book.sync({ sinceRev: 1, tables: ['student_events'] }).changes.student_events?.upserts).toHaveLength(17);
+    expect(env.sheets.batchGetLog).toEqual([["'student_events'"]]);
   });
 
   it('si las tablas pedidas no cambiaron, responde unchanged con el rev nuevo', () => {

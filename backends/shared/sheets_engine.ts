@@ -19,7 +19,7 @@
  * puede saltarse filas en `sync`. Las altas huérfanas que queden se resuelven leyendo la última fila de
  * cada `id` (última escritura gana) y quedan para la compactación semanal.
  */
-import { columnRange, parseRowSpan, quoteSheet, rowRange } from './a1';
+import { columnLetter, columnRange, parseRowSpan, quoteSheet, rowRange } from './a1';
 import { CACHE_TTL_SECONDS, getLarge, putLarge, removeLarge } from './cache';
 import { ApiError, validation } from './errors';
 import { dataTables, type BookDef, type EngineConfig, type TableDef } from './schema';
@@ -105,7 +105,14 @@ interface MetaEntry {
   value: CellValue;
 }
 
+// Solo en caché. Cada entrada representa un lote completo confirmado bajo el lock.
+interface RecentBatch {
+  rev: number;
+  rows: { table: string; row: number; id: string }[];
+}
+
 interface MetaState {
+  recent?: RecentBatch[];
   entries: Record<string, MetaEntry>;
   globalRev: number;
   tableRevs: Record<string, number>;
@@ -168,15 +175,13 @@ export class HeadlessBook {
     const toRead = full ? tables : tables.filter((t) => (meta.tableRevs[t.name] ?? Number.MAX_SAFE_INTEGER) > sinceRev);
     if (toRead.length === 0) return { unchanged: true, full: false, rev, changes: {} };
 
-    const ranges = toRead.map((t) => quoteSheet(t.name));
-    const res = this.deps.sheets.batchGet(this.spreadsheetId, ranges);
+    const res = this.readChanges(toRead, full ? 0 : sinceRev, meta);
     const changes: Record<string, TableChanges> = {};
 
     toRead.forEach((table, i) => {
-      const rows = this.parseTable(table, res[i]?.values);
+      const rows = this.parseTable(table, res[i], full ? 0 : sinceRev);
       const out: TableChanges = { upserts: [], deletes: [] };
       for (const { record } of rows.values()) {
-        if (!full && record.rev <= sinceRev) continue;
         if (record.deleted_at !== '') {
           if (!full) out.deletes.push(record.id);
           continue;
@@ -190,6 +195,55 @@ export class HeadlessBook {
     });
 
     return { unchanged: false, full, rev, changes };
+  }
+
+  /** Una sola llamada para las filas cambiadas. Si falta parte del historial, se usa la lectura normal. */
+  private readChanges(tables: TableDef[], since: number, meta: MetaState): CellValue[][][] {
+    const readAll = () => this.deps.sheets.batchGet(this.spreadsheetId, tables.map(t => quoteSheet(t.name)))
+      .map(r => r.values ?? []);
+    if (!since || !meta.recent) return readAll();
+    const batches = meta.recent.filter(b => b.rev > since);
+    if (batches.length !== meta.globalRev - since || batches.some((b, i) => b.rev !== since + i + 1)) return readAll();
+
+    const ranges: string[] = [];
+    const plans = tables.map(t => {
+      const rows = new Map<number, { id: string; rev: number }>();
+      for (const batch of batches) {
+        for (const item of batch.rows) {
+          if (item.table === t.name) rows.set(item.row, { id: item.id, rev: batch.rev });
+        }
+      }
+      const sorted = [...rows.keys()].sort((a, b) => a - b);
+      const start = ranges.length;
+      ranges.push(rowRange(t.name, 1, 0, t.columns.length - 1));
+      for (let i = 0; i < sorted.length; i++) {
+        const first = sorted[i]!;
+        while (i + 1 < sorted.length && sorted[i + 1] === sorted[i]! + 1) i++;
+        ranges.push(`${quoteSheet(t.name)}!A${first}:${columnLetter(t.columns.length - 1)}${sorted[i]}`);
+      }
+      return { t, start, end: ranges.length, expected: sorted.map(r => rows.get(r)!) };
+    });
+    // Limitar el largo de la URL de batchGet cuando se editan muchas filas dispersas.
+    if (ranges.length > 32 || plans.some(p => !p.expected.length)) return readAll();
+    let parts: ValueRange[];
+    try {
+      parts = this.deps.sheets.batchGet(this.spreadsheetId, ranges);
+    } catch (err) {
+      // Una compactación puede dejar un rango fuera de la grilla.
+      if (!/grid limits|exceeds grid|fuera de la grilla/i.test(String(err))) throw err;
+      return readAll();
+    }
+    const result: CellValue[][][] = [];
+    for (const { t, start, end, expected } of plans) {
+      const values = parts.slice(start, end).flatMap(p => p.values ?? []);
+      // Una restauración o un cambio concurrente puede haber desplazado las filas.
+      if (values.length !== expected.length + 1 || expected.some(({ id, rev }, i) => {
+        const row = values[i + 1]!;
+        return cell(row, t.col.id) !== id || toInt(cell(row, t.col.rev)) !== rev;
+      })) return readAll();
+      result.push(values);
+    }
+    return result;
   }
 
   /**
@@ -463,6 +517,28 @@ export class HeadlessBook {
     sheets.batchUpdate(this.spreadsheetId, updates);
 
     // 6) Caché coherente con lo escrito (estamos aún bajo lock).
+    // Un salto en el append puede indicar filas huérfanas. Nunca publicar un lote parcial.
+    const applied = results.filter(r => r.status === 'applied');
+    if (!invalid.size && applied.length <= 128) {
+      const rows = applied.map(({ table, id }) => ({ table, id, row: indexes.get(table)!.ids[id]! }));
+      const recent: RecentBatch[] = [{ rev: newRev, rows }];
+      const cached = this.deps.cache.get(this.metaCacheKey());
+      if (cached) {
+        try {
+          const previous = (JSON.parse(cached) as MetaState).recent ?? [];
+          let count = rows.length;
+          for (let i = previous.length - 1; i >= 0 && recent.length < 16; i--) {
+            const batch = previous[i]!;
+            count += batch.rows.length;
+            if (batch.rev !== newRev - recent.length || count > 128) break;
+            recent.unshift(batch);
+          }
+        } catch {
+          // La caché es opcional. El lote actual basta para quien está al día.
+        }
+      }
+      newMeta.recent = recent;
+    }
     this.deps.cache.put(this.metaCacheKey(), JSON.stringify(newMeta), CACHE_TTL_SECONDS);
     for (const t of touched) {
       const idx = indexes.get(t);
@@ -568,7 +644,7 @@ export class HeadlessBook {
   }
 
   /** Filas de una pestaña indexadas por id (ante duplicados gana la última fila). */
-  private parseTable(table: TableDef, values: CellValue[][] | undefined): Map<string, { row: number; record: HeadlessRecord }> {
+  private parseTable(table: TableDef, values: CellValue[][] | undefined, since = 0): Map<string, { row: number; record: HeadlessRecord }> {
     const rows = values ?? [];
     const header = rows[0] ?? [];
     const matches = table.columns.every((c, i) => header[i] === c);
@@ -577,7 +653,14 @@ export class HeadlessBook {
     }
     const out = new Map<string, { row: number; record: HeadlessRecord }>();
     for (let i = 1; i < rows.length; i++) {
-      const record = this.rowToRecord(table, rows[i] ?? []);
+      const row = rows[i] ?? [];
+      if (since && toInt(cell(row, table.col.rev)) <= since) {
+        // Incluso si se leyó toda la pestaña, evitar decodificar los JSON antiguos.
+        // Una fila posterior con el mismo id prevalece sobre cualquier duplicado.
+        out.delete(String(cell(row, table.col.id)));
+        continue;
+      }
+      const record = this.rowToRecord(table, row);
       if (record) out.set(record.id, { row: i + 1, record });
     }
     return out;

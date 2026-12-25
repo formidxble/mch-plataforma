@@ -7,7 +7,7 @@ import { coreGestionActions, coreGetActions } from './gestion';
 import { saveCoursesOfYear } from './promotion';
 import { CORE_IMPORT_TABLES, CORE_PRESERVE_FIELDS, CORE_REVIVE_TABLES, coreAuthorize, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.10.0';
+export const CORE_VERSION = '0.10.1';
 
 export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];
