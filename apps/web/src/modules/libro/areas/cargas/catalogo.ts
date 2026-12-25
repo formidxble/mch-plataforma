@@ -34,6 +34,7 @@ export const CARGAS: Carga[] = [
   { id: 'firmadas', grupo: 'Documentos firmados', titulo: 'Entrevistas firmadas', sirve: 'Guarda la copia firmada junto al estudiante y su entrevista.', archivo: 'PDF o foto de cada entrevista.', queda: 'Archivos del estudiante', quien: 'Quienes registran entrevistas', puede: seguimiento, ruta: '/libro/entrevistas', boton: 'Ir a Entrevistas' },
   { id: 'actas', grupo: 'Documentos firmados', titulo: 'Cartas y actas firmadas', sirve: 'Guarda las actas y las asocia a uno o varios estudiantes y a sus cartas.', archivo: 'PDF o foto, uno o varios.', queda: 'Archivos del estudiante', quien: 'Quienes registran cartas', puede: seguimiento, ruta: '/libro/cartas', boton: 'Ir a Cartas y actas' },
   { id: 'pie', grupo: 'Documentos firmados', titulo: 'Documentos PIE', sirve: 'Guarda informes, PAI y PACI de cada estudiante.', archivo: 'PDF, Word o foto.', queda: 'PIE y planes', quien: 'PIE y UTP', puede: seguimiento, ruta: '/libro/pie', boton: 'Ir a PIE y planes' },
+  { id: 'accidentes', grupo: 'Documentos firmados', titulo: 'Declaraciones de accidente escolar', sirve: 'Guarda la declaración firmada junto a la atención que le corresponde.', archivo: 'PDF o foto de cada declaración.', queda: 'Enfermería', quien: 'Quienes registran en Enfermería', puede: seguimiento, ruta: '/libro/enfermeria', boton: 'Ir a Enfermería' },
   { id: 'funcionarios', grupo: 'Colegio', titulo: 'Funcionarios', sirve: 'Corrige correos, nombres y cargos, y crea el acceso de quienes faltan. No cambia el perfil de nadie.', archivo: 'Excel o CSV con nombre y correo institucional.', queda: 'Usuarios y permisos', quien: 'Quien administra usuarios', puede: (u) => can(u, 'core.users'), ruta: '/libro/cargas/funcionarios', boton: 'Cargar funcionarios' },
   { id: 'exportar', grupo: 'Colegio', titulo: 'Exportar nómina y asistencia', sirve: 'Descarga los datos en CSV o Excel para trabajarlos o subirlos al SIGE.', archivo: 'Ninguno.', queda: 'En su computador', quien: 'UTP y Administración', puede: fichas, ruta: '/libro/cargas/exportar', boton: 'Exportar' },
   { id: 'respaldo', grupo: 'Colegio', titulo: 'Respaldo completo', sirve: 'Crea o descarga una copia de todos los datos.', archivo: 'Ninguno.', queda: 'Mantenimiento', quien: 'Administración', puede: (u) => u.role === 'admin', ruta: '/admin/sistema', boton: 'Ir a Mantenimiento' },
@@ -53,5 +54,6 @@ export const TENGO: [string, string][] = [
   ['firmadas', 'Entrevista firmada o escaneada'],
   ['actas', 'Carta o acta firmada'],
   ['pie', 'Informe, PAI o PACI'],
+  ['accidentes', 'Declaración de accidente escolar firmada'],
   ['funcionarios', 'Lista de funcionarios con sus correos'],
 ];
