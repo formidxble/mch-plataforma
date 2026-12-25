@@ -2,10 +2,13 @@
 import { useSelectedDay } from '../../lib/vista';
 import { addDays, isoWeekday, longDate, todayIso } from '../../lib/dates';
 import { dailyReport, reportText } from '../../lib/gestionDiaria';
+import { useBooks, YearNotice } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Page, Status } from '../../ui/kit';
 import { CORE_TABLES } from './common';
 import { PrintDoc } from './PrintDoc';
+
+const REPORT_TABLES = ['absences', 'class_suspensions', 'calendar_events', 'weekly_matrix', 'school_weeks'];
 
 /** Día hábil siguiente o anterior (salta sábado y domingo). */
 function stepWorkday(date: string, dir: 1 | -1): string {
@@ -18,7 +21,7 @@ export function ParteDiario() {
   const { toast } = useApp();
   const [date, setDate] = useSelectedDay();
   const core = useTables(CORE_TABLES);
-  const g = useTables(['absences', 'class_suspensions', 'calendar_events', 'weekly_matrix', 'school_weeks']);
+  const g = useBooks(REPORT_TABLES, [date]);
   const groups = dailyReport({
     date,
     users: core.data.users ?? [],
@@ -53,7 +56,7 @@ export function ParteDiario() {
               Hoy
             </button>
           ) : null}
-          <button className="ghost" onClick={() => void copy()}>
+          <button className="ghost" disabled={!g.ready} onClick={() => void copy()}>
             Copiar texto
           </button>
           <button onClick={() => window.print()}>Imprimir o PDF</button>
@@ -61,7 +64,8 @@ export function ParteDiario() {
       }
     >
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
-      <PrintDoc title="Parte diario" subtitle={longDate(date)} right={weekLabel}>
+      <YearNotice g={g} />
+      {g.ready ? <PrintDoc title="Parte diario" subtitle={longDate(date)} right={weekLabel}>
         {groups.length === 0 ? <p className="muted">Sin novedades registradas para este día.</p> : null}
         <table className="report-table">
           <tbody>
@@ -84,7 +88,7 @@ export function ParteDiario() {
             ])}
           </tbody>
         </table>
-      </PrintDoc>
+      </PrintDoc> : null}
     </Page>
   );
 }

@@ -24,10 +24,19 @@ export function todayParts(): { today: string; weekday: number } {
   return { today, weekday: wd === 0 ? 7 : wd };
 }
 
-export const test = base.extend<{ backend: Backend; login: (who: string) => Promise<void> }>({
-  backend: async ({ page }, use) => {
-    const backend = createBackend();
-    const { today, weekday } = todayParts();
+/** Fecha simulada (navegador y servidor) y año activo, para probar el cambio de año: `test.use({ momento: … })`. */
+export interface Momento {
+  today: string;
+  activeYear: number;
+}
+
+export const test = base.extend<{ momento: Momento | null; backend: Backend; login: (who: string) => Promise<void> }>({
+  momento: [null, { option: true }],
+  backend: async ({ page, momento }, use) => {
+    const now = momento ? Date.parse(`${momento.today}T10:00:00-03:00`) : undefined;
+    const backend = createBackend(now && momento ? { now, activeYear: momento.activeYear } : {});
+    const { today, weekday } = momento ? { today: momento.today, weekday: new Date(`${momento.today}T12:00:00Z`).getUTCDay() || 7 } : todayParts();
+    if (now) await page.clock.setFixedTime(now);
     seedSchool(backend, today, weekday);
     await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
     await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)$/, async (route) => {

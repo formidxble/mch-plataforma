@@ -25,10 +25,11 @@ export const FOLDERS = {
 /** "ID token" de prueba con forma de JWT: `e2e.<correo en base64url>.firma`. */
 export const idTokenFor = (email: string) => `e2e.${Buffer.from(email).toString('base64url')}.firma`;
 
-export function createBackend() {
+/** `now` y `activeYear` fijan el momento y el año activo (cambio de año); sin ellos se usa la fecha real. */
+export function createBackend(opts: { now?: number; activeYear?: number } = {}) {
   const env = createSimEnv();
-  env.clock.t = Date.now();
-  const year = santiagoYear(env.clock.now());
+  env.clock.t = opts.now ?? Date.now();
+  const year = opts.activeYear ?? santiagoYear(env.clock.now());
   const mail = new FakeMail();
   const tokenInfo: GoogleTokenInfo = {
     fetch(idToken: string) {

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { addDays, formatDate, todayIso } from '../../lib/dates';
 import type { Rec } from '../../lib/sync';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, personName, str, useTables } from '../../ui/context';
 import { Badge, Card, Empty, Page, Status, TextInput } from '../../ui/kit';
 import { activeOn, coveragesOf, kindLabel } from './common';
@@ -11,7 +12,7 @@ export function Coberturas() {
   const [date, setDate] = useState(todayIso());
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
   const core = useTables(['users']);
-  const g = useTables(['absences']);
+  const g = useBooks(['absences'], [date]);
   const users = byId(core.data.users ?? []);
   const list = activeOn(g.data.absences ?? [], date);
 
@@ -33,7 +34,8 @@ export function Coberturas() {
       }
     >
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
-      {list.length === 0 ? <Empty>No hay ausencias registradas para este día.</Empty> : null}
+      <YearNotice g={g} />
+      {g.ready && list.length === 0 ? <Empty>No hay ausencias registradas para este día.</Empty> : null}
       <div className="grid two">
         {list.map((a) => {
           const cov = coveragesOf(a).filter((c) => !c.date || c.date === date);

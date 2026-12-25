@@ -149,7 +149,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await expect(page.locator('.tbl-note')).toContainText(`en ${y}`);
   });
 
-  test('Permisos de otro año: carga su libro, suma lo registrado en el activo y guarda donde corresponde', async ({ page, login, backend }) => {
+  test('Permisos de otro año: carga su libro, suma lo registrado en el activo y no lo modifica', async ({ page, login, backend }) => {
     const y = Number(year());
     const base = { user_id: 'usr_docente', jornada: 'completa', replacement_mode: 'blocks', block_coverages: [] };
     backend.addYear(y - 1);
@@ -175,10 +175,11 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
 
     await page.locator('.cal5-d:not(.out) .lic-chip').filter({ hasNotText: '½' }).first().click();
     const ficha = page.getByRole('dialog', { name: /Daniela Prueba/ });
-    await ficha.getByText('No requiere reemplazo').click();
-    await ficha.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('Reemplazo guardado.')).toBeVisible();
-    expect(backend.rows('DB_GESTION', 'absences', y - 1)).toMatchObject([{ id: 'abs_antes', replacement_mode: 'sin_reemplazo' }]);
+    // Terminó en un año cerrado: solo se consulta.
+    await expect(ficha).toContainText(`Se registró en ${y - 1}, que ya está cerrado`);
+    await expect(ficha.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    await expect(ficha.getByRole('button', { name: 'Editar fechas y datos' })).toHaveCount(0);
+    expect(backend.rows('DB_GESTION', 'absences', y - 1)).toMatchObject([{ id: 'abs_antes', rev: 1, replacement_mode: 'blocks' }]);
     expect(backend.rows('DB_GESTION', 'absences').map((a) => a.id)).toEqual(['abs_tarde']);
   });
 

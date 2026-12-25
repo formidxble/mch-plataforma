@@ -36,6 +36,28 @@ function table(ctx: ActionContext, book: 'DB_CORE' | 'DB_GESTION', name: string,
   return ctx.openBook(book, year).sync({ sinceRev: 0, tables: [name] }).changes[name]?.upserts ?? [];
 }
 
+/** Como `table`, pero un año sin libro no aporta filas (p. ej. enero antes del cierre). */
+function tableIfBook(ctx: ActionContext, name: string, year: number): HeadlessRecord[] {
+  try {
+    return table(ctx, 'DB_GESTION', name, year);
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') return [];
+    throw err;
+  }
+}
+
+/**
+ * Registros con fecha que pueden tocar `year`: quedan en el libro que estaba activo al registrarlos, así que se suman
+ * el libro de ese año, el anterior y el activo. Con el mismo id manda el activo (la copia que continúa algo de un
+ * libro cerrado) y luego el más reciente; `anulada` es lo que se eliminó después del cierre.
+ */
+function datedRows(ctx: ActionContext, name: string, year: number): HeadlessRecord[] {
+  const active = ctx.activeYear();
+  const byId = new Map<string, HeadlessRecord>();
+  for (const y of new Set([active, year, year - 1])) for (const r of tableIfBook(ctx, name, y)) if (!byId.has(r.id)) byId.set(r.id, r);
+  return [...byId.values()].filter((r) => r.anulada !== true);
+}
+
 /** Fecha de hoy en America/Santiago como `YYYY-MM-DD` (desfase −3 h; suficiente para filtrar por día). */
 export function santiagoDate(nowMs: number): string {
   return new Date(nowMs - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -61,8 +83,8 @@ export function coreGestionActions(): Record<string, ActionDef> {
           date,
           absentUserId: userId,
           users: table(ctx, 'DB_CORE', 'users'),
-          blocks: table(ctx, 'DB_GESTION', 'schedule_blocks', year),
-          absences: table(ctx, 'DB_GESTION', 'absences', year),
+          blocks: tableIfBook(ctx, 'schedule_blocks', year),
+          absences: datedRows(ctx, 'absences', year),
           priority,
         });
         return { ok: true, data: { date, userId, blocks } };
@@ -149,22 +171,18 @@ export function coreGetActions(): Record<string, (ctx: ActionContext) => ApiSucc
         }
       }
       const from = santiagoDate(ctx.deps.clock.now() - WEBFEED_PAST_DAYS * 86_400_000);
-      let events: Record<string, string>[] = [];
-      try {
-        events = table(ctx, 'DB_GESTION', 'calendar_events')
-          .filter((e) => isWeb(e.web) && str(e.date) >= from)
-          .map((e) => ({
-            id: e.id,
-            date: str(e.date),
-            time: str(e.time),
-            title: str(e.title),
-            section: str(e.section),
-            public_detail: str(e.public_detail),
-          }))
-          .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-      } catch (err) {
-        if (!(err instanceof ApiError && err.code === 'VALIDATION_ERROR')) throw err; // año sin libro: feed vacío
-      }
+      // Tras el cierre siguen a la vista los últimos días de diciembre y lo que ya estaba agendado para el año nuevo.
+      const events = datedRows(ctx, 'calendar_events', year)
+        .filter((e) => isWeb(e.web) && str(e.date) >= from)
+        .map((e) => ({
+          id: e.id,
+          date: str(e.date),
+          time: str(e.time),
+          title: str(e.title),
+          section: str(e.section),
+          public_detail: str(e.public_detail),
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
       const data = { year, generatedAt: ctx.deps.clock.now(), events };
       ctx.deps.cache.put(key, JSON.stringify(data), WEBFEED_TTL_SECONDS);
       return { ok: true, data };

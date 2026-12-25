@@ -5,11 +5,13 @@
  */
 import { FileText, LayoutGrid, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { isClosedYear } from '../../lib/anios';
 import { toMin } from '../../lib/cobertura';
 import { todayIso } from '../../lib/dates';
 import { buildingsOf, bySpaceOrder, dayNum, DIAS, lanes, MATRIX_CATS, matrixClass, matrixEnded, vigencia } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
+import { useBooks, YearNotice, YearPick } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextInput } from '../../ui/kit';
 import { PHead, Pill } from './PHead';
@@ -18,9 +20,11 @@ const ppm = 1.25;
 const hh = (n: number) => String(n).padStart(2, '0');
 
 export function Permanentes() {
-  const { user } = useApp();
+  const { user, info } = useApp();
   const core = useTables(['spaces']);
-  const g = useTables(['weekly_matrix']);
+  const [year, setYear] = useState(info.activeYear);
+  const g = useBooks(['weekly_matrix'], [`${year}-06-15`]);
+  const closed = isClosedYear(year, g.active);
   const [grid, setGrid] = useState(() => {
     try {
       return sessionStorage.getItem('mch:mat-vista') === 'grid';
@@ -37,7 +41,8 @@ export function Permanentes() {
   const ended = all.filter((m) => matrixEnded(m, today)).length;
   const base = all.filter((m) => !onlyActive || !matrixEnded(m, today));
   const ms = base.filter((m) => !cat || m.category === cat);
-  const editable = can(user, 'core.gestion_edit');
+  const canEdit = can(user, 'core.gestion_edit');
+  const editable = canEdit && !closed;
   const place = (m: Rec) => [str(spaces.get(str(m.space_id))?.name), str(m.group)].filter(Boolean).join(' · ');
   const setView = (v: boolean) => {
     setGrid(v);
@@ -63,6 +68,15 @@ export function Permanentes() {
         }
       />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g} />
+      <YearPick year={year} onChange={setYear} />
+      {canEdit && !closed && g.ready && !all.length && (info.archivedYears ?? []).length ? (
+        <div className="alert info">
+          <span>
+            {year} todavía no tiene actividades permanentes. Se pueden copiar de un año anterior en <a href="#/datos">Datos y nóminas</a>, pestaña «Preparar año».
+          </span>
+        </div>
+      ) : null}
       <div className="vbar">
         <div className="pills" role="group" aria-label="Vista">
           <Pill on={!grid} onClick={() => setView(false)}>
