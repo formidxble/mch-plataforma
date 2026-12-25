@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { anioEscolar } from '../../apps/web/src/lib/libroAsistencia';
 import { armarInforme, defInforme, hojasInforme, INFORMES, nombreArchivo, PARTES_FICHA, veFuncionarios, type Fuentes, type Informe, type Opciones, type TipoInforme } from '../../apps/web/src/lib/libroInformes';
+import { armarPresentacion, MAX_BARRAS, MAX_FILAS, partirTexto, PRESENTACIONES, type OpcionesPresentacion } from '../../apps/web/src/lib/libroPresentaciones';
 import { nivelReserva, origenDe, separar, temaDe } from '../../apps/web/src/lib/libroReserva';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -143,7 +144,7 @@ describe('informes de curso', () => {
     const r = armarInforme(F, O('rendimiento'))[0]!;
     expect(r.cifras[1]).toEqual(['Requieren análisis', '1']);
     const con2 = armarInforme({ ...F, courses: [courses[0]!, rec('crs_2a', { name: '2° Básico A', orden: 2 })], grades: [rec('g', { student_id: 'stu_3', period: 'FINAL', asignaturas: [{ nombre: 'Lenguaje', final: 3 }, { nombre: 'Matemática', final: 3 }, { nombre: 'Historia', final: 3 }] })] }, O('rendimiento'))[0]!;
-    expect(con2.secciones[0]!.rows![0]![1]).toBe('Supuesta Tres Carla');
+    expect(con2.secciones.at(-1)!.rows![0]![1]).toBe('Supuesta Tres Carla');
     expect(armarInforme(F, O('suspensiones'))[0]!.cifras).toEqual([['Medidas', '1'], ['Estudiantes', '1'], ['Días hábiles', '3']]);
   });
 });
@@ -163,6 +164,47 @@ describe('funcionarios', () => {
     const x = armarInforme({ ...F, config: [rec('lcf_metas_entrevistas', { personas: { usr_d: { por_estudiante: 1, alcance: 'jefatura' } } })] }, O('logro'))[0]!;
     const fila = x.secciones[0]!.rows!.find((r) => String(r[0]).startsWith('Daniela'))!;
     expect(fila.slice(4, 6)).toEqual(['1 de 4', '25 %']);
+  });
+});
+
+describe('presentaciones', () => {
+  const sections = [
+    rec('s1', { course_id: 'crs_1a', ficha: 'traspaso_2026', seccion: 'fort_ped', texto: 'Bruno Inventado ayuda al curso; Daniela lo acompaña.', status: 'lista' }),
+    rec('s2', { course_id: 'crs_1a', ficha: 'traspaso_2026', seccion: 'foco_disc', items: [{ student_id: 'stu_2', texto: 'motivo del foco' }] }),
+    rec('s3', { course_id: 'crs_1a', ficha: 'traspaso_2026', seccion: 'socioemocional', texto: 'texto delicado' }),
+  ];
+  const courseEvents = [rec('con', { kind: 'consejo_evaluacion', course_id: 'crs_1a', date: '2026-12-05', closed_at: 5, details: { casos: [{ student_id: 'stu_1', resolucion: 'promueve', texto: 'fundamento privado', medidas: ['tutoria'] }] } })];
+  const P = (tipo: OpcionesPresentacion['tipo'], d: Partial<OpcionesPresentacion> = {}) => armarPresentacion({ ...F, sections, courseEvents }, { tipo, cursos: tipo === 'curso' || tipo === 'traspaso' ? ['crs_1a'] : ['crs_1a', 'crs_2a'], alcance: 'Todos los cursos', textos: false, nombres: false, preparada: 'Quien Emite', fecha: '10-12-2026', ...d });
+  it('por defecto no llevan nombres ni textos escritos', () => {
+    for (const p of PRESENTACIONES.filter((x) => x.id !== 'resultados')) {
+      const t = JSON.stringify(P(p.id));
+      expect(t.length, p.id).toBeGreaterThan(300);
+      for (const x of ['Ficticia', 'Inventado', 'Supuesta', 'SECRETO', 'motivo', 'texto', 'fundamento']) expect(t.replaceAll('"texto"', ''), `${p.id}: ${x}`).not.toContain(x);
+    }
+    expect(P('resultados')).toEqual([]);
+  });
+  it('los textos de la ficha salen sin nombres; lo socioemocional no sale', () => {
+    const t = JSON.stringify(P('traspaso', { textos: true }));
+    expect(t).toContain('(estudiante) ayuda al curso; (funcionario) lo acompaña.');
+    expect(t).not.toContain('delicado');
+    expect(t).not.toContain('Inventado');
+    expect(JSON.stringify(P('traspaso', { nombres: true }))).toContain('Inventado Dos Bruno');
+    expect(JSON.stringify(P('consejo', { nombres: true }))).toContain('Ficticia Uno Ana');
+    expect(JSON.stringify(P('consejo', { nombres: true }))).not.toContain('fundamento');
+  });
+  it('ninguna lámina se desborda', () => {
+    const largo = 'Una oración de prueba bastante larga que se repite. '.repeat(60);
+    const partes = partirTexto(largo);
+    expect(partes.every((x) => x.length <= 260)).toBe(true);
+    expect(partes.join(' ')).toBe(largo.trim());
+    expect(partirTexto('x'.repeat(600)).map((x) => x.length)).toEqual([260, 260, 80]);
+    const muchos = Array.from({ length: 30 }, (_, i) => rec(`crs_${i}`, { name: `Curso ${i}`, orden: i }));
+    const l = armarPresentacion({ ...F, courses: muchos, students: muchos.map((c, i) => rec(`stu_x${i}`, { course_id: c.id, status: 'activo' })), sections }, { tipo: 'cursos', cursos: muchos.map((c) => c.id), alcance: '', textos: false, nombres: false, preparada: '', fecha: '' });
+    for (const x of l) {
+      if (x.tipo === 'barras') expect(x.barras.length).toBeLessThanOrEqual(MAX_BARRAS);
+      if (x.tipo === 'tabla') expect(x.rows.length).toBeLessThanOrEqual(MAX_FILAS);
+    }
+    expect(l.filter((x) => x.titulo.startsWith('Asistencia por curso'))).toHaveLength(3);
   });
 });
 
