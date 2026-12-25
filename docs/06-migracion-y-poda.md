@@ -44,6 +44,8 @@ Este documento resume qué capacidades reales de las plataformas anteriores del 
 
 ## 2. Lista explícita de *Bloat* que NO se traspasa
 
+> **Actualización (25-12-2026):** el colegio pidió conservar todas las funciones del Libro anterior, reescritas desde cero. Lo vigente está en [`09-libro-completo.md`](./09-libro-completo.md); de esta lista siguen fuera el OCR, el editor de Word y la lectura de formatos de Excel.
+
 Queda **eliminado de raíz** en `mch-plataforma`:
 1. **Sincronización bidireccional contra planilla humana de Fichas de Matrícula** (la matrícula vive integrada en `DB_CORE.students`).
 2. **Parser de negritas y color rojo en Excel de asistencia** y conciliadores de múltiples fuentes de asistencia.

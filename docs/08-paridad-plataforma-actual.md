@@ -51,25 +51,23 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Modal «Nuevo registro» | ✅ | Tipos de la versión anterior por grupo, montados sobre `student_events` y la asistencia mensual (atraso, inasistencia y justificación se guardan en el día de cada estudiante); hasta 8 estudiantes (60 en asistencia, con «Curso completo»), acuerdos con responsable y plazo, «Adjuntar archivo» (va a Drive con `files.upload`; en `evidences` solo queda el id del archivo, con la confidencialidad, el área y los destinatarios del registro), «Marcar para seguimiento» (`flags.requiere_seguimiento`, listado en «Alertas y agenda») y «Registro sensible» (solo mi área, que es donde se elige el área si el perfil tiene varias, o reservado). El protocolo siempre es reservado. Lógica en `lib/libroRegistro.ts`, probada contra la política del simulador |
 | Editar, anular y cumplir | ✅ | Editar y anular (con motivo; queda `status: 'anulado'` y se ven con «Ver anulados») solo para el autor o `libro.edit_fichas`, nunca sobre registros reservados. Sin cambios en el backend |
 | Cursos y ficha de curso | ✅ | Tarjetas con estudiantes y profesor jefe; tabla con A+ / A− / Atr. / Ina. / Ent., «Pasar inasistencias» y «Registrar atrasos» (solo `libro.attendance_edit`) y «Últimos registros del curso». Pestañas extra para conservar asistencia, paneo, acuerdos y documentos |
-| Ficha del estudiante (línea de tiempo, documentos, planes, notas) | 🟡 | Resumen (contacto del apoderado, registros del año, acuerdos abiertos, último registro), Registros, Apoyos y Documentos como en la v2 (los documentos con confidencialidad «Área» quedan en el área de quien los sube); además Asistencia, Notas, Ficha y Años anteriores. Falta el historial de años anteriores en la misma línea de tiempo |
-| Registro rápido por lista | ✅ | «Registrar → Registro rápido»: anotación positiva, negativa u observación para varios estudiantes del curso a la vez |
-| Asistencia: rápida, panel, mensual, justificada, control | 🟡 | Toma del día (P/A/T/J) y grilla mensual; el servidor calcula los totales y conserva los migrados. La marcan el equipo directivo y los paradocentes; los docentes la consultan. Faltan el respaldo de la justificación y el control por curso |
-| Enfermería: atención rápida, panel, estadísticas, seguro escolar (ISL), salud | 🟡 | Panel con estadísticas del día y del mes, atención desde la búsqueda y hoja imprimible del seguro escolar. Falta la ficha de salud |
-| Entrevistas: agenda, calendario, registro, firmadas, previas, informe, metas | 🟡 | Agenda de entrevistas (acuerdo con fecha y hora) con próximas y pasadas sin cerrar; faltan la firma y el informe |
-| Cartas con formatos y plantillas de correo | ❌ | |
-| Acuerdos y alertas de acuerdos vencidos | ✅ | Alertas de acuerdos vencidos, 3+ anotaciones negativas en 30 días e inasistencias reiteradas |
-| Actas y consejo de curso | ❌ | |
-| Reuniones (incluye paneo) | 🟡 | Hay pestaña «Paneo y reuniones»; falta el flujo completo |
-| PIE y planes (PAI, PACI, otros) | 🟡 | Hay planes; falta la vista PIE por curso |
-| Traspaso de curso y cierre de ciclo | ❌ | Solo se migraron 2 traspasos con análisis |
-| Cierre de año escolar y paso de curso | ✅ | «Mantenimiento → Año, respaldo y plataforma»: cierre reanudable de los 3 servicios, y paso de curso con propuesta por curso, excepciones por estudiante, vista previa y correcciones. «Años anteriores» en la ficha del estudiante muestra el curso, registros, acuerdos, asistencia, notas y documentos de ese año |
-| Riesgos por curso, resumen de curso, cursos sin reportes | ❌ | |
-| Reportes, presentaciones y exportaciones (PPT/PDF) | ❌ | |
-| Prebásica (evaluación propia) | ❌ | |
-| Cargas masivas, asignación de cursos por persona, accesos, auditoría | 🟡 | Hay importación y auditoría en Administración |
-| Historial por funcionario y reporte de funcionarios | ❌ | |
-| SIGE (exportación) | 🟡 | Hay importación de estudiantes «SIGE»; falta la exportación |
-| Lector de atención (código o credencial) | ❌ | |
+| Ficha del estudiante | ✅ | Resumen, Registros, Apoyos, Documentos, Asistencia, Notas, Ficha, Entrevistas, Reuniones y consejo, Resultados y Años anteriores |
+| Registro rápido por lista | ✅ | «Registrar → Registro rápido» y «Nuevo registro» para varios estudiantes |
+| Asistencia: mensual, rápida, panel, justificada, control | ✅ | `/libro/asistencia`: planilla del mes, porcentaje real y con justificados, certificados, suspensiones y control. Los días de clases tienen una sola fuente (Asistencia → Control) |
+| Enfermería y seguro escolar | ✅ | `/libro/enfermeria`: atenciones, accidentes con declaración completada, en blanco o firmada, y estadísticas |
+| Entrevistas | ✅ | `/libro/entrevistas`: agenda, registro, profesores jefes, firmadas, conteo en papel, metas, correos (borrador que envía la persona) y solicitud de acceso a lo reservado |
+| Cartas, plantillas y actas firmadas | ✅ | `/libro/cartas`, con plantillas editables. Sin Word: impresión o PDF |
+| Acuerdos y alertas | ✅ | Aviso al entrar, marcado rápido e historial |
+| Reuniones y consejo de promoción | ✅ | `/libro/reuniones` y `/libro/consejo` (Decreto 67), con PIN, cierre en el servidor y acta. Los repitentes se marcan ahí o se acuerdan en consejo, y «Paso de curso» los propone |
+| PIE y planes | ✅ | `/libro/pie`: PAI, PACI, Decreto 67, apoyo, convivencia y de curso, con aprobación, seguimiento y versiones de documentos |
+| Traspaso de curso y cierre de ciclo | ✅ | `/libro/traspaso`: secciones con responsable y plazo, curso nuevo, 4° medio, conclusión con IA opcional |
+| Riesgos por curso, resumen y cursos sin reportes | ✅ | `/libro/riesgos` y `/libro/sin-reportes` |
+| Resultados: DIA, condiciones, dominio lector y prebásica | ✅ | `/libro/resultados`, con importador de Excel o CSV |
+| Reportes, presentaciones y exportaciones | ✅ | `/libro/informes`: 17 informes (PDF y Excel) y 5 presentaciones (pantalla, PDF y PowerPoint) |
+| Historial por funcionario y Mis acciones | ✅ | `/libro/informes` y `/libro/mis-acciones` |
+| Cargas masivas y SIGE | 🟡 | `/libro/cargas`. Falta confirmar el formato exacto que acepta el SIGE para la exportación |
+
+No se reimplementaron, a propósito: lectura automática de documentos escaneados (OCR), lectura directa de PDF (se pega el texto), edición de Word dentro de la plataforma y lectura de colores o negritas de Excel.
 
 ## 3. Gestión (actividades, personal y espacios)
 
