@@ -33,11 +33,57 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 - **Accidente escolar:** `student_events` de enfermería con `flags.seguro_escolar: true` y `details.seguro` (hora, lugar, tipo, circunstancias, testigos, `activado`, `declaracion_evidence_id`).
 - **Justificación de inasistencia:** en `attendance.days` el estado `J`; el respaldo en `evidences` (`kind: 'certificado_medico'` o `'justificativo'`, `cert_dates: { inicio, termino, dias_habiles }`). Los días justificados que solo existen como total van en `attendance.totals.justificados`.
 - **Plan:** `plans` con `type` (`apoyo`, `pai`, `paci`, `dec67`, `convivencia`, `curso`…), `objective`, `actions: [{ texto, responsable_id, plazo, estado }]`, `strategies[]`, `evaluation[]`, `signatures: [{ cargo, nombre, fecha }]`, `approval`, `socializado_el`, `details` propio del tipo y `evidence_ids[]`.
-- **Ficha de curso:** `course_sections`, una fila por sección. `ficha: 'traspaso_AAAA' | 'riesgos_AAAA' | 'plan_AAAA'`, `seccion`, `status: 'pendiente' | 'en_proceso' | 'lista'`, `due_date`, `texto`, `items: [{ texto, student_id? }]`, `data`. La conclusión final sigue siendo un `course_events` `cierre_traspaso`.
-- **Curso nuevo:** `course_sections` con `ficha: 'traspaso_AAAA'`, `seccion: 'curso_nuevo'` y `data: { nombre, course_id, student_ids[] }`.
+- **Ficha de curso:** `course_sections`, una fila por sección. `ficha: 'traspaso_AAAA' | 'nuevo_AAAA' | 'riesgos_AAAA' | 'plan_AAAA'`, `seccion`, `responsible_id`, `colaborador_ids[]`, `status: 'pendiente' | 'en_proceso' | 'lista'`, `due_date`, `texto`, `items: [{ texto, student_id? }]`, `data`. La conclusión final sigue siendo un `course_events` `cierre_traspaso`. Detalle en «Ficha de traspaso» y «Riesgos del curso».
+- **Curso nuevo:** `course_sections` con `ficha: 'nuevo_AAAA'` (AAAA = año en que empieza; se guarda en el libro del año anterior) y `course_id` = curso de destino. Usa las mismas secciones que la ficha de traspaso, más `seccion: 'curso_nuevo'` con `data: { nombre, student_ids[], profesor_jefe_id }`. Va en una ficha aparte porque el curso de destino ya tiene su propia `traspaso_AAAA`.
 - **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
 - **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
 - **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`.
+
+## Ficha de traspaso (`ficha: 'traspaso_AAAA'`)
+
+El id de la fila es libre: la web la reconoce por `course_id` + `ficha` + `seccion` (si hubiera dos, usa la de `rev` mayor). No hay una fila «cabecera».
+
+| Clave antigua (`secciones` / `asignaciones`) | `seccion` nueva | Contenido |
+|---|---|---|
+| `tray_ped`, `tray_conv` | igual | Trayectoria del curso (docente): `texto` |
+| `fort_ped`, `fort_conv` | igual | Fortalezas (docente): `texto` |
+| `des_ped`, `des_conv` | igual | Desafíos (docente): `texto` |
+| `foco_ped`, `foco_disc` | igual | Estudiantes a focalizar (docente): `items`, sin `texto` |
+| `matricula`, `rendimiento`, `dia`, `asistencia`, `disciplina`, `convivencia`, `socioemocional`, `pie`, `aprendizaje`, `talleres`, `otros` | igual | `texto` |
+| `riesgo` | igual | Riesgo de repitencia: `texto` |
+| `ritmo` | igual | `texto` y `data.ritmo: 'muy_bueno' \| 'bueno' \| 'apoyo'` (antes, `ritmo` en la raíz del documento) |
+| (nueva) | `salud` | Salud en términos generales, sin diagnósticos: `texto` |
+| `sugerencias[]` (raíz) | `sugerencias` | `items: [{ texto: titulo, detalle, ambito, elegida, origen: 'ia' \| 'propia' }]` |
+| `analisis` (raíz) | `conclusion` | `texto` = `conclusion_general`; `data: { resumen, fortalezas[], desafios[], recomendaciones[], apoyos[], focos[], planes[], nivel_alerta, interpretaciones: { [seccion]: texto }, ia: { fecha, por, editado_por } }`. Los elementos que no eran texto se pasan a una frase («asignatura: sugerencia») |
+
+Campos de cada fila a partir de los antiguos:
+
+| Antes | Ahora |
+|---|---|
+| `course` (nombre) / `anio` | `course_id` / `ficha: 'traspaso_<anio>'` |
+| `asignaciones[k].userId` | `responsible_id` (`''` si no hay) |
+| `asignaciones[k].otros[].userId` | `colaborador_ids[]` (también pueden escribir la sección) |
+| `asignaciones[k].fecha` / `.auto` | `data.asignado: { fecha, auto }` |
+| `secciones[k].texto` | `texto` (en `foco_*` se omite: repetía la lista) |
+| `secciones[k].estudiantes[]: { id, nombre, motivo }` | `items: [{ student_id, texto: motivo }]`. Si el id no se reconoce: `{ texto: 'nombre: motivo' }` |
+| `secciones[k].ninguno` | `data.ninguno: true` |
+| `secciones[k].estado` | `completo` → `lista`; `pendiente` con contenido → `en_proceso`; `pendiente` vacío → `pendiente` |
+| `secciones[k].actualizado` / `.por` | `data.firma: { fecha, por }` (nombre de quien escribió; la web lo renueva al guardar) |
+| `secciones[k].auto` | `data.auto: { fecha, revisado, revisado_por }` (borrador hecho con datos o IA, por revisar) |
+| `secciones[k].mod` | se descarta |
+| `profesorEspecialista` | `data.profesor_especialista` en la fila `pie` |
+
+- `due_date` de la fila solo se usa como excepción de esa sección. La fecha tope común y las excepciones por curso o persona van en `libro_config`, id `lcf_traspaso`: `{ clave: 'traspaso', fecha_tope, excepciones: [{ tipo: 'usuario' | 'curso', id, fecha, motivo }], guias: { [seccion]: { preguntas[], ejemplo } } }` (antes, `variables.traspasoPlazo: { fecha, excepciones }`).
+- En 4° medio (cierre de ciclo) solo se piden `tray_*`, `fort_*`, `matricula`, `rendimiento`, `riesgo`, `asistencia`, `convivencia` y `otros`. Las demás filas migradas se conservan y se muestran solo si tienen contenido.
+- Al reiniciar una ficha se eliminan (soft-delete) sus filas y se crean otras con id nuevo: lo anterior queda en la planilla con `deleted_at`.
+- Conclusión final: `course_events` `cierre_traspaso` con `summary` = conclusión y `details: { fortalezas, desafios, recomendaciones, sugerencias, ficha }`; su id queda en `data.evento_id` de la fila `conclusion`.
+
+## Riesgos del curso (`ficha: 'riesgos_AAAA'`)
+
+- `seccion: 'academico'` y `'convivencia'`: `items: [{ id, texto, nivel: 'alto' | 'medio' | 'bajo', evidencia, seguimiento, responsable, ia, medidas: [{ id, texto, responsable_id, plazo, agreement_id }] }]`. Antes: `titulo` → `texto`; `medidas` (texto) → una medida; `responsable` (texto) se conserva.
+- `seccion: 'sintesis'`: `texto` = `resumen` y `data: { nivel_general, ia: { fecha, por }, revisado: { fecha, por } }`.
+- Cada medida con responsable y plazo puede generar un `agreements` del curso (`scope_type: 'course'`, `origen: 'riesgos_AAAA'`); su estado se sigue desde Acuerdos.
+- Los registra quien tiene `libro.course_events` en el curso; solo UTP (`libro.edit_fichas`) los elimina.
 
 ## Reglas
 
