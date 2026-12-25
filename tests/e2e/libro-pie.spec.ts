@@ -31,11 +31,11 @@ test.describe('PIE y planes', () => {
     expect(plan()).toMatchObject({ type: 'pai', area: 'pie', status: 'borrador', author_id: 'usr_pie', confidentiality: 'area', shared_with: ['usr_docente'], scope_id: 'stu_1', details: { asignaturas: [{ nombre: 'Lenguaje', apoyo: 'Lectura guiada' }] } });
     await expect(page.getByText('PAI: 1 acción fuera de plazo')).toBeVisible();
 
-    // PIE lo abre al curso para que UTP lo apruebe.
+    // Un plan PIE siempre es reservado: PIE suma a UTP al equipo para que lo apruebe.
     await page.getByRole('button', { name: 'PAI (borrador)' }).click();
-    await page.getByLabel('Acceso', { exact: true }).selectOption('normal');
+    await page.getByLabel('Agregar al equipo').selectOption('usr_utp');
     await page.getByRole('button', { name: 'Guardar plan' }).click();
-    await expect.poll(() => plan().confidentiality).toBe('normal');
+    await expect.poll(() => plan().shared_with).toEqual(['usr_utp', 'usr_docente']);
 
     await page.getByRole('button', { name: 'Salir' }).click();
     await login('utp');

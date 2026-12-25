@@ -27,6 +27,7 @@ import {
   visibleCandidates,
   weekDays,
 } from '../../lib/cobertura';
+import { isClosedDate } from '../../lib/anios';
 import { dayName, formatDate, sameWeekday } from '../../lib/dates';
 import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
@@ -34,6 +35,7 @@ import { courseShort } from '../../lib/parteDiario';
 import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm } from './ActividadForm';
@@ -45,9 +47,12 @@ import { ParteDiarioModal } from './ParteDiarioModal';
 export { shortName };
 
 
+const GESTION_TABLES = ['schedule_blocks', 'calendar_events', 'absences', 'weekly_matrix', 'class_suspensions', 'space_bookings', 'school_weeks', 'pme_tasks', 'pme_projects', 'leave_requests'];
+
 export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const core = useTables(['users', 'courses', 'spaces']);
-  const g = useTables(['schedule_blocks', 'calendar_events', 'absences', 'weekly_matrix', 'class_suspensions', 'space_bookings', 'school_weeks', 'pme_tasks', 'pme_projects', 'leave_requests']);
+  const g = useBooks(GESTION_TABLES, [date]);
+  const closed = isClosedDate(date, g.active);
   const users = byId(core.data.users ?? []);
   const courses = byId(core.data.courses ?? []);
   const spaces = byId(core.data.spaces ?? []);
@@ -72,6 +77,9 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
     <section className="page hoy">
       <DayBar date={date} onChange={setDate} weeks={g.data.school_weeks ?? []} />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g}>
+        Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/licencias">Licencias médicas</a> o <a href="#/permisos-adm">Permisos administrativos</a>: queda guardada en {g.active}.
+      </YearNotice>
       {pendingRequests.length ? (
         <div className="card g-card sol-card">
           <div className="g-ch">
@@ -84,7 +92,9 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
           </div>
         </div>
       ) : null}
-      <WeekPlan date={date} tasks={g.data.pme_tasks ?? []} users={users} />
+      {g.ready ? (
+        <>
+      <WeekPlan date={date} tasks={g.data.pme_tasks ?? []} users={users} readOnly={closed} />
       <div className="hoy-grid">
         <div className="card g-card">
           <div className="g-ch">
@@ -98,13 +108,15 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
             </h3>
             <div className="ch-acts">
               {summary.affected - summary.covered > 0 ? <span className="tag pink">{summary.affected - summary.covered} sin cubrir</span> : summary.affected ? <span className="tag green">Cubierto</span> : null}
-              <button className="btn sm dark" onClick={() => setEditAbs('new')}>
-                <Plus size={15} aria-hidden="true" /> Ausencia
-              </button>
+              {closed ? null : (
+                <button className="btn sm dark" onClick={() => setEditAbs('new')}>
+                  <Plus size={15} aria-hidden="true" /> Ausencia
+                </button>
+              )}
             </div>
           </div>
           {summary.needing.length ? (
-            summary.needing.map((a) => <AbsenceCard key={a.id} a={a} date={date} data={data} users={users} courses={courses} spaces={spaces} onEdit={() => setEditAbs(a)} />)
+            summary.needing.map((a) => <AbsenceCard key={a.id} a={a} date={date} data={data} users={users} courses={courses} spaces={spaces} readOnly={closed} onEdit={() => setEditAbs(a)} />)
           ) : (
             <div className="okbox">
               <CheckIcon size={18} aria-hidden="true" />
@@ -117,8 +129,8 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
               {summary.noAction.map((a, i) => (
                 <span key={a.id}>
                   {i ? ' · ' : ''}
-                  <button className="lnk" onClick={() => setEditAbs(a)}>
-                    {shortName(users.get(str(a.user_id)))}
+                  <button className="lnk" disabled={closed} onClick={() => setEditAbs(a)}>
+                    {shortName(users.get(str(a.user_id))) || str(a.name)}
                   </button>{' '}
                   <span>({modeOf(a) === 'full_period' ? `reemplazo contratado: ${shortName(users.get(str(a.replacement_user_id))) || str(a.replacement_name)}` : 'no requiere reemplazo'})</span>
                 </span>
@@ -127,7 +139,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
           ) : null}
         </div>
         <div className="col">
-          <DayActivities date={date} events={g.data.calendar_events ?? []} suspensions={g.data.class_suspensions ?? []} withoutClasses={summary.withoutClasses} users={core.data.users ?? []} courses={courses} onAbsence={setEditAbs} />
+          <DayActivities date={date} events={g.data.calendar_events ?? []} suspensions={g.data.class_suspensions ?? []} withoutClasses={summary.withoutClasses} users={core.data.users ?? []} courses={courses} readOnly={closed} onAbsence={setEditAbs} />
           <div className="card g-card parte-row">
             <div>
               <h3>Parte diario</h3>
@@ -139,16 +151,22 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
           </div>
         </div>
       </div>
+        </>
+      ) : null}
       {parte ? (
         <ParteDiarioModal
           date={date}
           data={{ ...data, events: g.data.calendar_events ?? [] }}
           weeks={g.data.school_weeks ?? []}
           onClose={() => setParte(false)}
-          onAbsence={() => {
-            setParte(false);
-            setEditAbs('new');
-          }}
+          onAbsence={
+            closed
+              ? undefined
+              : () => {
+                  setParte(false);
+                  setEditAbs('new');
+                }
+          }
         />
       ) : null}
       {editAbs ? <AbsenceEditor record={editAbs === 'new' ? null : editAbs} users={core.data.users ?? []} defaultDate={date} onClose={() => setEditAbs(null)} /> : null}
@@ -156,7 +174,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
   );
 }
 
-function WeekPlan({ date, tasks, users }: { date: string; tasks: Rec[]; users: Map<string, Rec> }) {
+function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]; users: Map<string, Rec>; readOnly: boolean }) {
   const days = weekDays(date);
   const [who, setWho] = useState('');
   const mon = days[0]!;
@@ -184,9 +202,11 @@ function WeekPlan({ date, tasks, users }: { date: string; tasks: Rec[]; users: M
               </option>
             ))}
           </select>
-          <a className="round-btn" href="#/pme" aria-label="Nueva tarea" title="Nueva tarea">
-            <Plus size={18} aria-hidden="true" />
-          </a>
+          {readOnly ? null : (
+            <a className="round-btn" href="#/pme" aria-label="Nueva tarea" title="Nueva tarea">
+              <Plus size={18} aria-hidden="true" />
+            </a>
+          )}
           <a className="btn sm" href="#/pme">
             <GanttChart size={15} aria-hidden="true" /> Carta Gantt
           </a>
@@ -233,21 +253,23 @@ interface CardProps {
   users: Map<string, Rec>;
   courses: Map<string, Rec>;
   spaces: Map<string, Rec>;
+  /** Día de un año cerrado: se ve quién cubrió, sin asignar ni editar. */
+  readOnly: boolean;
   onEdit: () => void;
 }
 
-function AbsenceCard({ a, date, data, users, courses, spaces, onEdit }: CardProps) {
+function AbsenceCard({ a, date, data, users, courses, spaces, readOnly, onEdit }: CardProps) {
   const tramos = tramosOf(data, a, date);
   const jor = jornadaText(a.jornada);
   const until = str(a.date_to) && str(a.date_to) !== str(a.date_from) ? ` · hasta ${dayMonth(str(a.date_to))}` : '';
   return (
     <div className="aus">
-      <button className="aus-h" onClick={onEdit}>
+      <button className="aus-h" disabled={readOnly} onClick={onEdit}>
         <span className="avatar pink">
           <User size={18} aria-hidden="true" />
         </span>
         <span>
-          <b>{shortName(users.get(str(a.user_id)))}</b>
+          <b>{shortName(users.get(str(a.user_id))) || str(a.name)}</b>
           <small>
             {absenceKind(a.kind)}
             {jor ? ` · ${jor}` : ''}
@@ -257,9 +279,9 @@ function AbsenceCard({ a, date, data, users, courses, spaces, onEdit }: CardProp
       </button>
       {tramos.length ? (
         <>
-          {LEGEND}
+          {readOnly ? null : LEGEND}
           {tramos.map((t) => (
-            <TramoRow key={t.block.id} a={a} t={t} date={date} data={data} users={users} courses={courses} spaces={spaces} />
+            <TramoRow key={t.block.id} a={a} t={t} date={date} data={data} users={users} courses={courses} spaces={spaces} readOnly={readOnly} />
           ))}
         </>
       ) : (
@@ -269,7 +291,7 @@ function AbsenceCard({ a, date, data, users, courses, spaces, onEdit }: CardProp
   );
 }
 
-function TramoRow({ a, t, date, data, users, courses, spaces }: Omit<CardProps, 'onEdit'> & { t: Tramo }) {
+function TramoRow({ a, t, date, data, users, courses, spaces, readOnly }: Omit<CardProps, 'onEdit'> & { t: Tramo }) {
   const { sync, run } = useApp();
   const [more, setMore] = useState(false);
   const [other, setOther] = useState(false);
@@ -284,7 +306,7 @@ function TramoRow({ a, t, date, data, users, courses, spaces }: Omit<CardProps, 
     run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, replacement_mode: modeOf(a), block_coverages } }]), okText);
   const cover = (c: Cover | null) => void save(assignCover(a, date, t.blocks, c), c ? 'Reemplazo asignado.' : 'Reemplazo quitado.');
 
-  const all = t.cover ? [] : candidates(data, date, t.start, t.end, unit, a.id);
+  const all = t.cover || readOnly ? [] : candidates(data, date, t.start, t.end, unit, a.id);
   const { shown, rest } = visibleCandidates(all);
 
   return (
@@ -307,9 +329,15 @@ function TramoRow({ a, t, date, data, users, courses, spaces }: Omit<CardProps, 
           <span className={t.cover.special === 'no_requiere' ? 'tag gray' : 'tag green'}>
             <CheckIcon size={13} aria-hidden="true" /> {t.cover.special === 'no_requiere' ? 'No requiere reemplazo' : coverLabel(t.cover, nameOf)}
           </span>
-          <button className="ibtn sm" aria-label="Quitar reemplazo" onClick={() => cover(null)}>
-            <X size={14} aria-hidden="true" />
-          </button>
+          {readOnly ? null : (
+            <button className="ibtn sm" aria-label="Quitar reemplazo" onClick={() => cover(null)}>
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ) : readOnly ? (
+        <div className="chips">
+          <span className="tag pink">{t.partial ? 'Cubierto en parte' : 'Sin reemplazo registrado'}</span>
         </div>
       ) : (
         <div className="chips">
@@ -340,9 +368,11 @@ function TramoRow({ a, t, date, data, users, courses, spaces }: Omit<CardProps, 
             <Pencil size={12} aria-hidden="true" /> {t.note}
           </span>
         ) : null}
-        <button type="button" className="lnk" onClick={() => setNoteOpen(true)}>
-          {t.note ? 'Editar nota' : '+ Nota'}
-        </button>
+        {readOnly ? null : (
+          <button type="button" className="lnk" onClick={() => setNoteOpen(true)}>
+            {t.note ? 'Editar nota' : '+ Nota'}
+          </button>
+        )}
       </div>
       {more ? (
         <Modal title="¿Quién puede cubrir?" onClose={() => setMore(false)}>
@@ -525,7 +555,7 @@ function CicloModal({ block, date, start, end, data, users, courses, onClose }: 
   );
 }
 
-function DayActivities({ date, events, suspensions, withoutClasses, users, courses, onAbsence }: { date: string; events: Rec[]; suspensions: Rec[]; withoutClasses: Rec[]; users: Rec[]; courses: Map<string, Rec>; onAbsence: (a: Rec) => void }) {
+function DayActivities({ date, events, suspensions, withoutClasses, users, courses, readOnly, onAbsence }: { date: string; readOnly: boolean; events: Rec[]; suspensions: Rec[]; withoutClasses: Rec[]; users: Rec[]; courses: Map<string, Rec>; onAbsence: (a: Rec) => void }) {
   const byUser = byId(users);
   const [adding, setAdding] = useState(false);
   const list = events.filter((e) => e.date === date).sort((a, b) => sectionRank(a.section) - sectionRank(b.section) || startMinutes(a) - startMinutes(b));
@@ -536,9 +566,11 @@ function DayActivities({ date, events, suspensions, withoutClasses, users, cours
       <div className="g-ch">
         <h3>Actividades del día</h3>
         <div className="ch-acts">
-          <button type="button" className="btn sm" onClick={() => setAdding(true)}>
-            <Plus size={15} aria-hidden="true" /> Actividad
-          </button>
+          {readOnly ? null : (
+            <button type="button" className="btn sm" onClick={() => setAdding(true)}>
+              <Plus size={15} aria-hidden="true" /> Actividad
+            </button>
+          )}
         </div>
       </div>
       {adding ? <ActividadForm record={null} defaults={{ date, monthly: false }} onClose={() => setAdding(false)} /> : null}
@@ -566,8 +598,8 @@ function DayActivities({ date, events, suspensions, withoutClasses, users, cours
           <h4>Ausentes sin clases que cubrir</h4>
           <div className="chips">
             {withoutClasses.map((a) => (
-              <button key={a.id} className="chip" title={absenceKind(a.kind)} onClick={() => onAbsence(a)}>
-                {shortName(byUser.get(str(a.user_id)))} <small>{absenceKind(a.kind)}</small>
+              <button key={a.id} className="chip" title={absenceKind(a.kind)} disabled={readOnly} onClick={() => onAbsence(a)}>
+                {shortName(byUser.get(str(a.user_id))) || str(a.name)} <small>{absenceKind(a.kind)}</small>
               </button>
             ))}
           </div>

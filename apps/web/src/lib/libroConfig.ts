@@ -7,7 +7,7 @@ import type { MutateOp, Rec } from './sync';
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
-export type ClaveConfig = 'plantillas_cartas' | 'plantillas_correos' | 'firmantes' | 'metas_entrevistas' | 'normativas' | 'traspaso' | 'catalogo_prebasica' | 'variables';
+export type ClaveConfig = 'plantillas_cartas' | 'plantillas_correos' | 'firmantes' | 'metas_entrevistas' | 'normativas' | 'traspaso' | 'catalogo_prebasica' | 'variables' | 'calendario';
 
 export const configDe = (list: Rec[] | undefined, clave: ClaveConfig): Rec | undefined => (list ?? []).find((r) => r.id === `lcf_${clave}`);
 
@@ -41,7 +41,8 @@ export function variablesDe(list: Rec[] | undefined): VariablesLibro {
   const c = configDe(list, 'variables');
   const num = (v: unknown, base: number, min: number, max: number) => (typeof v === 'number' && v >= min && v <= max ? v : base);
   return {
-    dias_clases: num(c?.dias_clases, VARIABLES_BASE.dias_clases, 1, 260),
+    // Sin valor propio, los días del calendario escolar cargado.
+    dias_clases: num(c?.dias_clases, num(configDe(list, 'calendario')?.dias_totales_clases, VARIABLES_BASE.dias_clases, 1, 260), 1, 260),
     asistencia_minima: num(c?.asistencia_minima, VARIABLES_BASE.asistencia_minima, 1, 100),
     nota_riesgo: num(c?.nota_riesgo, VARIABLES_BASE.nota_riesgo, 4, 7),
     dias_aviso: num(c?.dias_aviso, VARIABLES_BASE.dias_aviso, 0, 180),
@@ -71,7 +72,7 @@ export interface Normativa {
 /** Normativas guardadas; con `uso`, solo las que se marcaron para cartas, actas o IA. */
 export function normativasDe(list: Rec[] | undefined, uso?: UsoNormativa): Normativa[] {
   return arr(configDe(list, 'normativas')?.documentos)
-    .map((d) => ({ id: s(d.id), titulo: s(d.titulo), texto: s(d.texto), enlace: s(d.enlace), usos: (Array.isArray(d.usos) ? d.usos : []).filter((u): u is UsoNormativa => USOS_NORMATIVA.some((x) => x.id === u)) }))
+    .map((d) => ({ id: s(d.id), titulo: s(d.titulo), texto: s(d.texto), enlace: s(d.enlace) || s(d.url), usos: (Array.isArray(d.usos) ? d.usos : ['cartas', 'actas']).filter((u): u is UsoNormativa => USOS_NORMATIVA.some((x) => x.id === u)) }))
     .filter((d) => d.id && d.titulo && (!uso || d.usos.includes(uso)));
 }
 

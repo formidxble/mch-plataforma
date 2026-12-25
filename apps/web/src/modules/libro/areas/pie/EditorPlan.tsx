@@ -12,6 +12,7 @@ import { contextoNormativo, variablesDe } from '../../../../lib/libroConfig';
 import { firmantesDe, FUNCIONES_FIRMA } from '../../../../lib/libroFirmantes';
 import {
   accionVencida,
+  antecedentes,
   areaPlan,
   ESCALA,
   ESTADOS_ACCION,
@@ -24,6 +25,7 @@ import {
   opParticipante,
   opPlan,
   participaEnPlan,
+  planSensible,
   planNuevo,
   promptEvaluacion,
   promptPropuesta,
@@ -32,6 +34,7 @@ import {
   TIPO_PLAN,
   tiposPosibles,
   type Accion,
+  type Antecedente,
   type EstadoAccion,
   type EstadoPlan,
   type PlanDatos,
@@ -142,6 +145,7 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
   };
   const aprobar = (estado: 'aprobado' | 'observado') => (set({ approval: { estado, nombre: persona(user.id), fecha: hoy, nota: notaApr.trim(), by: user.id }, ...(estado === 'aprobado' && d.status === 'borrador' ? { status: 'vigente' as EstadoPlan } : {}) }), setNotaApr(''));
 
+  const previos = plan ? antecedentes(plan) : [];
   const falta = faltaPlan(d);
   const pct = logro(d.evaluation);
   const staff = (extra: { id: string; nombre: string }) => [...(extra.nombre && !extra.id ? [{ value: '_', label: extra.nombre }] : []), ...base.staff.map((u) => ({ value: u.id, label: personName(u) }))];
@@ -187,13 +191,14 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
                     onChange={(v) => {
                       const base2 = nuevo(v as TipoPlanId);
                       if (!plan && !tocado) setD(base2);
-                      else set({ type: base2.type, area: base2.area, signatures: d.signatures.some((f) => f.fecha) ? d.signatures : base2.signatures, evaluation: d.evaluation.some((c) => Object.keys(c.valores).length) ? d.evaluation : base2.evaluation });
+                      else set({ type: base2.type, area: base2.area, confidentiality: planSensible(base2.area) && d.confidentiality === 'normal' ? 'area' : d.confidentiality, signatures: d.signatures.some((f) => f.fecha) ? d.signatures : base2.signatures, evaluation: d.evaluation.some((c) => Object.keys(c.valores).length) ? d.evaluation : base2.evaluation });
                     }}
                     options={(tipos.some((x) => x.id === d.type) ? tipos : [t, ...tipos]).map((x) => ({ value: x.id, label: x.label }))}
                   />
                   <Select label="Estado" value={d.status} onChange={(v) => set({ status: v as EstadoPlan })} options={ESTADOS_PLAN} />
                   <TextInput label="Desde" type="date" value={d.desde} onChange={(desde) => set({ desde })} />
                   <TextInput label="Hasta" type="date" value={d.hasta} onChange={(hasta) => set({ hasta })} />
+                  <Select label="Responsable del plan" value={d.responsible_id} placeholder="Sin asignar" onChange={(responsible_id) => set({ responsible_id })} options={staff({ id: d.responsible_id, nombre: '' })} />
                   <TextArea label="Objetivo" rows={3} value={d.objective} onChange={(objective) => set({ objective })} />
                   {t.campos.map((c) => (
                     <TextArea key={c.key} label={c.label} rows={3} value={d.details[c.key] ?? ''} onChange={(v) => set({ details: { ...d.details, [c.key]: v } })} />
@@ -260,13 +265,19 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
                   ) : null}
                 </div>
                 {edita ? <p className="muted small">La IA recibe el texto sin nombres, RUN ni contactos. Revise y corrija la propuesta antes de guardar.</p> : null}
+                {previos.length ? (
+                  <details>
+                    <summary>Antecedentes de la plataforma anterior ({previos.length})</summary>
+                    <Antecedentes list={previos} />
+                  </details>
+                ) : null}
                 <h3 className="lib-h2">Quién lo ve</h3>
                 <Select
                   label="Acceso"
                   value={d.confidentiality}
                   onChange={(v) => set({ confidentiality: v as PlanDatos['confidentiality'] })}
                   options={[
-                    { value: 'normal', label: 'Quienes atienden al curso' },
+                    ...(planSensible(d.area) ? [] : [{ value: 'normal', label: 'Quienes atienden al curso' }]),
                     { value: 'area', label: `Solo ${areaLabel(d.area)}, el equipo del plan y protocolos` },
                     { value: 'restricted', label: 'Reservado: autor, equipo del plan y protocolos' },
                   ]}
@@ -394,7 +405,7 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
                 {d.approval.nota ? `: ${d.approval.nota}` : '.'}
               </p>
             ) : (
-              <p className="muted">Pendiente. La da UTP o administración; si después cambia el contenido, vuelve a quedar pendiente.</p>
+              <p className="muted">Pendiente. La da UTP o administración (en un plan reservado, primero súmelos al equipo); si después otra persona cambia el contenido, vuelve a quedar pendiente.</p>
             )}
             {puedeAprobar(user) ? (
               <>
@@ -425,7 +436,7 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
             {edita || participa ? 'Cancelar' : 'Cerrar'}
           </button>
           {edita || participa ? (
-            <button type="button" disabled={busy || !tocado || (edita && !d.objective.trim())} onClick={() => void guardar()}>
+            <button type="button" disabled={busy || !tocado || (!plan && !d.objective.trim())} onClick={() => void guardar()}>
               Guardar plan
             </button>
           ) : null}
@@ -433,6 +444,21 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
         {nodo}
       </div>
     </Modal>
+  );
+}
+
+function Antecedentes({ list }: { list: Antecedente[] }) {
+  return (
+    <div className="ca-texto small">
+      {list.map((a) => (
+        <section key={a.titulo}>
+          <strong>{a.titulo}</strong>
+          {a.lineas.map((x, i) => (
+            <p key={i}>{x}</p>
+          ))}
+        </section>
+      ))}
+    </div>
   );
 }
 

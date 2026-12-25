@@ -67,7 +67,8 @@ const WRITE_PERM: Record<string, string[]> = {
 const OWN_ROWS = new Set(['leave_requests', 'space_bookings']);
 
 const USER_INTERNAL_FIELDS = ['cursos_por_anio', 'horas', 'perms', 'revoked_perms', 'session_ver', 'password_hash', 'salt', 'last_invite_at'];
-const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion'];
+/** `ficha_matricula`: datos completos de la matrícula (salud, familia, previsión). Solo admin, UTP y quien importa. */
+const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion', 'ficha_matricula'];
 
 function anyPerm(u: SessionClaims, perms: string[]): boolean {
   return isAdmin(u) || perms.some((p) => hasPerm(u, p));
@@ -179,7 +180,7 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
 
 /** Campos que una importación no borra si no los trae: una nómina nueva no debe hacer pasar de curso dos veces. */
 export const CORE_PRESERVE_FIELDS: Record<string, string[]> = {
-  students: ['promoted_year', 'paso_curso', 'historial_cursos'],
+  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula'],
   users: ['cursos_por_anio'],
 };
 

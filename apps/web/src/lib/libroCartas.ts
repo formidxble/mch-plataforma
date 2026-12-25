@@ -130,7 +130,7 @@ export const CAMPOS_CARTA: { id: string; label: string }[] = [
   { id: 'parentesco', label: 'Parentesco' },
   { id: 'telefono', label: 'Teléfono del apoderado(a)' },
   { id: 'correo', label: 'Correo del apoderado(a)' },
-  { id: 'direccion', label: 'Dirección' },
+  { id: 'domicilio', label: 'Dirección particular' },
   { id: 'fecha', label: 'Fecha de la carta' },
   { id: 'anio', label: 'Año' },
   { id: 'asistencia', label: 'Porcentaje de asistencia' },
@@ -331,7 +331,7 @@ export function datosCarta(student: Rec, f: FuentesCarta): Record<string, string
     parentesco: s(ap.parentesco),
     telefono: s(ap.telefono),
     correo: s(ap.email) || s(ap.correo),
-    direccion: [s(student.direccion), s(student.comuna)].filter(Boolean).join(', '),
+    domicilio: [s(student.direccion), s(student.comuna)].filter(Boolean).join(', '),
     fecha: fechaLarga(f.fecha),
     anio: f.fecha.slice(0, 4),
     asistencia: hayAsistencia ? `${notaTxt(asistencia.porcentaje!)} %` : '',
@@ -437,12 +437,15 @@ export function actasPorCarta(evidences: Rec[]): Map<string, Rec[]> {
 /** Estado de una carta: firmada si tiene su acta o se marcó firmada en papel. Lo registrado antes cuenta como por firmar. */
 export function estadoCarta(e: Rec, actas: Rec[] = []): EstadoCarta {
   if (e.status === 'anulado') return 'anulada';
-  if (actas.length || (e.status === 'firmada' && obj(e.carta).firma_papel)) return 'firmada';
+  const d = obj(e.details);
+  // `estado_carta` y `carta_escaneada` vienen de la plataforma anterior.
+  if (actas.length || (e.status === 'firmada' && obj(e.carta).firma_papel) || s(d.estado_carta) === 'firmada' || s(d.carta_escaneada) === 'Sí') return 'firmada';
   return e.status === 'borrador' ? 'borrador' : 'impresa';
 }
 
-export const tituloCarta = (e: Rec) => s(obj(e.carta).titulo) || s(obj(e.details).formato) || s(obj(e.details).tipo_original) || 'Carta de compromiso';
-export const formatoCarta = (e: Rec) => s(obj(e.details).formato) || tituloCarta(e);
+export const tituloCarta = (e: Rec) => s(obj(e.carta).titulo) || s(obj(e.details).titulo_carta) || s(obj(e.details).formato) || s(obj(e.details).tipo_original) || 'Carta de compromiso';
+const FORMATO_ANTERIOR: Record<string, string> = { asistencia: 'Compromiso de asistencia', academico: 'Compromiso académico', reforzamiento: 'Reforzamiento' };
+export const formatoCarta = (e: Rec) => s(obj(e.details).formato) || FORMATO_ANTERIOR[s(obj(e.details).formato_carta)] || tituloCarta(e);
 
 export interface BorradorCarta {
   studentId: string;

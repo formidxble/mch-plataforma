@@ -5,12 +5,13 @@ import { courseNames, jornadaLabel } from '../../lib/gestionDiaria';
 import { weekModel, type WeekDay } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useTables } from '../../ui/context';
 import { Page, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { activeOn } from './common';
 import { PrintDoc } from './PrintDoc';
-import { readChrono, useNames } from './Semana';
+import { readChrono, useNames, WEEK_TABLES, workWeek } from './Semana';
 import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
 import './semana.css';
 
@@ -19,7 +20,7 @@ const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 export function HojaSemanal({ lunes }: { lunes: string }) {
   const monday = /^\d{4}-\d{2}-\d{2}$/.test(lunes) ? mondayOf(lunes) : mondayOf(todayIso());
   const core = useTables(['users', 'courses', 'spaces']);
-  const g = useTables(['calendar_events', 'weekly_matrix', 'absences', 'school_weeks', 'class_suspensions']);
+  const g = useBooks(WEEK_TABLES, workWeek(monday));
   const names = useNames();
   const chrono = readChrono();
   const model = weekModel({ monday, events: g.data.calendar_events ?? [], matrix: g.data.weekly_matrix ?? [], users: core.data.users ?? [], absences: g.data.absences ?? [], weeks: g.data.school_weeks ?? [] });
@@ -72,7 +73,8 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
       }
     >
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
-      <PrintDoc title="Actividades de la semana" subtitle={model.subtitle} right={model.title} landscape>
+      <YearNotice g={g} />
+      {g.ready ? <PrintDoc title="Actividades de la semana" subtitle={model.subtitle} right={model.title} landscape>
         <div className="card nopad semana hoja">
           <div className="wk2">
             {model.days.map((d, i) => (
@@ -108,7 +110,7 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
           </div>
         </div>
         <Legend items={LEGEND} />
-      </PrintDoc>
+      </PrintDoc> : null}
     </Page>
   );
 }

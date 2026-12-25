@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { academicoDe, actasPorCarta, asistenciaDe, bloques, camposDesconocidos, completar, datosCarta, diasTranscurridos, estadoCarta, firmasCarta, motivoSugerido, opCarta, opsCartas, PLANTILLAS_BASE, plantillasDe, riesgoRepitencia, situacionDe, type FuentesCarta } from '../../apps/web/src/lib/libroCartas';
+import { academicoDe, actasPorCarta, asistenciaDe, bloques, camposDesconocidos, CAMPOS_CARTA, completar, datosCarta, diasTranscurridos, estadoCarta, firmasCarta, motivoSugerido, opCarta, opsCartas, PLANTILLAS_BASE, plantillasDe, riesgoRepitencia, situacionDe, type FuentesCarta } from '../../apps/web/src/lib/libroCartas';
 import { contextoNormativo, normativasDe, opConfig, VARIABLES_BASE, variablesDe } from '../../apps/web/src/lib/libroConfig';
-import { firmantesDe } from '../../apps/web/src/lib/libroFirmantes';
+import { firmantesDe, firmantesPorFuncion } from '../../apps/web/src/lib/libroFirmantes';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const rec = (id: string, data: Record<string, unknown> = {}): Rec => ({ id, rev: 3, ...data }) as Rec;
@@ -25,6 +25,11 @@ describe('firmantes', () => {
     expect(firmantesDe(FIRMANTES, 'crs_2a', 'inspectoria')[0]).toMatchObject({ nombre: 'Inspectora General', cargo: 'Inspectora general' });
     expect(firmantesDe(undefined, 'crs_1a', 'utp')).toEqual([]);
     expect(firmantesDe([FIRMANTES], 'crs_1a', 'psicologia')).toEqual([]);
+  });
+  it('acepta las funciones y los grupos de cursos sin persona de la plataforma anterior', () => {
+    const c = rec('lcf_firmantes', { funciones: { directora: [{}], inspector: [{ course_ids: ['crs_1a'] }] } });
+    expect(firmantesPorFuncion(c)).toEqual({ direccion: [], inspectoria: [{ user_id: '', nombre: '', cargo: '', course_ids: ['crs_1a'] }] });
+    expect(firmantesDe(c, 'crs_1a', 'inspectoria')).toEqual([]);
   });
 });
 
@@ -122,6 +127,8 @@ describe('registro y estado de las cartas', () => {
     const actas = actasPorCarta([rec('ev_1', { kind: 'acta_firmada', event_id: 'sev_1', carta_ids: ['sev_1', 'sev_2'] })]);
     expect(estadoCarta(c({ status: 'impresa' }), actas.get('sev_1'))).toBe('firmada');
     expect(actas.get('sev_2')).toHaveLength(1);
+    expect(estadoCarta(c({ status: 'vigente', details: { carta_escaneada: 'Sí' } }))).toBe('firmada');
+    expect(new Set(CAMPOS_CARTA.map((x) => x.id)).size).toBe(CAMPOS_CARTA.length);
     expect(estadoCarta(c({ status: 'anulado' }), actas.get('sev_1'))).toBe('anulada');
   });
   it('al editar conserva lo demás y usa la revisión vigente', () => {

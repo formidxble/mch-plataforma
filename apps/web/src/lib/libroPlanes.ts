@@ -172,6 +172,7 @@ export interface Criterio {
 export interface PlanDatos {
   type: TipoPlanId;
   area: string;
+  responsible_id: string;
   status: EstadoPlan;
   objective: string;
   desde: string;
@@ -208,8 +209,11 @@ export function tipoPlan(p: Rec): TipoPlanId {
   return id !== t && areas && !areas.includes(s(p.area)) ? 'apoyo' : id;
 }
 /** Rótulo del plan: el de su tipo, o el texto que traía de la plataforma anterior. */
-export const nombrePlan = (p: Rec): string => (p.restricted === true ? 'Plan reservado' : TIPOS_PLAN.some((t) => t.id === p.type) || !s(p.type) || ['pie', 'academico'].includes(s(p.type)) ? TIPO_PLAN[tipoPlan(p)].label : s(p.type));
+export const nombrePlan = (p: Rec): string => (p.restricted === true ? 'Plan reservado' : s(p.type_label) ? s(p.type_label) : TIPOS_PLAN.some((t) => t.id === p.type) || !s(p.type) || ['pie', 'academico'].includes(s(p.type)) ? TIPO_PLAN[tipoPlan(p)].label : s(p.type));
 export const estadoPlan = (p: Rec): EstadoPlan => (p.status === 'borrador' ? 'borrador' : /cerrad|finaliz/i.test(s(p.status)) ? 'cerrado' : 'vigente');
+
+/** Se edita como texto; lo demás de `details` (estructuras de la plataforma anterior) se conserva y solo se muestra. */
+const esTexto = (v: unknown) => typeof v === 'string' || typeof v === 'number' || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string'));
 
 export function leerPlan(p: Rec): PlanDatos {
   const type = tipoPlan(p);
@@ -218,15 +222,18 @@ export function leerPlan(p: Rec): PlanDatos {
   return {
     type,
     area: s(p.area),
+    responsible_id: s(p.responsible_id),
     status: estadoPlan(p),
     objective: s(p.objective),
     desde: s(p.desde) || s(p.date),
     hasta: s(p.hasta),
-    details: Object.fromEntries(Object.entries(textos).map(([k, v]) => [k, s(v)])),
-    asignaturas: arr(asignaturas).map((a) => Object.fromEntries(Object.entries(obj(a)).map(([k, v]) => [k, s(v)]))),
+    details: Object.fromEntries(Object.entries(textos).flatMap(([k, v]) => (esTexto(v) ? [[k, Array.isArray(v) ? v.join('\n') : s(v)]] : []))),
+    asignaturas: (typeof asignaturas === 'string' ? asignaturas.split(/[,;\n]/).map((n) => ({ nombre: n.trim() })).filter((n) => n.nombre) : arr(asignaturas)).map((a) => Object.fromEntries(Object.entries(obj(a)).map(([k, v]) => [k, s(v)]))),
     actions: arr(p.actions).map((a) => {
       const x = typeof a === 'string' ? { texto: a } : obj(a);
+      // Se conservan los demás campos (`ambito`, `estrategia`…).
       return {
+        ...x,
         texto: s(x.texto),
         indicador: s(x.indicador),
         responsable_id: s(x.responsable_id),
@@ -242,7 +249,9 @@ export function leerPlan(p: Rec): PlanDatos {
       .map((x) => (typeof x === 'string' ? { criterio: x, valores: {} } : { criterio: s(obj(x).criterio), valores: Object.fromEntries(Object.entries(obj(obj(x).valores)).filter((v): v is [string, number] => typeof v[1] === 'number' && v[1] >= 1 && v[1] <= 5)) }))
       .filter((x) => x.criterio),
     evaluacion_final: s(p.evaluacion_final),
-    signatures: arr(p.signatures).map((x) => ({ cargo: s(obj(x).cargo), nombre: s(obj(x).nombre), fecha: s(obj(x).fecha) })),
+    signatures: arr(p.signatures)
+      .filter((x) => obj(x).incluir !== false)
+      .map((x) => ({ ...obj(x), cargo: s(obj(x).cargo), nombre: s(obj(x).nombre), fecha: s(obj(x).fecha) })),
     approval: ap ? { estado: s(ap.estado), nombre: s(ap.nombre), fecha: s(ap.fecha), nota: s(ap.nota), by: s(ap.by) } : null,
     socializado_el: s(p.socializado_el),
     confidentiality: p.confidentiality === 'area' || p.confidentiality === 'restricted' ? p.confidentiality : 'normal',
@@ -252,6 +261,9 @@ export function leerPlan(p: Rec): PlanDatos {
 }
 
 // ---------- Permisos (espejo del servidor) ----------
+
+/** Los planes PIE y de convivencia nunca quedan abiertos a todo el curso (`planLevel` del servidor). */
+export const planSensible = (area: string) => area === 'pie' || area === 'convivencia';
 
 const edita = (u: User) => u.role === 'admin' || u.perms.includes('libro.edit_fichas');
 export const puedeAprobar = edita;
@@ -274,12 +286,13 @@ export const participaEnPlan = (u: User, p: Rec): boolean => p.restricted !== tr
 
 // ---------- Alta y guardado ----------
 
-/** Los planes PIE nacen reservados a su equipo; se abren al curso o a personas cuando el equipo lo decide. */
+/** Los planes PIE y de convivencia son reservados a su área; se comparten con personas al sumarlas al equipo. */
 export function planNuevo(type: TipoPlanId, area: string, hoy: string): PlanDatos {
   const t = TIPO_PLAN[type];
   return {
     type,
     area,
+    responsible_id: '',
     status: 'borrador',
     objective: '',
     desde: hoy,
@@ -294,7 +307,7 @@ export function planNuevo(type: TipoPlanId, area: string, hoy: string): PlanDato
     signatures: t.firmas.map((cargo) => ({ cargo, nombre: '', fecha: '' })),
     approval: null,
     socializado_el: '',
-    confidentiality: area === 'pie' ? 'area' : 'normal',
+    confidentiality: planSensible(area) ? 'area' : 'normal',
     participantes: [],
     evidence_ids: [],
   };
@@ -323,7 +336,7 @@ export function opPlan(prev: Rec | null, d: PlanDatos, a: AlcancePlan, id: strin
     seguimiento: d.seguimiento.filter((x) => x.asignatura.trim() || x.observacion.trim()),
     evaluation: d.evaluation.filter((x) => x.criterio.trim()),
     signatures: d.signatures.filter(lleno),
-    details: { ...details, ...(asignaturas.some(lleno) ? { asignaturas: asignaturas.filter(lleno) } : {}) },
+    details: { ...obj(prev?.details), ...details, ...(asignaturas.some(lleno) ? { asignaturas: asignaturas.filter(lleno) } : {}) },
   };
   // El texto del tipo migrado se conserva mientras el tipo no cambie.
   if (prev && tipoPlan(prev) === d.type && s(prev.type)) data.type = prev.type;
@@ -376,6 +389,35 @@ export function faltaPlan(p: PlanDatos): string[] {
   if (p.approval?.estado !== 'aprobado') out.push('Aprobación');
   if (!p.socializado_el && p.type !== 'curso') out.push('Socialización con la familia');
   if (p.signatures.length && p.signatures.some((f) => !f.fecha)) out.push('Firmas');
+  return out;
+}
+
+export interface Antecedente {
+  titulo: string;
+  lineas: string[];
+}
+const rotulo = (k: string) => {
+  const t = k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+/** Lo que el plan traía de la plataforma anterior y no tiene campo propio en el editor: solo lectura. */
+export function antecedentes(p: Rec): Antecedente[] {
+  if (p.restricted === true) return [];
+  const propios = new Set(['asignaturas', ...TIPO_PLAN[tipoPlan(p)].campos.map((c) => c.key)]);
+  const linea = (v: unknown): string =>
+    Array.isArray(v) ? v.map(linea).filter(Boolean).join('; ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => (linea(x) ? `${rotulo(k)}: ${linea(x)}` : '')).filter(Boolean).join(' · ') : v === true ? 'Sí' : v === false ? 'No' : s(v).trim();
+  const out: Antecedente[] = [];
+  const agregar = (obj_: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(obj_)) {
+      if (propios.has(k)) continue;
+      if (k === 'paci') agregar(obj(v));
+      else {
+        const lineas = (Array.isArray(v) ? v : [v]).map(linea).filter(Boolean);
+        if (lineas.length) out.push({ titulo: rotulo(k), lineas });
+      }
+    }
+  };
+  agregar(obj(p.details));
   return out;
 }
 

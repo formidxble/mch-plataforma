@@ -100,6 +100,8 @@ export default function Documentos({ studentId, courseId, evidences, soloArea }:
                 <strong>{str(e.title) || str(e.file_name) || 'Documento'}</strong>
                 <span className="linea1">
                   {[tipoDocumento(e.kind, propios), e.area ? areaLabel(str(e.area)) : '', formatDate(fecha(e)), autor].filter(Boolean).join(' · ')}
+                  {e.archivado === true ? <Badge>Archivado</Badge> : null}
+                  {e.sin_archivo === true ? <Badge>Sin archivo: solo fechas</Badge> : null}
                   {e.confidentiality === 'area' ? <Badge>Solo su área</Badge> : e.confidentiality === 'restricted' ? <Badge tone="warn">Reservado</Badge> : null}
                   {v && v < hoy ? <Badge tone="danger">Venció el {formatDate(v)}</Badge> : v ? <Badge tone={(Date.parse(v) - Date.parse(hoy)) / 864e5 <= dias_aviso ? 'warn' : 'neutral'}>Vence el {formatDate(v)}</Badge> : null}
                 </span>

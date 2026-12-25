@@ -116,8 +116,10 @@ export function libroActions(): Record<string, ActionDef> {
         const courseId = str(scope.courseId);
         if (!studentId && !courseId) throw validation('scope debe indicar studentId o courseId');
         if (!isAdmin(u) && !hasPerm(u, 'libro.view_fichas')) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
-        const filter = libroRecordFilter(claimsForYear(u, year as number, ctx.activeYear()));
-        const res = ctx.openBook('DB_LIBRO', year).sync({ sinceRev: 0, tables: tables as string[] });
+        const book = ctx.openBook('DB_LIBRO', year);
+        // Un acuerdo hereda la reserva del registro del que nace: hacen falta los registros aunque no se hayan pedido.
+        const res = book.sync({ sinceRev: 0, tables: [...new Set([...(tables as string[]), ...(tables.includes('agreements') ? ['student_events'] : [])])] });
+        const filter = libroRecordFilter(claimsForYear(u, year as number, ctx.activeYear()), (t) => new Map((res.changes[t]?.upserts ?? []).map((r) => [r.id, r])));
         const data: Record<string, HeadlessRecord[]> = {};
         for (const t of tables as string[]) {
           data[t] = (res.changes[t]?.upserts ?? [])

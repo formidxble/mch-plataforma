@@ -4,6 +4,7 @@
  */
 import { AlertTriangle, CalendarDays, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
+import { isClosedDate } from '../../lib/anios';
 import { evaluationClashes, placeClashes, shortList } from '../../lib/choques';
 import { addDays, isoWeekday, sameWeekday } from '../../lib/dates';
 import { parseDetail, SECTION_LABEL } from '../../lib/detalle';
@@ -11,6 +12,7 @@ import { canAny } from '../../lib/nav';
 import { isMonthly, SECTION_IDS, sectionOf, serializeDetail, shortName, type DetailRow } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
+import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import './semana.css';
@@ -25,6 +27,7 @@ export interface ActividadDefaults {
   extra?: Record<string, unknown>;
 }
 
+const CLASH_TABLES = ['calendar_events', 'weekly_matrix', 'schedule_blocks', 'space_bookings', 'class_suspensions', 'school_weeks'];
 const DAY_NAMES = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
 /** Control segmentado accesible (grupo de radios), como el de la plataforma publicada. */
@@ -47,9 +50,8 @@ export function Seg({ label, value, options, onChange, hint }: { label: string; 
 }
 
 export function ActividadForm({ record, defaults, onClose }: { record: Rec | null; defaults: ActividadDefaults; onClose: () => void }) {
-  const { user, sync, run } = useApp();
+  const { user, info, sync, run } = useApp();
   const core = useTables(['courses', 'spaces', 'users']);
-  const g = useTables(['calendar_events', 'weekly_matrix', 'schedule_blocks', 'space_bookings', 'class_suspensions', 'school_weeks']);
   const ev = useTables(['evaluations'], { enabled: canAny(user, ['libro.course_events', 'libro.view_fichas']) });
   const [f, setF] = useState(() => ({
     title: str(record?.title) || str(defaults.title),
@@ -60,6 +62,8 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
     web: record?.web === true || record?.web === 'true',
     public_detail: str(record?.public_detail),
   }));
+  // Los choques se revisan con el horario del año de la fecha elegida.
+  const g = useBooks(CLASH_TABLES, [f.date]);
   const [rows, setRows] = useState<DetailRow[]>(() => parseDetail(record?.detail_lines));
   const [hours, setHours] = useState(false);
   const [tried, setTried] = useState(false);
@@ -98,7 +102,8 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
     const e = JSON.parse(draftKey) as Rec;
     return { place: placeClashes(e, input), evals: evaluationClashes(e, input) };
   }, [draftKey, g.data, ev.data, core.data]);
-  const valid = f.title.trim() !== '' && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
+  const closed = isClosedDate(f.date, info.activeYear);
+  const valid = f.title.trim() !== '' && !closed && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
   const save = async () => {
     setTried(true);
     if (!valid) return;
@@ -136,7 +141,8 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
         <div className="fld-2">
           <label className="fld">
             <span className="fld-l">Fecha</span>
-            <input type="date" name="fecha" value={f.date} onChange={(e) => set('date', e.target.value)} />
+            <input type="date" name="fecha" value={f.date} aria-invalid={closed} onChange={(e) => set('date', e.target.value)} />
+            {closed ? <small className="error-text">{f.date.slice(0, 4)} está cerrado: elige una fecha de {info.activeYear}.</small> : null}
           </label>
           <div className="fld">
             <label className="fld-l" htmlFor={`${listId}-h`}>
@@ -286,7 +292,7 @@ const toMin = (v: unknown) => {
 /** Horario de cada curso del ciclo ese día, con los bloques que cruzan la actividad resaltados. */
 function HorariosCursos({ date, time, onClose }: { date: string; time: string; onClose: () => void }) {
   const core = useTables(['courses', 'users']);
-  const g = useTables(['schedule_blocks']);
+  const g = useBooks(['schedule_blocks'], [date]);
   const courses = (core.data.courses ?? []).slice().sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0));
   const ciclos = [...new Set(courses.map((c) => str(c.ciclo) || 'Cursos'))];
   const [ciclo, setCiclo] = useState(ciclos[0] ?? '');

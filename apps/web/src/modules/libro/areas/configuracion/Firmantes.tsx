@@ -13,7 +13,7 @@ export function Firmantes({ base }: { base: Base }) {
   const set = (id: string, list: FirmanteAsignado[]) => (setF((v) => ({ ...v, [id]: list })), setCambios(true));
   const patch = (id: string, i: number, p: Partial<FirmanteAsignado>) => set(id, (f[id] ?? []).map((x, j) => (j === i ? { ...x, ...p } : x)));
   const guardar = async () => {
-    const funciones = Object.fromEntries(Object.entries(f).map(([k, l]) => [k, l.filter((x) => x.nombre.trim()).map((x) => ({ ...x, nombre: x.nombre.trim(), cargo: x.cargo.trim() }))]));
+    const funciones = Object.fromEntries(Object.entries(f).map(([k, l]) => [k, l.filter((x) => x.nombre.trim() || x.course_ids.length).map((x) => ({ ...x, nombre: x.nombre.trim(), cargo: x.cargo.trim() }))]));
     if (await run(() => sync.mutate([opConfig(base.config, 'firmantes', { funciones })]), 'Firmantes guardados.')) setCambios(false);
   };
   return (

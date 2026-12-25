@@ -5,8 +5,10 @@
  */
 import { useState } from 'react';
 import { dayMonth2 } from '../../lib/ausencias';
-import { formatDate } from '../../lib/dates';
+import { isClosedYear } from '../../lib/anios';
+import { formatDate, todayIso } from '../../lib/dates';
 import { type Rec } from '../../lib/sync';
+import { useBooks } from '../../ui/books';
 import { personName, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, TextArea } from '../../ui/kit';
 import { ABSENCE_REASONS } from './Ausencia';
@@ -19,8 +21,9 @@ const range = (r: Rec) => `${dayMonth2(str(r.date_from))}${r.date_to && r.date_t
 
 /** Solicitudes pendientes de otros funcionarios (gestión). */
 export function PendingRequests({ nameOf }: { nameOf: (id: string) => string }) {
-  const { user } = useApp();
-  const g = useTables(['leave_requests']);
+  const { user, info } = useApp();
+  // Incluye lo que quedó pendiente en el libro del año recién cerrado.
+  const g = useBooks(['leave_requests'], [todayIso(), `${info.activeYear}-06-15`]);
   const [resolving, setResolving] = useState<Rec | null>(null);
   const pending = (g.data.leave_requests ?? []).filter((r) => r.status === 'pendiente' && r.user_id !== user.id).sort((a, b) => str(a.date_from).localeCompare(str(b.date_from)));
   if (!pending.length) return null;
@@ -49,7 +52,7 @@ export function PendingRequests({ nameOf }: { nameOf: (id: string) => string }) 
 }
 
 function Resolve({ request, onClose }: { request: Rec; onClose: () => void }) {
-  const { sync, run, call } = useApp();
+  const { sync, info, run, call } = useApp();
   const core = useTables(['users']);
   const users = core.data.users ?? [];
   const person = users.find((u) => u.id === request.user_id);
@@ -61,12 +64,25 @@ function Resolve({ request, onClose }: { request: Rec; onClose: () => void }) {
   const dates = workdays(str(request.date_from), str(request.date_to));
   const materials = Array.isArray(request.block_materials) ? (request.block_materials as Record<string, unknown>[]) : [];
 
+  /** `leave.resolve` trabaja en el libro activo: una solicitud de un libro cerrado se copia primero (mismo id). */
+  const [copied, setCopied] = useState<Rec | null>(null);
+  const inActive = async (): Promise<Rec | null> => {
+    if (copied) return copied;
+    if (!isClosedYear(sync.originOf('leave_requests', request.id), info.activeYear)) return request;
+    const res = await run(() => sync.mutate([{ table: 'leave_requests', op: 'upsert', id: request.id, expectedRev: request.rev, data: request }]));
+    const copy = (res?.[0]?.record as Rec | undefined) ?? null;
+    setCopied(copy);
+    return copy;
+  };
+
   const submit = async () => {
+    const target = await inActive();
+    if (!target) return;
     const res = await run(
       () =>
         call<{ results: { table: string; record?: Rec }[] }>('API_CORE', 'leave.resolve', {
           id: request.id,
-          expectedRev: request.rev,
+          expectedRev: target.rev,
           decision,
           resolution,
           ...(decision === 'aprobada' ? { replacementMode: mode, replacementUserId: replacement, blockCoverages: mode === 'blocks' ? assign : [] } : {}),

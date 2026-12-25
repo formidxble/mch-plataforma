@@ -27,10 +27,10 @@ export const idTokenFor = (email: string) => `e2e.${Buffer.from(email).toString(
 
 /**
  * `separate`: cada servicio con sus propias propiedades, caché y lock, como en producción (hace falta para el cierre de
- * año). `now`: fecha del servidor.
+ * año). `now` y `activeYear`: momento del servidor y año activo; sin ellos, la fecha real.
  */
-export function createBackend({ now = Date.now(), separate = false }: { now?: number; separate?: boolean } = {}) {
-  const year = santiagoYear(now);
+export function createBackend({ now = Date.now(), activeYear, separate = false }: { now?: number; activeYear?: number; separate?: boolean } = {}) {
+  const year = activeYear ?? santiagoYear(now);
   const shared = createSimEnv();
   const envs = separate ? createServiceEnvs(year, now) : { API_CORE: shared, API_LIBRO: shared, API_MATERIAL: shared };
   const env = envs.API_CORE;

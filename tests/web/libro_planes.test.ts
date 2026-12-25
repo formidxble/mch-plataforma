@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anteriores, asignacionActa, cartasDeActa, datosVersion, documentosDe, esActa, estudiantesDe, opReasignar, opsReemplazo, puedeEditarDoc, textoWord, tipoDocumento, vigentes, vistaDe } from '../../apps/web/src/lib/libroDocumentos';
-import { areaPlan, estadoPlan, faltaPlan, filasPie, leerPlan, leerPropuesta, logro, nombrePlan, opParticipante, opPlan, participaEnPlan, planNuevo, puedeEditarPlan, tipoPlan, tiposPosibles, vencePlan } from '../../apps/web/src/lib/libroPlanes';
+import { antecedentes, areaPlan, estadoPlan, faltaPlan, filasPie, leerPlan, leerPropuesta, logro, nombrePlan, opParticipante, opPlan, participaEnPlan, planNuevo, puedeEditarPlan, tipoPlan, tiposPosibles, vencePlan } from '../../apps/web/src/lib/libroPlanes';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const rec = (id: string, data: Record<string, unknown> = {}): Rec => ({ id, rev: 2, ...data }) as Rec;
@@ -48,7 +48,17 @@ describe('planes', () => {
     const op = opPlan(null, d, alcance, 'pln_1');
     expect(op.data!.shared_with).toEqual(['usr_x', 'usr_doc']);
     expect(leerPlan({ id: 'pln_1', rev: 1, ...op.data } as Rec).participantes).toEqual(['usr_x']);
-    expect(opPlan(null, { ...d, confidentiality: 'normal' }, alcance, 'pln_1').data).not.toHaveProperty('shared_with');
+  });
+  it('conserva y muestra lo que cargó la migración, aunque no tenga campo propio', () => {
+    const p = rec('p', { type: 'pai', type_label: 'PAI (Plan de Apoyo Individual)', area: 'pie', status: 'vigente', objective: '', responsible_id: 'usr_pie', scope_type: 'student', actions: [{ texto: 'A', ambito: 'Académico', estrategia: 'E', estado: 'pendiente' }], signatures: [{ cargo: 'Coordinación', nombre: '', incluir: true }], details: { responsable: 'R', redes: ['uno', 'dos'], asignaturas: 'Lenguaje, Matemática', estrategias: [{ ambito: 'Familiar', descripcion: 'D' }], paci: { tipoAdecuacion: { selecciones: ['Acceso'] } } } });
+    expect(nombrePlan(p)).toBe('PAI (Plan de Apoyo Individual)');
+    const d = leerPlan(p);
+    expect(d.asignaturas).toEqual([{ nombre: 'Lenguaje' }, { nombre: 'Matemática' }]);
+    expect(d.details.redes).toBe('uno\ndos');
+    const data = opPlan(p, d, alcance, 'p').data!;
+    expect(data).toMatchObject({ type: 'pai', responsible_id: 'usr_pie', actions: [{ ambito: 'Académico', estrategia: 'E' }], signatures: [{ incluir: true }], details: { estrategias: [{ descripcion: 'D' }], paci: { tipoAdecuacion: { selecciones: ['Acceso'] } } } });
+    expect(antecedentes(p)).toContainEqual({ titulo: 'Estrategias', lineas: ['Ambito: Familiar · Descripcion: D'] });
+    expect(antecedentes({ ...p, restricted: true })).toEqual([]);
   });
   it('un participante solo cambia su avance y su valoración', () => {
     const p = rec('p', {

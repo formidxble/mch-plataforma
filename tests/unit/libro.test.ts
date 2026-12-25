@@ -478,7 +478,7 @@ describe('planes de apoyo', () => {
       { texto: 'Apoyo en aula', responsable_id: 'usr_doc', plazo: '2026-06-30', estado: 'pendiente' },
       { texto: 'Taller de lectura', responsable_id: 'usr_pie', plazo: '2026-06-30', estado: 'pendiente' },
     ];
-    post(PIE, 'mutate', op(plan({ actions, evaluation: [{ criterio: 'Avance', valores: { usr_pie: 4 } }] })));
+    post(PIE, 'mutate', op(plan({ actions, shared_with: ['usr_doc'], evaluation: [{ criterio: 'Avance', valores: { usr_pie: 4 } }] })));
     const base = strip(cur());
     const con = (a: Record<string, unknown>, b: Record<string, unknown> = {}, ev: unknown = base.evaluation) => op({ ...base, actions: [{ ...actions[0], ...a }, { ...actions[1], ...b }], evaluation: ev }, 'pln_1', cur().rev);
     expect(code(post(DOC, 'mutate', con({ texto: 'Otra cosa' })))).toBe('FORBIDDEN');
@@ -487,11 +487,16 @@ describe('planes de apoyo', () => {
     expect(code(post(DOC_B, 'mutate', con({ estado: 'cumplida' })))).toBe('FORBIDDEN');
     expect(code(post(DOC, 'mutate', con({ estado: 'cumplida', bitacora: [{ fecha: '2026-05-02', texto: 'Se aplicó' }] }, {}, [{ criterio: 'Avance', valores: { usr_pie: 4, usr_doc: 5 } }])))).toBe('OK');
     expect((cur().actions as { estado: string }[])[0]!.estado).toBe('cumplida');
+    // Cargado sin nivel: el cliente lo recibe como `area` y lo devuelve así, sin que cuente como un cambio ajeno.
+    seed('plans', [{ id: 'pln_viejo', ...plan({ actions, shared_with: ['usr_doc'] }) }]);
+    const viejo = rows(DOC, 'plans').find((r) => r.id === 'pln_viejo')!;
+    expect(viejo.confidentiality).toBe('area');
+    expect(code(post(DOC, 'mutate', op({ ...strip(viejo), actions: [{ ...actions[0], estado: 'cumplida' }, actions[1]] }, 'pln_viejo', viejo.rev)))).toBe('OK');
   });
 
   it('solo UTP o admin aprueba; un cambio de fondo anula la aprobación y el seguimiento no', () => {
     const aprobado = { estado: 'aprobado', nombre: 'Ulises Prueba', fecha: '2026-04-01' };
-    post(PIE, 'mutate', op(plan({ approval: aprobado })));
+    post(PIE, 'mutate', op(plan({ approval: aprobado, shared_with: ['usr_utp'] })));
     expect(cur()).not.toHaveProperty('approval');
     expect(code(post(UTP, 'mutate', op({ ...strip(cur()), approval: aprobado }, 'pln_1', cur().rev)))).toBe('OK');
     expect(cur().approval).toMatchObject({ estado: 'aprobado', by: 'usr_utp' });
@@ -499,5 +504,62 @@ describe('planes de apoyo', () => {
     expect(cur()).toHaveProperty('approval');
     post(PIE, 'mutate', op({ ...strip(cur()), objective: 'Otro objetivo' }, 'pln_1', cur().rev));
     expect(cur()).not.toHaveProperty('approval');
+  });
+});
+
+describe('planes y acuerdos: no filtran lo reservado', () => {
+  const plan = (id: string, area: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', area, status: 'activo', type: 'PAI', objective: 'Diagnóstico ficticio', ...extra });
+  const agr = (id: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', status: 'pendiente', text: 'Texto del acuerdo', ...extra });
+  const ev = (id: string, confidentiality: string, area: string, extra: Record<string, unknown> = {}) => ({ id, student_id: 'stu_1', course_id: 'crs_1a', date: '2026-05-04', area, kind: 'entrevista', confidentiality, status: 'vigente', author_id: 'usr_x', ...extra });
+
+  it('un plan PIE o de convivencia ya cargado sin nivel se entrega reservado fuera de su área', () => {
+    seed('plans', [plan('pln_pie', 'pie'), plan('pln_conv', 'convivencia'), plan('pln_utp', 'utp')]);
+    const doc = Object.fromEntries(rows(DOC, 'plans').map((r) => [r.id, r]));
+    expect(doc.pln_pie).toMatchObject({ restricted: true, confidentiality: 'area', area: 'pie', scope_id: 'stu_1' });
+    expect(JSON.stringify([doc.pln_pie, doc.pln_conv])).not.toContain('Diagnóstico');
+    expect(doc.pln_pie).not.toHaveProperty('type');
+    expect(doc.pln_utp).toMatchObject({ objective: 'Diagnóstico ficticio' });
+    expect(rows(PIE, 'plans').find((r) => r.id === 'pln_pie')).toMatchObject({ objective: 'Diagnóstico ficticio' });
+    expect(rows(CONV, 'plans').every((r) => !r.restricted)).toBe(true); // libro.protocolos
+    expect(rows(UTP, 'plans').find((r) => r.id === 'pln_pie')).toMatchObject({ restricted: true });
+  });
+
+  it('nadie edita un plan que no puede leer ni rebaja su nivel', () => {
+    seed('plans', [plan('pln_pie', 'pie')]);
+    const rev = rows(PIE, 'plans')[0]!.rev;
+    const edit = (user: SessionInput) => post(user, 'mutate', { ops: [{ table: 'plans', op: 'upsert', id: 'pln_pie', expectedRev: rev, data: { ...plan('pln_pie', 'pie'), confidentiality: 'normal' } }] });
+    expect(code(edit(UTP))).toBe('FORBIDDEN');
+    expect(code(edit(PIE))).toBe('OK');
+    expect(libro().sync({ sinceRev: 0, tables: ['plans'] }).changes.plans!.upserts[0]!.confidentiality).toBe('area');
+  });
+
+  it('un acuerdo hereda la reserva de su registro, salvo para su responsable', () => {
+    seed('student_events', [ev('sev_n', 'normal', 'docente'), ev('sev_a', 'area', 'pie'), ev('sev_r', 'restricted', 'convivencia', { shared_with: ['usr_docb'] })]);
+    seed('agreements', [agr('agr_n', { event_id: 'sev_n' }), agr('agr_a', { event_id: 'sev_a' }), agr('agr_r', { event_id: 'sev_r' }), agr('agr_mio', { event_id: 'sev_r', responsible_id: 'usr_doc' }), agr('agr_huerfano', { event_id: 'sev_borrado' }), agr('agr_libre')]);
+    const ids = (u: SessionInput) => rows(u, 'agreements').map((r) => r.id).sort();
+    expect(ids(DOC)).toEqual(['agr_libre', 'agr_mio', 'agr_n']);
+    expect(ids(DOC_B)).toEqual(['agr_libre', 'agr_mio', 'agr_n', 'agr_r']); // el registro está compartido con esta persona
+    expect(ids(PIE)).toEqual(['agr_a', 'agr_libre', 'agr_n']);
+    expect(ids(ADMIN)).toEqual(['agr_libre', 'agr_n']);
+    expect(ids(CONV)).toEqual(['agr_a', 'agr_libre', 'agr_mio', 'agr_n', 'agr_r']);
+    const cur = libro().sync({ sinceRev: 0, tables: ['agreements'] }).changes.agreements!.upserts;
+    const cumplir = (u: SessionInput, id: string) => {
+      const r = cur.find((x) => x.id === id)!;
+      return code(post(u, 'mutate', { ops: [{ table: 'agreements', op: 'upsert', id, expectedRev: r.rev, data: { ...agr(id), event_id: r.event_id, status: 'cumplido' } }] }));
+    };
+    expect(cumplir(DOC, 'agr_r')).toBe('FORBIDDEN');
+    expect(cumplir(DOC, 'agr_mio')).toBe('OK');
+  });
+
+  it('un año cerrado aplica las mismas reglas aunque solo se pidan los acuerdos', () => {
+    bootstrapService(env, 'API_LIBRO', TEST_YEAR - 1);
+    seed('student_events', [ev('sev_r', 'restricted', 'convivencia'), ev('sev_n', 'normal', 'docente')], TEST_YEAR - 1);
+    seed('agreements', [agr('agr_r', { event_id: 'sev_r' }), agr('agr_n', { event_id: 'sev_n' })], TEST_YEAR - 1);
+    seed('plans', [plan('pln_pie', 'pie')], TEST_YEAR - 1);
+    const docente = { ...DOC, coursesByYear: { [TEST_YEAR - 1]: ['crs_1a'] } };
+    const res = data<{ tables: Record<string, HeadlessRecord[]> }>(post(docente, 'archive.read', { year: TEST_YEAR - 1, tables: ['agreements', 'plans'], scope: { studentId: 'stu_1' } }));
+    expect(Object.keys(res.tables)).toEqual(['agreements', 'plans']);
+    expect(res.tables.agreements!.map((r) => r.id)).toEqual(['agr_n']);
+    expect(res.tables.plans![0]).toMatchObject({ restricted: true });
   });
 });
