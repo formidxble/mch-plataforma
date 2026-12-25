@@ -43,6 +43,9 @@ import {
   Upload,
   Users,
   UsersRound,
+  Settings,
+  ShieldCheck,
+  SquarePlus,
   type LucideIcon,
 } from 'lucide-react';
 import type { AppId } from '../lib/nav';
@@ -96,6 +99,9 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   dia: ChartNoAxesColumn,
   privacidad: ShieldAlert,
   reubicar: ArrowRightLeft,
+  licencias: SquarePlus,
+  datos: Settings,
+  revdatos: ShieldCheck,
 };
 
 const APP_ICONS: Record<AppId, LucideIcon> = {

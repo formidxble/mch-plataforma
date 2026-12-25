@@ -215,7 +215,8 @@ test.describe('gestión', () => {
     const monday = shift(today, 1 - weekday);
     await login('utp');
     await expect(page.locator('.chip.cum')).toHaveText('Ulises Prueba');
-    await goTo(page, 'Cursos sin clases');
+    // «Cursos sin clases» salió del menú (como en la plataforma publicada): se abre por su dirección.
+    await page.evaluate(() => (location.hash = '#/sin-clases'));
     await page.getByRole('button', { name: 'Agregar' }).click();
     await page.getByLabel('Desde').fill(monday);
     await page.getByLabel('Hasta').fill(shift(monday, 6));
@@ -283,7 +284,7 @@ test.describe('gestión', () => {
 
   test('personal: ficha con horario cargado; admin registra horas y cumpleaños', async ({ page, login, backend }) => {
     await login('utp');
-    await goTo(page, 'Personal');
+    await goTo(page, 'Datos y nóminas');
     await expect(page.getByRole('columnheader', { name: 'Contrato' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Daniela Prueba' }).click();
     const ficha = page.getByRole('dialog', { name: 'Daniela Prueba' });
@@ -302,8 +303,9 @@ test.describe('gestión', () => {
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByText('Usuario guardado.')).toBeVisible();
     expect(backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_docente')).toMatchObject({ cumpleanos: '03-14', horas: { contrato: 44, lectivas: 28.5, no_lectivas: 15.5 } });
-    await goTo(page, 'Personal');
-    await expect(page.getByRole('row', { name: /Daniela Prueba/ })).toContainText('44:00 h');
+    await goTo(page, 'Datos y nóminas');
+    await page.getByRole('button', { name: 'Daniela Prueba' }).click();
+    await expect(page.getByRole('dialog', { name: 'Daniela Prueba' })).toContainText('44:00');
   });
 
   test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
@@ -327,7 +329,7 @@ test.describe('gestión', () => {
     await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
     await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
-    await goTo(page, 'Permisos y licencias');
+    await goTo(page, 'Permisos administrativos');
     await page.getByRole('button', { name: 'Resolver' }).click();
     const selects = page.getByRole('combobox', { name: /Cobertura/ });
     await expect(selects).toHaveCount(2);

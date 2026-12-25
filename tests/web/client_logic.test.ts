@@ -58,7 +58,8 @@ describe('navegación por rol', () => {
 
   it('búsqueda rápida sin tildes y por palabras clave', () => {
     const items = navFor(user('admin'));
-    expect(searchNav(items, 'licencia').map((i) => i.path)).toContain('/permisos');
+    expect(searchNav(items, 'licencia').map((i) => i.path)).toContain('/licencias');
+    expect(searchNav(items, 'administrativo').map((i) => i.path)).toContain('/permisos-adm');
     expect(searchNav(items, 'bitacora')[0]?.path).toBe('/admin/bitacora');
     expect(searchNav(items, 'zzz')).toEqual([]);
   });
