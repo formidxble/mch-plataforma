@@ -8,7 +8,7 @@ import type { CatEstandar, CatOa } from '../../lib/catalog';
 import { descriptor, ladder, ladderSubjects, levelJump, materialsPerOa, NIVEL_LABEL, pruebas, route, SALTOS, subjectShortName, trajectoryText, VINCULO_TEXTO, type Alcance, type Nivel, type Prueba, type Salto } from '../../lib/trayectorias';
 import { useApp, useTables } from '../../ui/context';
 import { Badge, Empty, Page, Select, Status, Tabs } from '../../ui/kit';
-import { openBancoWith } from './Banco';
+import { openBancoWith } from './BancoCiclo';
 import { useCatalog, type CatalogIndex } from './useCatalog';
 
 const NIVELES: Nivel[] = ['elemental', 'adecuado', 'sobre'];

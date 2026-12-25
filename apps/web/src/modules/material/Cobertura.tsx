@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { coverage, courseCoverage } from '../../lib/banco';
 import { useTables } from '../../ui/context';
 import { Badge, Card, Empty, Page, Select, Status } from '../../ui/kit';
-import { openBancoWith } from './Banco';
+import { openBancoWith } from './BancoCiclo';
 import { useCatalog } from './useCatalog';
 
 function Meter({ pct, label }: { pct: number; label: string }) {

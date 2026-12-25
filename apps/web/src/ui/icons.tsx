@@ -1,5 +1,12 @@
 /** Íconos de línea (lucide, licencia ISC) con nombres propios de la plataforma. */
 import {
+  ArrowRightLeft,
+  Award,
+  ChartNoAxesColumn,
+  GitBranch,
+  Layers,
+  Search,
+  ShieldAlert,
   BookOpen,
   Building2,
   Calendar,
@@ -76,6 +83,19 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   importar: Upload,
   bitacora: ScrollText,
   sistema: Database,
+  // Clases y Material (mismos íconos que la plataforma publicada)
+  miplan: ClipboardList,
+  mevaluaciones: CalendarDays,
+  ciclos: Layers,
+  ciclo: BookOpen,
+  media: GraduationCap,
+  profesores: Users,
+  buscador: Search,
+  estandares: Award,
+  mtrayectorias: GitBranch,
+  dia: ChartNoAxesColumn,
+  privacidad: ShieldAlert,
+  reubicar: ArrowRightLeft,
 };
 
 const APP_ICONS: Record<AppId, LucideIcon> = {

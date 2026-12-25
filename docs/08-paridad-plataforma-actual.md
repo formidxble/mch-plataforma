@@ -100,9 +100,14 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 
 | Función actual | Estado | Nota |
 |---|---|---|
-| Banco con búsqueda visual y tarjetas | ✅ | Tarjetas o lista, filtros por curso, asignatura, unidad, tipo y año, búsqueda sin tildes y por código OA. Incluye los 5.478 materiales del banco anterior (`etapa3_banco`) |
-| Vista previa del archivo | ✅ | Visor de Drive con la cuenta institucional de cada usuario, ficha curricular y OA |
-| Cesta de clase | ✅ | Se guarda en la pestaña (`sessionStorage`) y se lleva a una clase existente o nueva del Planificador |
+| Menú igual al publicado | ✅ | 15 secciones en el mismo orden y con los mismos nombres: Mi planificación, Calendario Evaluaciones, Enviar material a copiar, Todos los ciclos, 1° Ciclo, 2° Ciclo, Enseñanza Media, Profesores, Buscador global, Estándares SIMCE, Trayectorias SIMCE, Resultados DIA (Pronto), Cobertura OA y privacidad, Revisión docente y Reubicaciones. Conteos por ciclo, por revisar y de Mi planificación en el menú, y «N recursos · 0 PII» al pie. Faltan los accesos externos del pie (carpeta de Drive, planilla y atlas) porque llevan identificadores de Drive |
+| Banco por ciclo (curso, asignatura y unidad) | ✅ | «Todos los ciclos» y una entrada por ciclo: selectores de ciclo, curso y asignatura con conteo y % de OA con material, «Selector visual» por pasos, pestañas de unidad con conteo, búsqueda, panel «Filtros» (tipo, origen, año o versiones, agrupar versiones) con chips activos, y panel de OA MINEDUC con vínculo SIMCE, estándares y «Ver recursos». Incluye los 5.478 materiales del banco anterior (`etapa3_banco`) |
+| Tarjeta de material | ✅ | Tipo de archivo, tipo, origen, año, versiones agrupadas con la más nueva marcada (★), extracto del encabezado, OA y unidad; acciones Vista previa, Drive/Docs/Slides/Sheets, Reubicar (solo `material.relocate`) y Planificar |
+| Vista previa del archivo | ✅ | Visor de Drive con la cuenta institucional; en Word, pestañas «Google Docs (todas las páginas)», «Modo editor» y «Visor Drive». Encabezado validado, OA vinculados para copiar, cambiar versión, descargar, solicitar copias y copiar enlace para Classroom |
+| Buscador global | ✅ | «Buscador Rápido»: tarjetas o tabla paginadas, curso, asignatura y tipo, «Más filtros» (ciclo, unidad, origen, año o versiones, agrupar versiones, solo mis aportes) y «Aportar material» |
+| Mi planificación | ✅ | Reemplaza la cesta: cabecera de la clase, OA consolidados, recursos por momento (inicio, desarrollo, cierre) con nota, copiar para Classroom, ficha `.md`, imprimir y «Llevar al Planificador». Se guarda en la pestaña (`sessionStorage`), no en `localStorage` como antes |
+| Reubicaciones | ✅ | La reubicación se aplica de inmediato en el servidor (`expectedRev`) y queda en el historial del material (`relocation_log`, últimas 20): pestañas Correcciones (con «Deshacer»), Por revisar (aportes de docentes) y Archivo y cuarentena. Antes era una cola en cada navegador |
+| Resultados DIA | 🟡 | Pantalla con su estructura y estado vacío; faltan los datos del DIA |
 | Tablero de planificación (tipo hoja de cálculo, colores SR/SEP/PIE) | ✅ | Es «Docentes y carga» de Mantenimiento: ver §4 |
 | Calendario de evaluaciones | ✅ | Compartido en el servidor (tabla `evaluations`, API_LIBRO 0.6.0): mes de lunes a viernes por curso, OA evaluados, aviso de carga diaria, copiar e imprimir. |
 | Catálogo de OA por unidad y ejes (Bases Curriculares, incl. electivos HC) | ✅ | «Currículo y SIMCE» y selección de OA en el Planificador (catálogo 2026.1) |
@@ -111,7 +116,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Trayectorias SIMCE (mapa, escalera, simulador) | ✅ | «Trayectorias SIMCE» (`/trayectorias`), solo con el catálogo: ruta de OA hacia cada estándar (tramo inmediato o cobertura completa) con material del banco y texto para copiar; escalera por línea de progresión 2° básico → 2° medio con lente por nivel y puntajes de corte; «Subir de nivel» con OA puente y brechas sin material |
 | Revisión de material por docente (auditoría UTP) | ✅ | «Revisión por docente» (`/revision-material`, tabla `material_reviews`, API_MATERIAL 0.5.0, solo UTP/admin): resumen, docentes ordenables por críticos o % de errores, filtros, hallazgos por documento con original y copia destacada, pauta de retroalimentación para copiar y seguimiento de lo conversado. Incluye la auditoría anterior (`etapa5_revision`). Antes se publicaba como archivo estático; ahora queda en el servidor con acceso restringido |
 | Impresión y copias | ✅ | «Impresión y copias» (`/copias`, tabla `copy_requests`, API_MATERIAL 0.4.0): solicitud desde el banco, la cesta o un archivo propio; antes vivía solo en cada navegador. Cola de impresión por fecha con estados (tomar, lista, entregada, rechazar con motivo) para `material.copies`, texto para copiar e impresión de la cola |
-| Reubicación en Drive | ✅ | Incluye cuarentena por datos personales |
+| Reubicación en Drive | ✅ | «No corresponde» archiva y «Privacidad PII» envía a cuarentena (mueve el archivo en Drive) |
 
 ## 6. Orden de trabajo
 
@@ -123,6 +128,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
    - 5a ✅ banco visual, vista previa, cesta, cobertura de OA y «Aportar material» con el catálogo. Requiere API_MATERIAL 0.3.0 (acepta los id largos del catálogo de OA).
    - 5b ✅ tablero de planificación («Docentes y carga», API_CORE 0.7.0) y calendario de evaluaciones (API_LIBRO 0.6.0).
    - 5c ✅ trayectorias SIMCE (sin cambios de servidor), impresión y copias (API_MATERIAL 0.4.0) y revisión de material por docente (API_MATERIAL 0.5.0).
+   - 5d ✅ paridad de Clases y Material, primera parte: menú, banco por ciclo, tarjeta, vista previa, Mi planificación, Buscador global, Profesores, Resultados DIA y Reubicaciones (sin cambios de servidor). Segunda parte: Calendario Evaluaciones, Enviar material a copiar, Estándares SIMCE, Trayectorias SIMCE, Cobertura OA y privacidad y Revisión docente.
 6. **Cierre de año y reportes:** traspaso, cierre de ciclo, actas y consejo, reportes y presentaciones.
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
 
