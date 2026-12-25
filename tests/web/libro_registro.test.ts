@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   adjuntosDe,
+  areaDocumentos,
+  documentoData,
   adjuntosPorRegistro,
   admiteMarca,
   confidencialidad,
@@ -281,5 +283,16 @@ describe('archivo adjunto y marca de seguimiento', () => {
     expect(ops[1]).toMatchObject({ table: 'evidences', id: 'ev_7', expectedRev: 4, data: { confidentiality: 'area', area: 'docente', event_id: 'sev_7' } });
     expect(ops[1]!.data).not.toHaveProperty('rev');
     expect(adjuntosPorRegistro([adj, otro]).get('sev_7')).toEqual([adj]);
+  });
+});
+
+describe('documentos de la ficha', () => {
+  it('llevan el área principal del perfil; en el curso siempre son normales', () => {
+    const d = documentoData(u('pie'), { scope: 'student', scopeId: 'stu_1', courseId: 'crs_1a', studentId: 'stu_1', file: { name: 'x.pdf', type: '' }, title: '  ', confidentiality: 'area' }, makeId);
+    expect(d).toMatchObject({ scope_type: 'student', student_id: 'stu_1', course_id: 'crs_1a', kind: 'documento', title: 'x.pdf', confidentiality: 'area', area: 'pie', mimeType: 'application/octet-stream' });
+    const c = documentoData(u('directivo_utp'), { scope: 'course', scopeId: 'crs_1a', courseId: 'crs_1a', file: { name: 'acta.pdf', type: 'application/pdf' }, title: 'Acta', confidentiality: 'restricted' }, makeId);
+    expect(c).toMatchObject({ scope_type: 'course', confidentiality: 'normal', area: 'utp', title: 'Acta' });
+    expect(c).not.toHaveProperty('student_id');
+    expect(areaDocumentos(u('paradocente'))).toBe('inspectoria');
   });
 });

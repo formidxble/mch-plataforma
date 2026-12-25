@@ -828,7 +828,26 @@
 .reg-adj button.link:hover {
   text-decoration: underline;
 }
-/* Documentos: botón de archivo con la estética de la plataforma */
+/* Documentos: fila de subida alineada por abajo y botón de archivo con la estética de la plataforma */
+.app-libro .upload-row {
+  align-items: flex-end;
+  gap: 10px;
+}
+.app-libro .upload-row > .field {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.app-libro .upload-row input,
+.app-libro .upload-row select {
+  height: 40px;
+  min-height: 40px;
+}
+.app-libro .upload-row input[type='file'] {
+  padding: 4px 8px;
+}
+.app-libro .upload-row > button {
+  min-height: 40px;
+}
 .app-libro .upload-row input[type='file']::file-selector-button {
   margin-right: 10px;
   min-height: 30px;

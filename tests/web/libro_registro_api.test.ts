@@ -10,7 +10,7 @@ import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
 import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
 import { createRouter, type ApiSuccess } from '../../backends/shared/router';
 import type { HeadlessRecord } from '../../backends/shared/sheets_engine';
-import { adjuntosDe, opAcuerdo, opAnular, opsAsistencia, opsEditarEvento, opsNuevoEvento, puedeEditarEvento, TIPO, type Nivel, type TipoId } from '../../apps/web/src/lib/libroRegistro';
+import { adjuntosDe, documentoData, opAcuerdo, opAnular, opsAsistencia, opsEditarEvento, opsNuevoEvento, puedeEditarEvento, TIPO, type Nivel, type TipoId } from '../../apps/web/src/lib/libroRegistro';
 import type { Rec } from '../../apps/web/src/lib/sync';
 import { bootstrapService, createSimEnv, TEST_SECRET, type SimEnv } from '../unit/simulator';
 
@@ -189,5 +189,30 @@ describe('archivo adjunto y marca de seguimiento del modal contra la política d
     const otro = session('usr_doc2', 'docente', ['crs_2a']);
     expect(code(subir(otro, ops)[0])).toBe('FORBIDDEN');
     expect(env.drive.calls.createFile).toBe(0);
+  });
+});
+
+describe('documentos de la ficha (pestaña Documentos) contra la política de API_LIBRO', () => {
+  const b64 = Buffer.alloc(16, 3).toString('base64');
+  beforeEach(() => env.props.set(EVIDENCE_FOLDER_PROP, 'carpeta_evidencias_01'));
+  const PIE = session('usr_pie', 'pie', ['crs_1a']);
+  const PIE_B = session('usr_pieb', 'pie', ['crs_1a']);
+  const subir = (user: SessionInput, confidentiality: Nivel) =>
+    post(user, 'files.upload', { ...documentoData(uid(user), { scope: 'student', scopeId: 'stu_1', courseId: 'crs_1a', studentId: 'stu_1', file: { name: 'informe.pdf', type: 'application/pdf' }, title: 'Informe', confidentiality }, makeId), dataBase64: b64 });
+
+  it('un documento de «Área» lo ve completo la misma área; el resto del curso solo sabe que existe', () => {
+    expect(code(subir(PIE, 'area'))).toBe('OK');
+    const [doc] = rows(PIE, 'evidences');
+    expect(doc).toMatchObject({ area: 'pie', confidentiality: 'area', uploaded_by: 'usr_pie' });
+    expect(code(post(PIE_B, 'files.get', { id: doc!.id }))).toBe('OK');
+    expect(rows(DOC, 'evidences')[0]).toMatchObject({ restricted: true, confidentiality: 'area' });
+    expect(code(post(DOC, 'files.get', { id: doc!.id }))).toBe('FORBIDDEN');
+  });
+
+  it('restringido: solo el autor y el equipo de protocolos', () => {
+    expect(code(subir(DOC, 'restricted'))).toBe('OK');
+    const id = rows(DOC, 'evidences')[0]!.id;
+    expect(code(post(DOC_B, 'files.get', { id }))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'files.get', { id }))).toBe('OK');
   });
 });
