@@ -17,7 +17,7 @@ test('UTP: de la lista al consejo cerrado, con acta, plan y resolución en la fi
   sembrar(backend);
   await login('utp');
   await page.goto('/#/libro/consejo');
-  await expect(page.getByTestId('consejo-total')).toContainText('1 estudiante requiere análisis: 1 por notas, 0 por asistencia');
+  await expect(page.getByTestId('consejo-total')).toContainText('1 estudiante requiere análisis: 1 por notas y 0 por asistencia');
   await page.getByText('1° Básico A', { exact: true }).click();
   await expect(page.getByText('2 asignaturas reprobadas y promedio 3,7 (requiere 5,0): Lenguaje 3,5, Matemática 3,8')).toBeVisible();
   await sinDesborde(page);
