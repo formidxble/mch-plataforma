@@ -4,9 +4,9 @@ import type { DriveApi, GoogleTokenInfo, MailSender } from '../../shared/types';
 import { coreAdminActions } from './admin_core';
 import { coreAuthActions } from './auth';
 import { coreGestionActions, coreGetActions } from './gestion';
-import { CORE_IMPORT_TABLES, coreAuthorize, corePrepareOps, coreRecordFilter } from './policy';
+import { CORE_IMPORT_TABLES, CORE_REVIVE_TABLES, coreAuthorize, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.8.0';
+export const CORE_VERSION = '0.9.0';
 
 export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];
@@ -19,7 +19,7 @@ export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () =>
       ...coreAuthActions(io.tokenInfo),
       ...coreGestionActions(),
       ...coreAdminActions({ drive: io.drive, mail: io.mail }),
-      ...adminActions(servedBooks, { importTables: CORE_IMPORT_TABLES, drive: io.drive }),
+      ...adminActions(servedBooks, { importTables: CORE_IMPORT_TABLES, reviveTables: CORE_REVIVE_TABLES, drive: io.drive }),
     },
     getActions: coreGetActions(),
   };

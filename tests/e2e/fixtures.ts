@@ -97,6 +97,9 @@ const APP_OF: Record<string, string> = {
   'Asignación (SR)': 'Mantenimiento',
   'PIE (decreto 170)': 'Mantenimiento',
   'Cursos, sedes y bloques': 'Mantenimiento',
+  'Actividades no lectivas': 'Mantenimiento',
+  'Horario del docente': 'Mantenimiento',
+  'Entrega de carga': 'Mantenimiento',
 };
 
 /**

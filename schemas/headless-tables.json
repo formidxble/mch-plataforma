@@ -59,6 +59,11 @@
           "idPrefix": "sta_",
           "indexColumns": ["id", "rev", "anio", "docente_id", "asignatura", "tipo", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "staffing_sessions": {
+          "idPrefix": "sts_",
+          "indexColumns": ["id", "rev", "anio", "unidad", "dia", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
         }
       }
     },

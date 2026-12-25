@@ -212,7 +212,7 @@ function NewCourse({ s, onClose }: { s: Staffing; onClose: () => void }) {
     const ok = await s.saveConfig((p) => {
       const id = shortId('c', p.cursos.map((c) => c.id));
       const orden = Math.max(0, ...p.cursos.map((c) => c.orden)) + 1;
-      return { ...p, cursos: [...p.cursos, { id, nombre: n, ciclo, orden, jornada: p.jornadas[0]?.id ?? '', horas_plan: 0, sala: '', jefe: '' }] };
+      return { ...p, cursos: [...p.cursos, { id, nombre: n, ciclo, orden, jornada: p.jornadas[0]?.id ?? '', horas_plan: 0, sala: '', jefe: '', sin_clases: [] }] };
     }, 'Curso agregado.');
     if (ok) onClose();
   };

@@ -16,6 +16,7 @@ import {
   Repeat2,
   User,
   CalendarCheck,
+  CalendarClock,
   CalendarDays,
   CalendarOff,
   ClipboardPlus,
@@ -49,6 +50,10 @@ import {
   Settings,
   ShieldCheck,
   SquarePlus,
+  FilePenLine,
+  Landmark,
+  SlidersHorizontal,
+  SquareUser,
   type LucideIcon,
 } from 'lucide-react';
 import type { AppId } from '../lib/nav';
@@ -93,6 +98,12 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   importar: Upload,
   bitacora: ScrollText,
   sistema: Database,
+  nolectivas: CalendarClock,
+  fet: SlidersHorizontal,
+  horarioscurso: CalendarDays,
+  horariodocente: SquareUser,
+  ocupacion: Landmark,
+  entrega: FilePenLine,
   // Clases y Material (mismos íconos que la plataforma publicada)
   miplan: ClipboardList,
   mevaluaciones: CalendarDays,

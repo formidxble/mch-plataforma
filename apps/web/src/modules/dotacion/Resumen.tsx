@@ -228,7 +228,7 @@ function LoadTable({ rows, onOpen }: { rows: LoadRow[]; onOpen: (t: Rec) => void
 }
 
 /** Vincula los docentes de la dotación con su cuenta de la plataforma cuando el nombre calza sin dudas. */
-function LinkUsers({ onClose }: { onClose: () => void }) {
+export function LinkUsers({ onClose }: { onClose: () => void }) {
   const s = useStaffing();
   const links = useMemo(() => proposeUserLinks(s.teachers, s.users), [s.teachers, s.users]);
   const sinCuenta = s.teachers.filter((t) => !str(t.user_id) && t.vacante !== true).length;

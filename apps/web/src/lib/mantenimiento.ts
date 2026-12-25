@@ -78,6 +78,8 @@ export interface Curso {
   horas_plan: number;
   sala: string;
   jefe: string;
+  /** Bloques sin clases del curso («día-bloque», p. ej. `4-6`). */
+  sin_clases: string[];
 }
 export interface PieCurso {
   activo?: boolean;
@@ -150,7 +152,7 @@ export function planConfig(cfg: Rec | undefined | null, anio: number): PlanConfi
   const espacios = list(c.espacios).map((e) => ({ id: str(e.id), nombre: str(e.nombre), sede: str(e.sede) || SEDE_MATRIZ, tipo: str(e.tipo) || 'aula', ubicacion: str(e.ubicacion), capacidad: Math.max(1, num(e.capacidad) || 1), reservable: e.reservable === true }));
   const asignaturas = list(c.asignaturas).map((a) => ({ id: str(a.id), nombre: str(a.nombre), corto: str(a.corto), sala: str(a.sala) || 'aula', bloque: a.bloque === undefined || a.bloque === null ? 2 : num(a.bloque) }));
   const cursos = list(c.cursos)
-    .map((x, i) => ({ id: str(x.id), nombre: str(x.nombre) || str(x.id), ciclo: str(x.ciclo), orden: Number.isInteger(x.orden) ? (x.orden as number) : i + 1, jornada: str(x.jornada), horas_plan: num(x.horas_plan), sala: str(x.sala), jefe: str(x.jefe) }))
+    .map((x, i) => ({ id: str(x.id), nombre: str(x.nombre) || str(x.id), ciclo: str(x.ciclo), orden: Number.isInteger(x.orden) ? (x.orden as number) : i + 1, jornada: str(x.jornada), horas_plan: num(x.horas_plan), sala: str(x.sala), jefe: str(x.jefe), sin_clases: arr(x.sin_clases) }))
     .sort((a, b) => a.orden - b.orden);
   const pieRaw = isObj(c.pie) ? c.pie : {};
   const pieCursos: Record<string, PieCurso> = {};
@@ -178,6 +180,17 @@ export const tablaOf = (p: PlanConfig) => (Object.keys(p.tabla6535).length ? p.t
 export function configData(cfg: Rec | undefined | null, p: PlanConfig): Record<string, unknown> {
   const { id: _id, rev: _rev, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = (cfg ?? {}) as Record<string, unknown>;
   return { ...rest, anio: p.anio, tabla6535: p.tabla6535, cursos: p.cursos, jornadas: p.jornadas, sedes: p.sedes, espacios: p.espacios, asignaturas: p.asignaturas, pie: p.pie, pie_reglas: p.pie_reglas };
+}
+
+const CONFIG_LISTS = ['cursos', 'jornadas', 'sedes', 'espacios', 'asignaturas', 'actividades'];
+
+/** Configuración reiniciada («Borrar todo»): cualquier guardado posterior escribe al menos las jornadas. */
+export const configVacia = (cfg: Rec | undefined | null) => !cfg || (CONFIG_LISTS.every((k) => list(cfg[k]).length === 0) && !(isObj(cfg.tabla6535) && Object.keys(cfg.tabla6535).length));
+
+/** Años con dotación o configuración (una configuración reiniciada no cuenta), del más reciente al más antiguo. */
+export function aniosConDatos(configs: Rec[], ...tablas: Rec[][]): number[] {
+  const rows = [...configs.filter((c) => !configVacia(c)), ...tablas.flat()];
+  return [...new Set(rows.map((r) => Number(r.anio)).filter(Number.isInteger))].sort((a, b) => b - a);
 }
 
 /** Id corto y válido para el servidor (`[a-z0-9]`), sin repetir los existentes. */

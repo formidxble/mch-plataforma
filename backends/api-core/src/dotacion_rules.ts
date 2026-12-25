@@ -8,6 +8,13 @@
  * - `staffing_teachers`: docentes del año (con o sin cuenta en la plataforma; las vacantes no tienen) y sus
  *   horas de contrato por tipo (SR, SEP, PIE) y calidad (titular o contrata).
  * - `staffing_assignments`: horas de una asignatura en uno o más cursos, con su tipo y su docente.
+ * - `staffing_sessions` (API_CORE 0.9.0): bloques ubicados en los horarios por curso. `unidad` es la asignación
+ *   (`A:sta_…`) o la franja compartida (`F:<nombre>`); `dia` 0–4 (lunes a viernes), `p` el bloque de la jornada
+ *   del curso (desde 0), `len` cuántos bloques seguidos ocupa y `fijo` si el generador no lo mueve.
+ *
+ * Desde 0.9.0 la configuración guarda además las actividades no lectivas, los datos del establecimiento, los
+ * parámetros para FET y los bloques sin clases de cada curso; el docente, sus bloques no lectivos, sus horarios
+ * «no disponible» y sus condiciones para FET.
  *
  * Se arma un objeto nuevo con los campos conocidos: lo demás se descarta (sin RUT ni otros datos personales).
  */
@@ -66,6 +73,99 @@ const ROOM_TYPES = ['aula', 'gimnasio', 'laboratorio', 'computacion', 'musica', 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
+function obj(v: unknown, field: string): Record<string, unknown> {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== 'object' || Array.isArray(v)) throw validation(`${field} inválido`, { field });
+  return v as Record<string, unknown>;
+}
+
+/** Entero opcional dentro de un rango (vacío → `null`). */
+function optInt(v: unknown, field: string, min: number, max: number): number | null {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) throw validation(`${field} debe ser un entero entre ${min} y ${max}`, { field });
+  return n;
+}
+
+function intIn(v: unknown, field: string, min: number, max: number): number {
+  const n = optInt(v, field, min, max);
+  if (n === null) throw validation(`Falta ${field}`, { field });
+  return n;
+}
+
+/** Tramo horario `HH:MM`–`HH:MM` con término posterior al inicio. */
+function span(r: Record<string, unknown>, field: string): { ini: string; fin: string } {
+  const ini = r.ini;
+  const fin = r.fin;
+  if (typeof ini !== 'string' || typeof fin !== 'string' || !TIME_RE.test(ini) || !TIME_RE.test(fin) || toMin(fin) <= toMin(ini)) {
+    throw validation(`${field}: use HH:MM y un término posterior al inicio`, { field });
+  }
+  return { ini, fin };
+}
+
+const ACTIVITY_TYPES = ['consejo', 'depto', 'colab', 'apoderados', 'otro'] as const;
+const TEACHER_BLOCK_TYPES = ['NOLECT', 'COLAB', 'COLACION', 'OTRO'] as const;
+const SLOT_RE = /^[0-4]-\d{1,2}$/;
+
+function normActivities(v: unknown): Record<string, unknown>[] {
+  const seen = new Set<string>();
+  return list(v, 'actividades', 60).map((r) => {
+    const tipo = r.tipo === undefined || r.tipo === '' ? 'otro' : r.tipo;
+    if (!(ACTIVITY_TYPES as readonly unknown[]).includes(tipo)) throw validation('actividades.tipo inválido', { field: 'actividades.tipo' });
+    if (!Array.isArray(r.dias) || r.dias.length === 0 || r.dias.length > 5) throw validation('Indique los días de la actividad', { field: 'actividades.dias' });
+    const dias = [...new Set(r.dias.map((x) => intIn(x, 'actividades.dias', 0, 4)))].sort();
+    const destino = text(r.destino, 'actividades.destino', 70) || 'todos';
+    if (!/^(todos|lista|(depto|ciclo):\S.*)$/.test(destino)) throw validation('actividades.destino inválido', { field: 'actividades.destino' });
+    const docentes = r.docentes === undefined || r.docentes === null ? [] : r.docentes;
+    if (!Array.isArray(docentes) || docentes.length > 120 || !docentes.every((x) => typeof x === 'string' && TEACHER_RE.test(x))) throw validation('actividades.docentes inválido', { field: 'actividades.docentes' });
+    return { id: uniqueId(r.id, 'actividades', seen), titulo: text(r.titulo, 'actividades.titulo', 80, true), tipo, dias, ...span(r, 'actividades'), destino, docentes: destino === 'lista' ? [...new Set(docentes as string[])] : [] };
+  });
+}
+
+function normSchool(v: unknown): Record<string, unknown> {
+  const r = obj(v, 'establecimiento');
+  const base = r.base_no_lectivas === undefined || r.base_no_lectivas === '' ? 'sr' : r.base_no_lectivas;
+  if (base !== 'sr' && base !== 'total') throw validation('base_no_lectivas debe ser sr o total', { field: 'establecimiento.base_no_lectivas' });
+  const dec = (x: unknown, field: string, def: number, max: number) => {
+    if (x === undefined || x === null || x === '') return def;
+    const n = typeof x === 'number' ? x : Number(String(x).replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > max) throw validation(`${field} debe estar entre 0 y ${max}`, { field });
+    return Math.round(n * 1000) / 1000;
+  };
+  return {
+    nombre: text(r.nombre, 'establecimiento.nombre', 120),
+    rbd: text(r.rbd, 'establecimiento.rbd', 12),
+    comuna: text(r.comuna, 'establecimiento.comuna', 60),
+    base_no_lectivas: base,
+    recreo_min: dec(r.recreo_min, 'establecimiento.recreo_min', 4.737, 15),
+    prep_pct: dec(r.prep_pct, 'establecimiento.prep_pct', 40, 100),
+    firma1: text(r.firma1, 'establecimiento.firma1', 60),
+    firma2: text(r.firma2, 'establecimiento.firma2', 60),
+    texto_entrega: text(r.texto_entrega, 'establecimiento.texto_entrega', 1500),
+  };
+}
+
+function normFet(v: unknown): Record<string, unknown> {
+  const r = obj(v, 'fet');
+  return {
+    ventanas: optInt(r.ventanas, 'fet.ventanas', 0, 40),
+    bloques_dia: optInt(r.bloques_dia, 'fet.bloques_dia', 1, 16),
+    repartir: optInt(r.repartir, 'fet.repartir', 0, 100) ?? 95,
+    cambios_sede: optInt(r.cambios_sede, 'fet.cambios_sede', 0, 10),
+    cursos_sin_ventanas: r.cursos_sin_ventanas !== false,
+    salas: r.salas !== false,
+  };
+}
+
+function normTeacherBlocks(v: unknown): Record<string, unknown>[] {
+  const seen = new Set<string>();
+  return list(v, 'bloques', 60).map((r) => {
+    const tipo = r.tipo === undefined || r.tipo === '' ? 'NOLECT' : r.tipo;
+    if (!(TEACHER_BLOCK_TYPES as readonly unknown[]).includes(tipo)) throw validation('bloques.tipo inválido', { field: 'bloques.tipo' });
+    return { id: uniqueId(r.id, 'bloques', seen), dia: intIn(r.dia, 'bloques.dia', 0, 4), ...span(r, 'bloques'), tipo, titulo: text(r.titulo, 'bloques.titulo', 80), sala: text(r.sala, 'bloques.sala', 20) };
+  });
+}
+
 function list(v: unknown, field: string, max: number): Record<string, unknown>[] {
   if (v === undefined || v === null) return [];
   if (!Array.isArray(v) || v.length > max) throw validation(`${field} inválido`, { field });
@@ -121,6 +221,11 @@ export function prepareStaffingConfig(id: string, d: Record<string, unknown>): R
     jornada: text(r.jornada, 'cursos.jornada', 20),
     horas_plan: hours(r.horas_plan, 'cursos.horas_plan', 60),
     sala: text(r.sala, 'cursos.sala', 20),
+    sin_clases: (() => {
+      const m = r.sin_clases === undefined || r.sin_clases === null ? [] : r.sin_clases;
+      if (!Array.isArray(m) || m.length > 80 || !m.every((x) => typeof x === 'string' && SLOT_RE.test(x))) throw validation('cursos.sin_clases inválido', { field: 'cursos.sin_clases' });
+      return [...new Set(m as string[])];
+    })(),
     jefe: (() => {
       const j = text(r.jefe, 'cursos.jefe', 90);
       if (j && !TEACHER_RE.test(j)) throw validation('cursos.jefe inválido', { field: 'cursos.jefe' });
@@ -168,7 +273,7 @@ export function prepareStaffingConfig(id: string, d: Record<string, unknown>): R
   for (const [k, def] of Object.entries({ base_jec: 10, base_sin_jec: 7, por_neep: 3, neet_jec: 8, neet_sin_jec: 6 })) {
     pie_reglas[k] = reglasRaw[k] === undefined || reglasRaw[k] === null || reglasRaw[k] === '' ? def : hours(reglasRaw[k], `pie_reglas.${k}`, 20);
   }
-  return { anio, tabla6535: normTable6535(d.tabla6535), cursos, jornadas, sedes, espacios, asignaturas, pie: normPie(d.pie, seen), pie_reglas };
+  return { anio, tabla6535: normTable6535(d.tabla6535), cursos, jornadas, sedes, espacios, asignaturas, pie: normPie(d.pie, seen), pie_reglas, actividades: normActivities(d.actividades), establecimiento: normSchool(d.establecimiento), fet: normFet(d.fet) };
 }
 
 export function prepareStaffingTeacher(d: Record<string, unknown>): Record<string, unknown> {
@@ -201,6 +306,12 @@ export function prepareStaffingTeacher(d: Record<string, unknown>): Record<strin
     otras: text(d.otras, 'otras', 300),
     obs: text(d.obs, 'obs', 500),
     jef_hist,
+    bloques: normTeacherBlocks(d.bloques),
+    no_disponible: list(d.no_disponible, 'no_disponible', 30).map((r) => ({ dia: intIn(r.dia, 'no_disponible.dia', 0, 4), ...span(r, 'no_disponible'), motivo: text(r.motivo, 'no_disponible.motivo', 80) })),
+    fet: (() => {
+      const f = obj(d.fet, 'fet');
+      return { dias_max: optInt(f.dias_max, 'fet.dias_max', 1, 5), bloques_dia: optInt(f.bloques_dia, 'fet.bloques_dia', 1, 16), ventanas: optInt(f.ventanas, 'fet.ventanas', 0, 40) };
+    })(),
   };
 }
 
@@ -230,4 +341,13 @@ export function prepareStaffingAssignment(d: Record<string, unknown>, teachers: 
     horas_franja: d.horas_franja === undefined || d.horas_franja === null || d.horas_franja === '' ? null : hours(d.horas_franja, 'horas_franja'),
     espacio: text(d.espacio, 'espacio', 40),
   };
+}
+
+const UNIT_RE = /^(A:sta_[A-Za-z0-9_-]{1,80}|F:\S.{0,79})$/;
+
+/** Bloque ubicado en un horario por curso: la asignación o franja, el día, el bloque de la jornada y su largo. */
+export function prepareStaffingSession(d: Record<string, unknown>): Record<string, unknown> {
+  const unidad = typeof d.unidad === 'string' ? d.unidad.trim() : '';
+  if (!UNIT_RE.test(unidad)) throw validation('unidad inválida: use A:sta_… o F:<franja>', { field: 'unidad' });
+  return { anio: year(d.anio), unidad, dia: intIn(d.dia, 'dia', 0, 4), p: intIn(d.p, 'p', 0, 15), len: intIn(d.len ?? 1, 'len', 1, 4), fijo: d.fijo === true };
 }
