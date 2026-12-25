@@ -142,4 +142,22 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('row', { name: /Guía de fracciones/ })).toBeVisible();
     await expect(page.getByRole('row', { name: /Lectura_comprensiva/ })).toBeVisible();
   });
+
+  test('Enseñanza Media separa Ciencias Naturales en Biología, Física y Química', async ({ page, login, backend }) => {
+    backend.seed('DB_MATERIAL', 'materials', [
+      { id: 'mat_bio_e2e', name: 'Guía célula.docx', curso: '1m', asignatura: 'ciencias-naturales', unidad: 'biologia-1', kind: 'guia', status: 'activo', drive_id: 'archivo_bio_e2e01', folder_id: 'carpeta_banco_e2e001', oas: ['oa_1m_ciencias-naturales_1'], anio: 2026, file_kind: 'docx' },
+      { id: 'mat_qui_e2e', name: 'Guía átomo.pdf', curso: '1m', asignatura: 'ciencias-naturales', unidad: 'quimica-1', kind: 'guia', status: 'activo', drive_id: 'archivo_qui_e2e01', folder_id: 'carpeta_banco_e2e001', oas: [], anio: 2026, file_kind: 'pdf' },
+    ]);
+    await login('docente');
+    await goTo(page, 'Enseñanza Media');
+    await expect(page.getByRole('heading', { name: '1° Medio · Biología', level: 1 })).toBeVisible();
+    const unidades = page.getByRole('group', { name: 'Unidades' });
+    await expect(unidades.getByRole('button', { name: /^Unidad 1/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('article', { name: 'Guía célula.docx' })).toBeVisible();
+    await page.getByLabel('Elegir asignatura').selectOption('ciencias-naturales:quimica');
+    await expect(page.getByRole('heading', { name: '1° Medio · Química', level: 1 })).toBeVisible();
+    await unidades.getByRole('button', { name: /^Todas/ }).click();
+    await expect(page.getByRole('article', { name: 'Guía átomo.pdf' })).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Guía célula.docx' })).toHaveCount(0);
+  });
 });

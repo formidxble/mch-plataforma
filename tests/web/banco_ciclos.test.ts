@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeFilterCount,
+  boardAsigKey,
   cicloCounts,
   cicloDePath,
   cicloOf,
@@ -15,6 +16,8 @@ import {
   isPublished,
   labelsFor,
   sourceClass,
+  splitAsig,
+  subjectOptions,
   unitKey,
   unitTabs,
   versionIndex,
@@ -111,6 +114,26 @@ describe('banco por ciclo', () => {
     expect(driveUrls(rec('q', { drive_id: 'archivo_prueba_0001', status: 'cuarentena' }))).toBeNull();
     expect(driveUrls(rec('z', { drive_id: 'no válido' }))).toBeNull();
     expect(sourceClass('Docentes Colegio')).toBe('src-school');
+  });
+});
+
+describe('Ciencias Naturales de 1° y 2° Medio', () => {
+  const cn = (id: string, unidad: string) => rec(id, { curso: '1m', asignatura: 'ciencias-naturales', unidad, status: 'activo' });
+  const mats = [cn('b1', 'biologia-1'), cn('b2', 'biologia-2'), cn('f1', 'fisica-1'), cn('q1', 'quimica-3'), rec('x', { curso: '5b', asignatura: 'ciencias-naturales', unidad: '1' })];
+  const cat = {
+    catalog_version: 't', fuente: '', actualizado: '', cursos: [], asignaturas: [{ id: 'ciencias-naturales', nombre: 'Ciencias Naturales' }],
+    unidades: ['biologia-1', 'biologia-2', 'fisica-1'].map((u) => ({ curso: '1m', asignatura: 'ciencias-naturales', unidad: u, etiqueta: `X · Unidad ${u.slice(-1)}` })),
+    oas: [], estandares_simce: [],
+  } as unknown as Parameters<typeof unitTabs>[0];
+
+  it('se separa en Biología, Física y Química con Unidad 1 a 4, como el banco anterior', () => {
+    expect(boardAsigKey(mats[0]!)).toBe('ciencias-naturales:biologia');
+    expect(boardAsigKey(mats[4]!)).toBe('ciencias-naturales');
+    expect(splitAsig('ciencias-naturales:fisica')).toEqual({ asignatura: 'ciencias-naturales', eje: 'fisica' });
+    const labels = labelsFor(mats, null);
+    expect(subjectOptions(mats, '', '1m', labels, null).map((o) => [o.label, o.count])).toEqual([['Biología', 2], ['Física', 1], ['Química', 1]]);
+    expect(unitTabs(cat, '1m', 'ciencias-naturales:biologia', [])).toEqual([{ key: '', label: 'Todas' }, { key: 'biologia-1', label: 'Unidad 1' }, { key: 'biologia-2', label: 'Unidad 2' }]);
+    expect(defaultsForCiclo(mats.slice(0, 4), 'Enseñanza Media', labels)).toEqual({ ciclo: 'Enseñanza Media', curso: '1m', asig: 'ciencias-naturales:biologia', unidad: 'biologia-1' });
   });
 });
 

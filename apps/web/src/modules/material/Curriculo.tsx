@@ -161,14 +161,14 @@ function Tiers({ std, doc = false }: { std: CatEstandar; doc?: boolean }) {
   const items = [
     { cls: 'elem', label: doc ? 'Nivel elemental' : 'Nivel elemental · Inicio / nivelación', text: std.descriptor_elemental, empty: exp ? 'No se exige como mínimo en Elemental: es expectativa curricular.' : '—' },
     { cls: 'adec', label: doc ? 'Nivel adecuado' : 'Nivel adecuado · Meta de guía / prueba', text: std.descriptor_adecuado, empty: exp ? 'Se evalúa sobre el corte Adecuado.' : '—' },
-    { cls: 'adv', label: doc ? 'Sobre adecuado / Expectativa curricular' : 'Sobre adecuado · Desafío / profundización', text: std.descriptor_sobre_adecuado, empty: 'Sin descripción oficial en este nivel.' },
+    { cls: 'adv', label: doc ? 'Sobre adecuado / Expectativa curricular' : 'Sobre adecuado · Desafío / profundización', text: std.descriptor_sobre_adecuado, empty: doc ? 'Sin descripción oficial en este nivel.' : 'Transferir el indicador a contextos nuevos, textos menos familiares o problemas de mayor autonomía.' },
   ];
   return (
     <div className="mt-tiers">
       {items.map((i) => (
         <div key={i.cls} className={`mt-tier ${i.cls}`}>
           <span className="mt-tier-label">{i.label}</span>
-          <p>{i.text.trim() || <span className="mt-muted">{i.empty}</span>}</p>
+          <p>{i.text.trim() || (i.cls === 'adv' && !doc ? i.empty : <span className="mt-muted">{i.empty}</span>)}</p>
         </div>
       ))}
     </div>
@@ -190,7 +190,7 @@ function Puntajes({ elemental, adecuado }: { elemental: string; adecuado: string
   );
 }
 
-const recursos = (n: number) => (n ? <span className="mt-badge ok">{plural(n, 'recurso', 'recursos')} en banco</span> : <span className="mt-badge warn">Sin material</span>);
+const recursos = (n: number, enBanco = false) => (n ? <span className="mt-badge ok">{plural(n, 'recurso', 'recursos')}{enBanco ? ' en banco' : ''}</span> : <span className="mt-badge warn">Sin material</span>);
 
 /* ---------- Plan anual ---------- */
 
@@ -202,6 +202,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
   const shown = filterPlan(plan, { eje, nivel, q });
   const unitLabel = (o: CatOa) => (o.unidades.length ? `U${o.unidades.join(', U')}` : '—');
   return (
+    <>
     <div className="mt-panel mt-std-plan">
       <div className="mt-std-plan-head">
         <div>
@@ -209,7 +210,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
             <CalendarRange size={17} aria-hidden="true" /> Plan Anual por Estándares — {title} <span className={`mt-badge ${plan.vinculo === 'directo' ? 'ok' : 'navy'}`}>{VINCULO_CORTO[plan.vinculo]}</span>
           </h2>
           <p className="mt-muted">
-            Referente: <strong>{plan.documento}</strong> · Cobertura oficial: {plan.tramo}
+            Referente: <strong>{plan.documento}</strong> · Curso evaluado por Estándares {plan.documento.replace(/^Estándares de Aprendizaje\s*[—-]\s*/, '')} · Cobertura oficial: {plan.tramo.replace(/\.?$/, '.')}
           </p>
         </div>
         <div className="mt-head-actions no-print">
@@ -223,9 +224,11 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
       </div>
       <div className="mt-badges">
         <span className="mt-badge navy">{plural(plan.standards, 'estándar único', 'estándares únicos')} en el año</span>
-        <span className="mt-badge neutral">
-          {plan.oaIds.length} OA del curso integrados ({plan.oaConMaterial} con material en el banco)
+        <span className="mt-badge ok">
+          {plan.oaIds.length} OA del curso integrados ({plan.oaConMaterial} con material en banco)
         </span>
+      </div>
+      <div className="mt-badges">
         <Puntajes elemental={plan.puntajeElemental} adecuado={plan.puntajeAdecuado} />
       </div>
       <div className="mt-eje-grid" role="group" aria-label="Ejes">
@@ -246,6 +249,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
           </button>
         ))}
       </div>
+    </div>
       <div className="mt-std-filters">
         <span className="mt-muted small">Nivel mínimo del estándar:</span>
         <MtPills label="Nivel mínimo del estándar" value={nivel} onChange={setNivel} options={NIVEL_FILTROS.map((n) => ({ value: n.value, label: n.value ? n.label : `Todos (${plan.standards})` }))} />
@@ -261,7 +265,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
             <span className="mt-eje-num">{plan.ejes.findIndex((x) => x.eje === e.eje) + 1}</span> {e.eje} <span className="mt-badge neutral">{plural(e.standards.length, 'estándar', 'estándares')}</span>
           </h2>
           {e.standards.map((p) => (
-            <article key={p.std.id} className="mt-std-card" aria-label={`${p.std.codigo} ${p.std.tema}`}>
+            <article key={p.std.id} className="mt-std-card accent" aria-label={`${p.std.codigo} ${p.std.tema}`}>
               <div className="mt-std-card-head">
                 <div>
                   <div className="mt-badges">
@@ -270,7 +274,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
                     <StdBadge std={p.std} />
                   </div>
                   <p className="mt-muted small">
-                    Involucra {plural(p.oas.length, 'OA', 'OA')} del curso ({p.conMaterial} con material disponible en el banco)
+                    Involucra <strong>{plural(p.oas.length, 'OA', 'OA')} del curso</strong> ({p.conMaterial}/{p.oas.length} con material disponible en el banco)
                   </p>
                 </div>
                 <button className="mt-btn sm primary no-print" onClick={() => copy(standardText(p.std, p.oas, index.cursoName), 'Estándar copiado.')}>
@@ -288,7 +292,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
                       <strong className="mono">{o.codigo}</strong>
                       <span className="mt-badge neutral">{o.eje}</span>
                       {recursos(perOa.get(o.id) ?? 0)}
-                      <span className="mt-muted small">Ref. MINEDUC: {unitLabel(o)}</span>
+                      <span className="mt-badge neutral">Ref. MINEDUC: {unitLabel(o)}</span>
                       <span className="mt-row-actions push no-print">
                         <button className="mt-btn xs" onClick={() => copy(`${index.cursoName(o.curso)} ${o.codigo}: ${o.descripcion}`, 'OA copiado.')} aria-label={`Copiar ${o.codigo}`}>
                           <Copy size={12} aria-hidden="true" /> OA
@@ -306,7 +310,7 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
           ))}
         </section>
       ))}
-    </div>
+    </>
   );
 }
 
@@ -342,7 +346,7 @@ function PorUnidad({ index, curso, asig, title, plan, perOa }: { index: CatalogI
             <Award size={17} aria-hidden="true" /> {plan.documento} <span className={`mt-badge ${plan.vinculo === 'directo' ? 'ok' : 'navy'}`}>{VINCULO_CORTO[plan.vinculo]}</span>
           </h2>
           <p className="mt-muted">
-            Curso: {title} · Cobertura oficial: <strong>{plan.tramo}</strong>
+            Curso evaluado por Estándares {plan.documento.replace(/^Estándares de Aprendizaje\s*[—-]\s*/, '')} · Cobertura oficial: <strong>{plan.tramo}</strong>
           </p>
           <div className="mt-badges">
             <Puntajes elemental={plan.puntajeElemental} adecuado={plan.puntajeAdecuado} />
@@ -368,7 +372,7 @@ function PorUnidad({ index, curso, asig, title, plan, perOa }: { index: CatalogI
               <div className="mt-badges">
                 <strong className="mono">{oa.codigo}</strong>
                 <span className="mt-badge neutral">{oa.eje}</span>
-                {recursos(perOa.get(oa.id) ?? 0)}
+                {recursos(perOa.get(oa.id) ?? 0, true)}
                 <span className="mt-badge neutral">{plural(standards.length, 'estándar asociado', 'estándares asociados')}</span>
               </div>
               <p className="mt-oa-text">{oa.descripcion}</p>
@@ -412,7 +416,7 @@ function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: Return
     <>
       <div className="mt-selector">
         <div className="mt-step">Selecciona uno de los {docs.length} documentos oficiales de estándares SIMCE</div>
-        <div className="mt-pills">
+        <div className="mt-pills mt-doc-pills">
           {docs.map((d) => (
             <button key={d.id} className={`mt-subject ${d.id === doc.id ? 'active' : ''}`} aria-pressed={d.id === doc.id} onClick={() => (setDoc(d.id), setEje(''))}>
               <span>{docShort(d.standards[0]!)}</span>
@@ -423,7 +427,9 @@ function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: Return
       </div>
       <div className="mt-panel mt-std-doc-head">
         <h2 className="mt-panel-title">{first.documento}</h2>
-        <p className="mt-muted">Cobertura oficial: {doc.tramo}</p>
+        <p className="mt-muted">
+          Cobertura oficial: <strong>{doc.tramo}</strong>
+        </p>
         <div className="mt-tiers four">
           <div className="mt-tier ins">
             <span className="mt-tier-label">Insuficiente ({insuficienteText(doc.puntajeElemental).toLowerCase()})</span>

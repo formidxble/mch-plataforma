@@ -198,7 +198,8 @@ export function levelJump(cat: Catalog, prueba: Prueba, oasOf: (std: string) => 
   const items = prueba.standards
     .filter((s) => descriptor(s, target).trim())
     .map((s) => {
-      const bridge = route(cat, oasOf(s.id), s.id, 'inmediato').flatMap((st) => st.oas);
+      // Como la plataforma anterior: todos los OA de la cobertura completa del estándar, curso a curso.
+      const bridge = route(cat, oasOf(s.id), s.id, 'completo').flatMap((st) => st.oas);
       return { std: s, target: descriptor(s, target), bridge, gaps: bridge.filter((o) => !perOa.get(o.id)) };
     });
   const bridgeIds = new Set(items.flatMap((i) => i.bridge.map((o) => o.id)));

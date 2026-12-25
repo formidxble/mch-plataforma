@@ -5,7 +5,7 @@
  */
 import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOpen, LayoutGrid, Layers, Search, SlidersHorizontal, Sparkles, Target, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { activeFilterCount, asigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, origenOf, subjectOptions, tipoOf, unitKey, unitTabs, type BoardFilters, type Selection } from '../../lib/bancoCiclos';
+import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type Selection } from '../../lib/bancoCiclos';
 import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
@@ -63,7 +63,16 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const counts = useMemo(() => cicloCounts(pub), [pub]);
   const courses = useMemo(() => courseOptions(pub, ciclo, labels), [pub, ciclo, labels]);
   const subjects = useMemo(() => subjectOptions(pub, ciclo, sel.curso, labels, cat), [pub, ciclo, sel.curso, labels, cat]);
-  const subjectMats = useMemo(() => pub.filter((m) => (!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === sel.curso && asigKey(m) === sel.asig), [pub, ciclo, sel.curso, sel.asig]);
+  // Desde Cobertura, Estándares o Trayectorias llega «Ciencias Naturales»: se abre Biología, Física o Química según la unidad o el OA.
+  useEffect(() => {
+    if (!sel.asig || splitAsig(sel.asig).eje || subjects.some((x) => x.key === sel.asig)) return;
+    const split = subjects.filter((x) => splitAsig(x.key).asignatura === sel.asig);
+    if (!split.length) return;
+    const u = sel.unidad || index?.oa.get(f.oa)?.unidades[0] || '';
+    setSel((x) => ({ ...x, asig: (u && split.find((o) => unitInAsig(u, o.key))?.key) || split[0]!.key }));
+  }, [subjects, sel.asig, sel.unidad, f.oa, index]);
+  const asigBase = splitAsig(sel.asig).asignatura;
+  const subjectMats = useMemo(() => pub.filter((m) => (!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === sel.curso && boardAsigKey(m) === sel.asig), [pub, ciclo, sel.curso, sel.asig]);
   const tabs = useMemo(() => unitTabs(cat, sel.curso, sel.asig, subjectMats), [cat, sel.curso, sel.asig, subjectMats]);
   const unitCounts = useMemo(() => {
     const out = new Map<string, number>();
@@ -86,9 +95,9 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
     const per = new Map<string, number>();
     for (const m of inUnit) for (const id of Array.isArray(m.oas) ? (m.oas as string[]) : []) per.set(id, (per.get(id) ?? 0) + 1);
     return index.cat.oas
-      .filter((o) => o.curso === sel.curso && o.asignatura === sel.asig && (!sel.unidad || sel.curso === 'hc' || o.unidades.includes(sel.unidad)))
+      .filter((o) => oaInAsig(o, sel.curso, sel.asig) && (!sel.unidad || sel.curso === 'hc' || o.unidades.includes(sel.unidad)))
       .sort((a, b) => a.numero - b.numero)
-      .map((oa) => ({ oa, count: per.get(oa.id) ?? 0, unidad: sel.unidad || oa.unidades[0] || '' }));
+      .map((oa) => ({ oa, count: per.get(oa.id) ?? 0, unidad: sel.unidad || oa.unidades.find((u) => unitInAsig(u, sel.asig)) || '' }));
   }, [index, inUnit, sel.curso, sel.asig, sel.unidad]);
   const covered = oaCards.filter((x) => x.count > 0).length;
   const vinculo = useMemo((): Vinculo | null => {
@@ -137,7 +146,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const guia = (oa: CatOa) => {
     const std = stdOf(oa);
     return [
-      `PAUTA PARA GUÍA — ${cursoName} · ${asigName} · ${data.unitName(sel.curso, sel.asig, oa.unidades[0] ?? '')}`,
+      `PAUTA PARA GUÍA — ${cursoName} · ${asigName} · ${data.unitName(sel.curso, asigBase, oa.unidades[0] ?? '')}`,
       `${oa.codigo} (${oa.eje}): ${oa.descripcion}`,
       ...(std.length
         ? ['', 'ESTÁNDARES SIMCE ASOCIADOS:', ...std.flatMap((e) => [`${e.codigo} · ${e.tema}`, e.descriptor_elemental ? `  Elemental: ${e.descriptor_elemental}` : '', e.descriptor_adecuado ? `  Adecuado: ${e.descriptor_adecuado}` : '', e.descriptor_sobre_adecuado ? `  Avanzado: ${e.descriptor_sobre_adecuado}` : ''].filter(Boolean))]
@@ -409,7 +418,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
                       <div className="mt-oa-box-head">
                         <span className="mt-badges">
                           <strong className="mono navy">{oa.codigo}</strong>
-                          {!sel.unidad && unidad ? <span className="mt-badge neutral">{data.unitName(sel.curso, sel.asig, unidad)}</span> : null}
+                          {!sel.unidad && unidad ? <span className="mt-badge neutral">{data.unitName(sel.curso, asigBase, unidad)}</span> : null}
                         </span>
                         <span className={`mt-badge ${count ? 'ok' : 'warn'} tabular`}>{count ? `${count} recurso${count > 1 ? 's' : ''}` : 'Sin material (brecha)'}</span>
                       </div>

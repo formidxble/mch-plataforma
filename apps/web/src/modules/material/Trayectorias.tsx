@@ -3,7 +3,7 @@
  * hacia cada estándar, escalera longitudinal 2° básico → 2° medio y ruta para subir de nivel. Todo sale del catálogo
  * oficial; los conteos de material, del banco publicado.
  */
-import { ArrowRight, Compass, Copy, GitBranch, LayoutGrid, Rocket, Search, TrendingUp } from 'lucide-react';
+import { ArrowRight, Compass, Copy, GitBranch, Layers, LayoutGrid, Rocket, Search, Sparkles, TrendingUp } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { CatEstandar, CatOa, Vinculo } from '../../lib/catalog';
 import { insuficienteText, NIVEL_BADGE, nivelMinimo, norm, type NivelMinimo } from '../../lib/estandares';
@@ -46,7 +46,7 @@ export function Trayectorias() {
   const toEscalera = (s: CatEstandar) => (setLine(lineOf(s)), setTab('escalera'));
 
   return (
-    <section className="mt-page" aria-label="Trayectorias SIMCE">
+    <section className="mt-page mt-tray-page" aria-label="Trayectorias SIMCE">
       <div className="mt-tray-bar" role="tablist" aria-label="Vistas de Trayectorias SIMCE">
         {(
           [
@@ -128,7 +128,7 @@ function Malla({ index, all, perOa, subject, setSubject, subjects }: Shared) {
         title="Malla Interactiva de Progresión Curricular"
         subtitle={
           <>
-            Explora los <strong>Objetivos de Aprendizaje (OA)</strong> organizados curso a curso. Haz clic en cualquier OA para iluminar en <strong className="mt-blue">azul lo que se construye antes</strong> y en <strong className="mt-green">verde lo que proyecta después</strong>, o elige un <strong>Estándar SIMCE</strong> para ver su ruta exacta de OA requeridos.
+            Explora los <strong>Objetivos de Aprendizaje (OA)</strong> organizados curso a curso al estilo de una <strong>malla curricular interactiva</strong>. Haz clic en cualquier OA para iluminar en <strong className="mt-blue">azul lo que se construye antes</strong> y en <strong className="mt-green">verde lo que proyecta después</strong>, o elige un <strong>Estándar SIMCE</strong> para ver su ruta exacta de OA requeridos.
           </>
         }
       />
@@ -144,7 +144,7 @@ function Malla({ index, all, perOa, subject, setSubject, subjects }: Shared) {
               label="Alcance de la malla"
               value={scope}
               onChange={(v) => (setScope(v), setStd(''))}
-              tabs={[{ id: '', label: `Malla completa (${columns[0] ? index.cursoName(columns[0].curso).replace(' Básico', 'B') : ''}–${columns.at(-1) ? index.cursoName(columns.at(-1)!.curso).replace(' Medio', 'M').replace(' Básico', 'B') : ''})` }, ...tests.map((p) => ({ id: p.id, label: index.cursoName(p.curso) }))]}
+              tabs={[{ id: '', label: `Malla completa (${columns[0] ? index.cursoName(columns[0].curso).replace(' Básico', 'B') : ''}–${columns.at(-1) ? index.cursoName(columns.at(-1)!.curso).replace(' Medio', 'M').replace(' Básico', 'B') : ''})`, icon: <LayoutGrid size={14} aria-hidden="true" /> }, ...tests.map((p) => ({ id: p.id, label: index.cursoName(p.curso) }))]}
             />
           </div>
         </div>
@@ -316,7 +316,7 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
               onChange={setAlcance}
               tabs={[
                 { id: 'completo', label: `Cobertura completa (${coursesCompleto.size} cursos)`, icon: <GitBranch size={14} aria-hidden="true" /> },
-                { id: 'inmediato', label: `Tramo inmediato (${coursesInmediato.size} cursos)` },
+                { id: 'inmediato', label: `Tramo inmediato (${coursesInmediato.size} cursos)`, icon: <Layers size={14} aria-hidden="true" /> },
               ]}
             />
           </div>
@@ -567,7 +567,23 @@ function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setL
             />
           </div>
         </div>
-        <div className="mt-step">Umbrales oficiales de puntaje SIMCE por hito (escala 160–360 pts)</div>
+        <div className="mt-cuts-head">
+          <div className="mt-step">Umbrales oficiales de puntaje SIMCE por hito (escala 160–360 pts)</div>
+          <div className="mt-cuts-legend" aria-hidden="true">
+            <span>
+              <i style={{ background: '#ef4444' }} />
+              Insuficiente
+            </span>
+            <span>
+              <i style={{ background: '#eab308' }} />
+              Elemental
+            </span>
+            <span>
+              <i style={{ background: '#047857' }} />
+              Adecuado
+            </span>
+          </div>
+        </div>
         <div className="mt-cuts">
           {columns.map((p) => (
             <CutBar key={p.id} p={p} index={index} />
@@ -775,11 +791,12 @@ function SubirNivel({ index, all, perOa, subject, setSubject, subjects, goal, se
               </div>
             </div>
             <div className="mt-oa-chips">
-              <span className="mt-muted small">OA clave para trabajar este salto:</span>
+              <span className="mt-muted small">
+                <Sparkles size={12} aria-hidden="true" /> OA clave para trabajar este salto:
+              </span>
               {it.bridge.map((o) => (
-                <button key={o.id} className={`mt-oa-chip ${perOa.get(o.id) ? 'v-progresion' : 'gap'}`} title={o.descripcion} onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })}>
+                <button key={o.id} className={`mt-oa-chip ${perOa.get(o.id) ? 'v-progresion' : 'gap'}`} title={o.descripcion} aria-label={`${index.cursoName(o.curso)} · ${o.codigo}${perOa.get(o.id) ? '' : ' · sin material'}`} onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })}>
                   {index.cursoName(o.curso)} · {o.codigo}
-                  {perOa.get(o.id) ? '' : ' · sin material'}
                 </button>
               ))}
             </div>

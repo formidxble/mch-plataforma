@@ -5,7 +5,7 @@
 import { ArrowRightLeft, BookmarkCheck, BookmarkPlus, Copy, Download, ExternalLink, FolderOpen, Layers, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { fileKind } from '../../lib/banco';
-import { asigKey, cursoKey, driveUrls, OPEN_LONG } from '../../lib/bancoCiclos';
+import { boardAsigKey, cursoKey, driveUrls, OPEN_LONG } from '../../lib/bancoCiclos';
 import { canAny } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
@@ -37,7 +37,7 @@ export function VistaPrevia({ material, versions, data, onClose, onRelocate }: {
   const list = versions && versions.length > 1 ? versions : null;
   const info = data.versions.get(m.id);
   const curso = data.labels.curso(cursoKey(m));
-  const asig = data.labels.asig(asigKey(m));
+  const asig = data.labels.asig(boardAsigKey(m));
   const unit = data.unitOf(m);
   const openLabel = OPEN_LONG[k];
   const src = !links ? '' : isWord && viewer === 'docs' && links.docsPreview ? links.docsPreview : isWord && viewer === 'docs-edit' && links.docsEdit ? links.docsEdit : links.drivePreview;
