@@ -81,7 +81,7 @@ export function Reubicaciones() {
                   <th>Material</th>
                   <th>Cambio</th>
                   <th>Desde → Hacia</th>
-                  <th>Motivo</th>
+                  <th>Motivo / Reportado por</th>
                   <th>Fecha y responsable</th>
                   <th className="right">Acciones</th>
                 </tr>
@@ -96,7 +96,10 @@ export function Reubicaciones() {
                       <span className={`mt-badge ${TONE[entry.action] ?? 'neutral'}`}>{ACTION_LABEL[entry.action]}</span>
                     </td>
                     <td className="small">{entry.from && entry.to ? `${placeText(entry.from, names)} → ${placeText(entry.to, names)}` : where(m)}</td>
-                    <td className="small">{entry.reason || '—'}</td>
+                    <td className="small">
+                      {entry.reason || '—'}
+                      {entry.reported_by ? <div className="mt-muted">Reportado por: {entry.reported_by}</div> : null}
+                    </td>
                     <td className="small">
                       {fecha(entry.at)}
                       <div className="mt-muted">{personName(users.get(entry.by)) || 'UTP'}</div>

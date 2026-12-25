@@ -76,7 +76,7 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('article', { name: '2023-05-02_Lectura_comprensiva.pdf' })).toBeVisible();
   });
 
-  test('UTP reubica un material desde la tarjeta y lo deshace en Reubicaciones', async ({ page, login, backend }) => {
+  test('UTP reubica un material desde la tarjeta, anota quién lo reportó y lo deshace en Reubicaciones', async ({ page, login, backend }) => {
     await login('utp');
     await goTo(page, '1° Ciclo');
     await page.getByLabel('Elegir curso').selectOption('1b');
@@ -87,16 +87,18 @@ test.describe('clases y material: paridad', () => {
     await expect(modal.locator('.mt-current')).toContainText('1° Básico → Matemática → Unidad 2');
     await modal.getByLabel('Unidad destino').selectOption('1');
     await modal.getByLabel('Motivo / observación').fill('El encabezado corresponde a la unidad 1');
+    await modal.getByLabel('Reportado por (opcional)').fill('Docente de 1° Básico');
     await modal.getByRole('button', { name: 'Reubicar material' }).click();
     await expect(page.getByText(/^Reubicado a 1° Ciclo → 1° Básico → Matemática → /)).toBeVisible();
     const moved = backend.rows('DB_MATERIAL', 'materials').find((m) => m.id === 'mat_guia')!;
     expect(moved).toMatchObject({ unidad: '1', curso: '1b', asignatura: 'matematica' });
-    expect((moved.relocation_log as { action: string; by: string; reason: string }[])[0]).toMatchObject({ action: 'reubicar', by: 'usr_utp', reason: 'El encabezado corresponde a la unidad 1' });
+    expect((moved.relocation_log as { action: string; by: string; reason: string }[])[0]).toMatchObject({ action: 'reubicar', by: 'usr_utp', reason: 'El encabezado corresponde a la unidad 1', reported_by: 'Docente de 1° Básico' });
 
     await goTo(page, 'Reubicaciones');
     await expect(page.getByRole('heading', { name: 'Reubicaciones y Correcciones Curriculares (1)' })).toBeVisible();
     const fila = page.getByRole('row', { name: /Guía de fracciones/ });
     await expect(fila.getByText('El encabezado corresponde a la unidad 1')).toBeVisible();
+    await expect(fila.getByText('Reportado por: Docente de 1° Básico')).toBeVisible();
     await fila.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Reubicación deshecha.')).toBeVisible();
     expect(backend.rows('DB_MATERIAL', 'materials').find((m) => m.id === 'mat_guia')).toMatchObject({ unidad: '2' });

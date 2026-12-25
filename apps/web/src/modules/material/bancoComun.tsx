@@ -106,3 +106,41 @@ export function MtDialog({ label, onClose, className, head, children }: { label:
     </dialog>
   );
 }
+
+/** Campo de formulario con rótulo visible (la etiqueta envuelve el control, así queda asociada). */
+export function MtField({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <label className={`mt-field ${className ?? ''}`}>
+      <span className="mt-flabel">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Pestañas segmentadas (fondo gris, la activa en blanco). */
+export function MtTabs<T extends string>({ label, value, tabs, onChange, className }: { label: string; value: T; tabs: { id: T; label: ReactNode; icon?: ReactNode }[]; onChange: (v: T) => void; className?: string }) {
+  return (
+    <div className={`mt-seg ${className ?? ''}`} role="tablist" aria-label={label}>
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" aria-selected={value === t.id} className={value === t.id ? 'active' : ''} onClick={() => onChange(t.id)}>
+          {t.icon}
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Botones tipo «píldora» para filtrar (uno activo). */
+export function MtPills<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode; dot?: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="mt-fpills" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} className={`mt-fpill ${value === o.value ? 'active' : ''}`} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+          {o.dot ? <span className="mt-fdot" style={{ background: o.dot }} aria-hidden="true" /> : null}
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -10,15 +10,27 @@ export type Severity = keyof typeof SEVERITY;
 export const severityOf = (v: unknown): Severity => (v === 'critico' || v === 'moderado' ? v : 'limpio');
 
 export const CATEGORY_LABEL: Record<string, string> = {
-  oa_incoherente: 'OA no coincide con el contenido',
-  oa_numero_erroneo: 'Número de OA incorrecto',
-  oa_ausente: 'Sin OA u objetivo declarado',
-  desfase_curso_asig: 'No corresponde al curso o asignatura',
-  plantilla_copypaste: 'Restos de otra plantilla',
-  puntaje_inconsistente: 'Puntajes que no cuadran',
-  error_disciplinar: 'Error conceptual o disciplinar',
-  estructura_rota: 'Ítems incompletos o duplicados',
-  ortografia_redaccion: 'Ortografía y redacción',
+  oa_incoherente: 'Incoherencia OA ↔ Contenido',
+  oa_numero_erroneo: 'N° de OA erróneo (MINEDUC)',
+  oa_ausente: 'Sin OA / objetivo declarado',
+  desfase_curso_asig: 'Desfase curso / asignatura',
+  plantilla_copypaste: 'Plantilla mal copiada',
+  puntaje_inconsistente: 'Puntaje inconsistente',
+  error_disciplinar: 'Error conceptual / disciplinar',
+  estructura_rota: 'Ítems incompletos / duplicados',
+  ortografia_redaccion: 'Ortografía / redacción',
+};
+/** Etiqueta corta para las tarjetas de docente. */
+export const CATEGORY_SHORT: Record<string, string> = {
+  oa_incoherente: 'OA incoherente',
+  oa_numero_erroneo: 'N° OA erróneo',
+  oa_ausente: 'Sin OA',
+  desfase_curso_asig: 'Desfase curso',
+  plantilla_copypaste: 'Copy-paste',
+  puntaje_inconsistente: 'Puntaje erróneo',
+  error_disciplinar: 'Error disciplinar',
+  estructura_rota: 'Estructura rota',
+  ortografia_redaccion: 'Ortografía',
 };
 export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c;
 
