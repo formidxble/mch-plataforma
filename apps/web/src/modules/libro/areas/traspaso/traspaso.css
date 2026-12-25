@@ -1,0 +1,544 @@
+/* Ficha de traspaso y riesgos del curso */
+.tra-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tra-kpis .lib-kpi {
+  min-height: 104px;
+}
+.tra-kpis .tra-fecha {
+  font-size: 22px;
+}
+.tra-avance {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.tra-avance b {
+  min-width: 42px;
+  text-align: right;
+  color: var(--ink);
+}
+.tra-barra {
+  flex: 1;
+  min-width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--seg);
+  overflow: hidden;
+}
+.tra-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--navy-2);
+}
+.tra-barra > span.fin {
+  background: var(--ok);
+}
+.tra-cursos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.tra-cursos > li {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.1fr) minmax(150px, 1fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+}
+.tra-cursos > li > a {
+  display: grid;
+  gap: 2px;
+  text-decoration: none;
+  color: var(--navy);
+}
+.tra-cursos > li > a:hover strong {
+  text-decoration: underline;
+}
+.tra-cursos summary {
+  cursor: pointer;
+}
+.tra-cursos summary span {
+  display: block;
+}
+.tra-etq {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tra-aviso {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.tra-aviso > span {
+  flex: 1 1 220px;
+}
+.tra-recibe {
+  margin-bottom: 14px;
+}
+.tra-recibe ul,
+.tra-exc {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.tra-recibe p {
+  margin: 4px 0 0;
+}
+.tra-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.tra-cab > div:first-child {
+  flex: 1 1 240px;
+}
+.tra-cab p {
+  margin: 4px 0 0;
+}
+.tra-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+a.lib-btn {
+  color: var(--ink);
+  text-decoration: none;
+}
+label.lib-btn {
+  position: relative;
+  cursor: pointer;
+}
+.tra-file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tra-lista {
+  display: grid;
+  gap: 14px;
+}
+.tra-sec {
+  padding: 18px 20px;
+}
+.tra-sec > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tra-sec h3 {
+  margin: 0;
+  font-size: 15.5px;
+  color: var(--navy);
+}
+.tra-sec h4 {
+  margin: 12px 0 2px;
+  font-size: 13.5px;
+}
+.tra-sec header p {
+  margin: 2px 0 10px;
+}
+.tra-sec-est {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tra-sec > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+.tra-texto {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+  max-width: 78ch;
+}
+.tra-editor {
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+}
+.tra-editor > .link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tra-editor p {
+  margin: 0;
+}
+.tra-guia {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.tra-guia ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+.tra-guia p {
+  margin-bottom: 8px;
+}
+.tra-foco {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tra-foco li {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 2fr;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tra-foco.edit li {
+  grid-template-columns: minmax(140px, 1fr) 2fr auto;
+  align-items: center;
+}
+
+/* Datos de la plataforma: fondo propio para distinguirlos de lo escrito */
+.tra-panel {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.tra-panel p {
+  margin: 8px 0 0;
+}
+.tra-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.tra-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 0;
+}
+.tra-cifras > div {
+  display: flex;
+  flex-direction: column;
+}
+.tra-cifras dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.tra-cifras dt {
+  font-size: 12px;
+  color: #475569;
+}
+.tra-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px 28px;
+}
+.tra-fig {
+  margin: 12px 0 0;
+}
+.tra-fig figcaption {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.tra-barras {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.tra-barras > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 38%) 1fr;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.tra-barras dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tra-barras dd {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 6px;
+}
+.tra-b {
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--navy-2);
+}
+.tra-cols {
+  max-width: 460px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.tra-cols > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 11px;
+}
+.tra-cols span {
+  width: 70%;
+  max-width: 26px;
+  border-radius: 4px 4px 0 0;
+  background: var(--navy-2);
+}
+.tra-cols small {
+  border-top: 1px solid var(--line-strong);
+  width: 100%;
+  text-align: center;
+  color: #475569;
+}
+
+.tra-sug {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.tra-sug > li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tra-sug > li.on {
+  border-color: var(--navy-2);
+}
+.tra-sug > li > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.tra-sug > li > input {
+  flex: none;
+  margin-top: 10px;
+}
+.tra-sug p {
+  margin: 0;
+}
+.tra-sug select {
+  width: auto;
+}
+.tra-gente {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+.tra-elegir {
+  display: grid;
+  gap: 10px;
+}
+.tra-check-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 4px 12px;
+  max-height: 220px;
+  overflow: auto;
+}
+.tra-elegidos ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  columns: 260px;
+  font-size: 13px;
+}
+.tra-elegidos li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  break-inside: avoid;
+}
+.tra-exc {
+  margin-bottom: 12px;
+}
+.tra-exc li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tra-config {
+  display: grid;
+  gap: 16px;
+}
+.tra-config .row {
+  align-items: flex-end;
+}
+
+/* Hojas imprimibles */
+.tra-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 14px;
+}
+.tra-hoja {
+  margin-bottom: 18px;
+}
+.tra-doc-g > h3 {
+  margin: 16px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--navy);
+  font-size: 1rem;
+}
+.tra-doc-s {
+  margin-bottom: 10px;
+}
+.tra-doc-g h4 {
+  margin: 8px 0 2px;
+  font-size: 0.92rem;
+}
+.tra-firmas {
+  display: flex;
+  gap: 30px;
+  margin-top: 48px;
+}
+.tra-firmas span {
+  flex: 1;
+  border-top: 1px solid var(--ink);
+  padding-top: 4px;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+/* Riesgos */
+.rie-item {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rie-item h4 {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+}
+.rie-item p {
+  margin: 0;
+}
+.rie-cab {
+  display: grid;
+  grid-template-columns: 1fr 130px auto;
+  gap: 8px;
+  align-items: center;
+}
+.rie-medida {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 150px auto;
+  gap: 8px;
+  align-items: center;
+}
+.rie-medidas {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 760px) {
+  .tra-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tra-kpis .lib-kpi {
+    padding: 14px;
+  }
+  .tra-cursos > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .tra-sec {
+    padding: 14px;
+  }
+  .tra-sec > header {
+    flex-direction: column;
+    gap: 0;
+    margin-bottom: 10px;
+  }
+  .tra-sec-est {
+    justify-content: flex-start;
+  }
+  .tra-foco li,
+  .rie-medida,
+  .rie-cab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tra-foco.edit li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tra-foco.edit li strong {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .rie-medida > .icon,
+  .rie-cab > .icon {
+    justify-self: end;
+  }
+}
+
+@media print {
+  .tra-opciones {
+    display: none !important;
+  }
+  .tra-hoja {
+    margin: 0;
+  }
+  .tra-hoja + .tra-hoja {
+    break-before: page;
+  }
+  .tra-doc-s,
+  .tra-fig,
+  .tra-firmas {
+    break-inside: avoid;
+  }
+  .tra-b,
+  .tra-cols span {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

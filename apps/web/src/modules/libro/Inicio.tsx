@@ -4,7 +4,7 @@
  * «Alertas y agenda» conserva el panel con indicadores, alertas preventivas y la agenda de entrevistas.
  */
 import { CalendarClock, CircleCheck, Circle, ClipboardPlus } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
 import { absenceAlerts, dueSoon, interviewAgenda, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
@@ -19,6 +19,9 @@ import { agruparAcuerdos, RegistroCard } from './RegistroCard';
 import { useLibro } from './RegistroModal';
 import { Badge, Card, Empty, Page, Status, Table, Tabs } from './ui';
 import { Enfermeria } from './Registrar';
+
+/** Secciones de la ficha de traspaso que la persona tiene pendientes. */
+const AvisoTraspaso = lazy(() => import('./areas/traspaso/AvisoTraspaso'));
 
 export function Inicio() {
   const { user } = useApp();
@@ -67,6 +70,9 @@ function Hola() {
       }
     >
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
+      <Suspense fallback={null}>
+        <AvisoTraspaso />
+      </Suspense>
       <div className="lib-kpis">
         <div className="lib-card lib-kpi">
           <span>Pendientes</span>

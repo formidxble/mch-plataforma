@@ -18,6 +18,7 @@ const PESTANAS: { id: string; label: string; Component: ComponentType<{ base: Ba
   { id: 'cartas', label: 'Plantillas de cartas', Component: PlantillasCartas },
   { id: 'correos', label: 'Plantillas de correos', Component: lazy(() => import('../entrevistas/PlantillasCorreos')) },
   { id: 'metas', label: 'Metas de entrevistas', Component: lazy(() => import('../entrevistas/MetasEntrevistas')) },
+  { id: 'traspaso', label: 'Ficha de traspaso', Component: lazy(() => import('../traspaso/ConfigTraspaso')) },
   { id: 'firmantes', label: 'Firmantes', Component: Firmantes, clave: 'firmantes' },
   { id: 'normativas', label: 'Normativas', Component: Normativas },
   { id: 'variables', label: 'Variables del Libro', Component: Variables, clave: 'variables' },

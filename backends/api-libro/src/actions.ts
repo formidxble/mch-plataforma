@@ -17,7 +17,7 @@ import { assertAbierta, reunionActions } from './reuniones_rules';
 
 export const PIN_TTL_MINUTES_DEFAULT = 90;
 const MAX_PIN_TRIES = 5;
-const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
+const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences', 'course_sections', 'results'];
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';

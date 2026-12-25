@@ -5,7 +5,6 @@
  */
 import { ExternalLink as Link, FileSpreadsheet, FileUp, Gavel, Plus, RefreshCw, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { roleAreas } from '../../../../../../../backends/shared/rbac';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import { downloadBytes, XLSX_MIME } from '../../../../lib/descarga';
 import {
