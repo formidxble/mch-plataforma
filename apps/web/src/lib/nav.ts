@@ -30,14 +30,14 @@ export const APPS: AppDef[] = [
   { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
   { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
   { id: 'libro', label: 'Libro de Clases', subtitle: 'Cursos · Estudiantes', primaryAction: { label: 'Nuevo registro', icon: 'nuevo-registro', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit']) } },
-  { id: 'admin', label: 'Mantenimiento', subtitle: 'Usuarios · cargas · sistema' },
+  { id: 'admin', label: 'Mantenimiento', subtitle: 'Dotación · sedes · horarios' },
 ];
 
 export interface NavItem {
   path: string;
   label: string;
   app: AppId;
-  /** Título de sección dentro del menú lateral de la aplicación. */
+  /** Título de sección dentro del menú lateral de la aplicación (vacío: sin título, como en Mantenimiento). */
   section: string;
   /** Nombre del ícono (ver `ui/icons.tsx`). */
   icon: string;
@@ -98,11 +98,16 @@ export const NAV: NavItem[] = [
   { path: '/revision-material', label: 'Revisión docente', app: 'material', section: 'Gestión UTP', icon: 'privacidad', badge: 'revision', keywords: 'auditoría revisión calidad material docentes errores hallazgos retroalimentación', visible: (u) => can(u, 'material.relocate') },
   { path: '/reubicaciones', label: 'Reubicaciones', app: 'material', section: 'Gestión UTP', icon: 'reubicar', badge: 'reubicaciones', keywords: 'reubicar mover corregir curso asignatura unidad no corresponde cuarentena archivo por revisar aportes', visible: (u) => can(u, 'material.relocate') },
   { path: '/planificador', label: 'Planificador de unidades', app: 'material', section: 'Planificación de clases', icon: 'planificador', keywords: 'unidades clases oa planificación', hidden: true, visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
-  { path: '/dotacion', label: 'Docentes y carga', app: 'admin', section: 'Planificación y dotación', icon: 'dotacion', keywords: 'dotación carga horaria contrato sr sep pie 65/35 jefaturas planificación', visible: (u) => can(u, 'core.dotacion') },
-  { path: '/admin/usuarios', label: 'Usuarios y permisos', app: 'admin', section: 'Personas', icon: 'usuarios', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
-  { path: '/admin/importar', label: 'Cargas masivas', app: 'admin', section: 'Datos', icon: 'importar', keywords: 'sige importar csv notas horarios', visible: (u) => can(u, 'core.imports') },
-  { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Datos', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
-  { path: '/admin/sistema', label: 'Sistema y respaldos', app: 'admin', section: 'Sistema', icon: 'sistema', keywords: 'cuota drive diagnóstico respaldo cierre año', visible: (u) => u.role === 'admin' },
+  // Mantenimiento: mismo orden y nombres que la plataforma anterior (menú sin títulos de sección); al final, «Plataforma».
+  { path: '/mantenimiento/resumen', label: 'Resumen', app: 'admin', section: '', icon: 'resumen', keywords: 'mantenimiento planificación año siguiente pasos revisar horas asignatura ciclo', visible: (u) => can(u, 'core.dotacion') },
+  { path: '/admin/importar', label: 'Importar planillas', app: 'admin', section: '', icon: 'importar', keywords: 'cargas masivas sige importar csv notas horarios dotación', visible: (u) => can(u, 'core.imports') },
+  { path: '/dotacion', label: 'Docentes y carga', app: 'admin', section: '', icon: 'dotacion', keywords: 'dotación carga horaria contrato sr sep pie 65/35 jefaturas planificación', visible: (u) => can(u, 'core.dotacion') },
+  { path: '/mantenimiento/asignacion', label: 'Asignación (SR)', app: 'admin', section: '', icon: 'asignacion', keywords: 'asignación profesores hoja sr ciclo franjas electivos', visible: (u) => can(u, 'core.dotacion') },
+  { path: '/mantenimiento/pie', label: 'PIE (decreto 170)', app: 'admin', section: '', icon: 'pie', keywords: 'pie decreto 170 neet neep docente diferencial apoyo coordinación', visible: (u) => can(u, 'core.dotacion') },
+  { path: '/mantenimiento/cursos', label: 'Cursos, sedes y bloques', app: 'admin', section: '', icon: 'cursossedes', keywords: 'cursos jornada sala jefatura sedes espacios físicos asignaturas bloques horas recreo', visible: (u) => can(u, 'core.dotacion') },
+  { path: '/admin/sistema', label: 'Año, respaldo y plataforma', app: 'admin', section: '', icon: 'sistema', keywords: 'sistema respaldos cuota drive diagnóstico cierre año tabla 65/35', visible: (u) => u.role === 'admin' },
+  { path: '/admin/usuarios', label: 'Usuarios y permisos', app: 'admin', section: 'Plataforma', icon: 'usuarios', keywords: 'rbac roles reemplazos', visible: (u) => can(u, 'core.users') },
+  { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Plataforma', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
 ];
 
 export function navFor(u: SessionUser): NavItem[] {

@@ -96,4 +96,52 @@ describe('API_CORE · planificación de dotación', () => {
     expect(() => normTable6535({ 10: 40 })).toThrow();
     expect(() => normTable6535({ 0: 1 })).toThrow();
   });
+
+  it('configuración de Mantenimiento: jornadas, sedes, espacios, asignaturas y PIE validados', () => {
+    const base = {
+      anio: 2027,
+      cursos: [{ id: '1BA', nombre: '1° Básico A', ciclo: 'Primer ciclo', jornada: 'jec', horas_plan: 38, sala: 's1', jefe: 'stt_a' }],
+      jornadas: [{ id: 'jec', nombre: 'JEC', periodos: [['08:00', '08:45'], ['08:45', '09:30']] }],
+      sedes: [{ id: 'matriz', nombre: 'Sede Matriz', traslado: 15 }],
+      espacios: [{ id: 's1', nombre: 'Sala 1', sede: 'matriz', tipo: 'aula', capacidad: 1 }, { id: 'gim', nombre: 'Gimnasio', sede: 'matriz', tipo: 'gimnasio', capacidad: 2, reservable: true }],
+      asignaturas: [{ id: 'len', nombre: 'Lenguaje y Comunicación', corto: 'Lenguaje', sala: 'aula', bloque: 2 }],
+      pie: { cursos: { '1BA': { activo: true, jec: true, neet: 5, neep: 1, rut: 'x' }, OTRO: { neet: 1 } }, coord: { docente: 'stt_a', horas: 44 } },
+      pie_reglas: { base_jec: 10 },
+      extra: 'se descarta',
+    };
+    const op = (data: Record<string, unknown>, expectedRev = 0) => ({ table: 'staffing_config', op: 'upsert', id: 'stc_2027', expectedRev, data });
+    expect(code(post(UTP, 'mutate', { ops: [op(base)] }))).toBe('OK');
+    const [r] = rows(UTP, 'staffing_config');
+    expect(r).toMatchObject({
+      cursos: [{ id: '1BA', jornada: 'jec', sala: 's1', jefe: 'stt_a' }],
+      jornadas: [{ id: 'jec', orden: 1, periodos: [['08:00', '08:45'], ['08:45', '09:30']] }],
+      espacios: [{ id: 's1', reservable: false }, { id: 'gim', capacidad: 2, reservable: true }],
+      asignaturas: [{ id: 'len', bloque: 2 }],
+      pie: { cursos: { '1BA': { activo: true, jec: true, neet: 5, neep: 1, base: null, h_neet: null } }, coord: { docente: 'stt_a', horas: 44 } },
+      pie_reglas: { base_jec: 10, base_sin_jec: 7, por_neep: 3, neet_jec: 8, neet_sin_jec: 6 },
+    });
+    expect(r).not.toHaveProperty('extra');
+    expect((r!.pie as { cursos: Record<string, unknown> }).cursos).not.toHaveProperty('OTRO');
+    expect((r!.pie as { cursos: Record<string, Record<string, unknown>> }).cursos['1BA']).not.toHaveProperty('rut');
+    // Sin la revisión vigente: conflicto.
+    expect(code(post(UTP, 'mutate', { ops: [op(base)] }))).toBe('CONFLICT');
+    for (const bad of [
+      { jornadas: [{ id: 'j', nombre: 'J', periodos: [['09:00', '08:00']] }] },
+      { jornadas: [{ id: 'j', nombre: 'J', periodos: [['8:00', '08:45']] }] },
+      { espacios: [{ id: 's1', nombre: 'Sala', sede: 'otra' }] },
+      { espacios: [{ id: 's1', nombre: 'Sala', tipo: 'piscina' }] },
+      { asignaturas: [{ id: 'Lenguaje', nombre: 'L' }] },
+      { asignaturas: [{ id: 'len', nombre: 'L', bloque: 5 }] },
+      { cursos: [{ id: '1BA', nombre: 'A', jefe: 'usr_x' }] },
+      { pie: { cursos: { '1BA': { neet: 99 } } } },
+      { pie: { coord: { docente: 'x' } } },
+    ]) {
+      expect(code(post(UTP, 'mutate', { ops: [op({ ...base, ...bad }, r!.rev)] }))).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('el docente conserva su código de la dotación', () => {
+    expect(code(post(UTP, 'mutate', { ops: [teacher('stt_a', { codigo: 'PRUEBA-D' })] }))).toBe('OK');
+    expect(rows(UTP, 'staffing_teachers')[0]).toMatchObject({ codigo: 'PRUEBA-D' });
+  });
 });

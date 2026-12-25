@@ -203,7 +203,7 @@ function Importar() {
   };
 
   return (
-    <Page title="Cargas masivas" subtitle="El archivo se lee en este navegador; solo se envían los registros.">
+    <Page title="Importar planillas" subtitle="El archivo se lee en este navegador; solo se envían los registros.">
       <Card>
         <div className="form">
           <div className="row wrap">
@@ -329,7 +329,7 @@ function Sistema() {
   const backup = (s: Service) => run(() => call(s, 'admin.backup'), `Respaldo de ${s} creado en Drive.`);
   const pct = quota && typeof quota.ratio === 'number' ? Math.round((quota.ratio as number) * 100) : null;
   return (
-    <Page title="Sistema y respaldos" actions={<button className="ghost" onClick={() => void check()}>Revisar de nuevo</button>}>
+    <Page title="Año, respaldo y plataforma" actions={<button className="ghost" onClick={() => void check()}>Revisar de nuevo</button>}>
       <div className="grid three">
         {SERVICES.map((s) => {
           const d = diag[s];

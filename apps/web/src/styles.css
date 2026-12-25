@@ -4101,3 +4101,34 @@ button.icon-sq:hover:not(:disabled),
   font-size: 9.5px;
   letter-spacing: 0.02em;
 }
+
+/* ── Mantenimiento: tarjeta inferior del menú lateral (el resto vive en modules/dotacion/mantenimiento.css) ── */
+.side-saved {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 4px 2px;
+  color: #fff;
+}
+.side-saved svg {
+  flex: none;
+  margin-top: 2px;
+}
+.side-saved strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.side-saved small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.72);
+}
+.side-status.admin-hide {
+  display: none;
+}
+.collapsed .side-saved {
+  justify-content: center;
+}

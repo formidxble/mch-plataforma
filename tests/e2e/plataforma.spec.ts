@@ -627,7 +627,7 @@ test.describe('dotación', () => {
   test('docentes y carga: estado SR/SEP, filtro, horas por docente y edición', async ({ page, login, backend }) => {
     await login('utp');
     await goTo(page, 'Docentes y carga');
-    await expect(page.getByRole('heading', { name: 'Docentes y carga 2027' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Docentes y carga', exact: true })).toBeVisible();
     const ana = page.getByRole('row', { name: /Ana Prueba/ });
     await expect(ana.getByText('19 SR disp.')).toBeVisible();
     await expect(ana.getByText('6 SEP disp.')).toBeVisible();

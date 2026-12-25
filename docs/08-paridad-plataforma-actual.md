@@ -96,10 +96,10 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Función actual | Estado | Nota |
 |---|---|---|
 | Horarios por curso y docente, jornadas y franjas | 🟡 | «Horarios» (`/horarios`): Por curso, Por docente / PIE y Sábana, con bloques sin docente achurados o con su reemplazo y «Sin clases». Falta editar los bloques (arrastrar) |
-| Repartir electivos, asignaturas y sedes | ❌ | |
-| Docentes y carga (planilla con SR / SEP / PIE, tabla 65/35, jefatura según Orientación, estados, orden y filtros, ventana de asignaturas, impresión) | ✅ | «Mantenimiento → Docentes y carga» (`/dotacion`, permiso `core.dotacion`). Datos en `staffing_*` de `DB_CORE`, migrados desde `Dotacion_UTP` (`etapa4_dotacion`). Requiere API_CORE 0.7.0 |
-| Horas PIE (decreto 170) y otros cálculos de dotación | ❌ | |
-| Importar y exportar al generador de horarios (FET) | ❌ | |
+| Repartir electivos, asignaturas y sedes | ✅ | «Asignación (SR)»: hoja por ciclo, franjas y electivos (reorganizar 7 + 7 + 7, repartir sin repetir docente, mover entre franjas). «Cursos, sedes y bloques»: cursos (jornada, sala, jefatura, plan, capacidad), sedes, espacios físicos, asignaturas y bloques de horas con recreos deducidos. Requiere API_CORE 0.8.0 |
+| Docentes y carga (planilla con SR / SEP / PIE, tabla 65/35, jefatura según Orientación, estados, orden y filtros, ventana de asignaturas, impresión) | ✅ | «Mantenimiento → Docentes y carga» (`/dotacion`, permiso `core.dotacion`). Datos en `staffing_*` de `DB_CORE`, migrados desde `Dotacion_UTP` (`etapa4_dotacion`). Requiere API_CORE 0.7.0. El menú de Mantenimiento sigue el orden de la plataforma anterior (Resumen, Importar planillas, Docentes y carga, Asignación, PIE, Cursos/sedes/bloques, Año/respaldo; Usuarios y Bitácora en «Plataforma») |
+| Horas PIE (decreto 170) y otros cálculos de dotación | ✅ | «PIE (decreto 170)»: horas por curso (NEET/NEEP, JEC, requeridas, docente diferencial, contrato 65/35, otros profesionales, coordinación) y carga de docentes PIE. «Resumen» con pasos sugeridos, diagnóstico y horas por asignatura y ciclo. Requiere API_CORE 0.8.0 |
+| Importar y exportar al generador de horarios (FET) | ❌ | Pendiente (segunda entrega de Mantenimiento) |
 | Documentos de dotación y respaldo o restauración | ❌ | |
 
 ## 5. Banco de Material y Planificación
