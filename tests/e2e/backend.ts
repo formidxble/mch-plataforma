@@ -56,21 +56,26 @@ export function createBackend() {
     API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps, logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
   };
 
-  function book(key: string): HeadlessBook {
+  function book(key: string, y = year): HeadlessBook {
     const def = env.schema.books[key]!;
-    const prop = def.sharding === 'yearly' ? `${key}_${year}_ID` : `${key}_ID`;
+    const prop = def.sharding === 'yearly' ? `${key}_${y}_ID` : `${key}_ID`;
     return new HeadlessBook(def, env.props.get(prop)!, env, env.schema.engine);
   }
-  function seed(bookKey: string, table: string, records: Record<string, unknown>[]) {
-    book(bookKey).mutate(records.map((r) => ({ table, op: 'upsert' as const, id: r.id as string, expectedRev: 0, data: r })), { userId: 'usr_semilla' });
+  /** `y`: libro anual de otro año (debe existir: ver `addYear`). */
+  function seed(bookKey: string, table: string, records: Record<string, unknown>[], y = year) {
+    book(bookKey, y).mutate(records.map((r) => ({ table, op: 'upsert' as const, id: r.id as string, expectedRev: 0, data: r })), { userId: 'usr_semilla' });
   }
-  function rows(bookKey: string, table: string) {
-    return book(bookKey).sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? [];
+  function rows(bookKey: string, table: string, y = year) {
+    return book(bookKey, y).sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? [];
+  }
+  /** Crea los libros anuales de API_CORE de otro año, sin cambiar el año activo. */
+  function addYear(y: number) {
+    bootstrapService(env, 'API_CORE', y);
   }
   function handle(service: ServiceName, body: string | undefined): ApiResponse {
     return routers[service].handlePost(body);
   }
-  return { env, year, mail, seed, rows, handle };
+  return { env, year, mail, seed, rows, addYear, handle };
 }
 
 export type Backend = ReturnType<typeof createBackend>;

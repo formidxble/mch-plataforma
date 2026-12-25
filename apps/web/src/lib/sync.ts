@@ -247,6 +247,12 @@ export class SyncClient {
     return Object.values(this.states.get(key)?.tables[table] ?? {});
   }
 
+  /** La tabla de ese año llegó alguna vez del servidor: solo entonces una lista vacía significa «no hay». */
+  isSynced(table: string, year?: number): boolean {
+    const { key } = this.resolve([table], year);
+    return this.states.get(key)?.rev[table] !== undefined;
+  }
+
   get(table: string, id: string, year?: number): Rec | undefined {
     const { key } = this.resolve([table], year);
     return this.states.get(key)?.tables[table]?.[id];

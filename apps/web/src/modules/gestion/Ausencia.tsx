@@ -58,10 +58,11 @@ function userByName(users: Rec[], name: string): Rec | undefined {
 
 const daysBetween = (a: string, b: string) => (a && b && b >= a ? Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000) + 1 : 1);
 
-export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; onClose: () => void }) {
+/** `year`: libro anual del que salió `record`, si no es el activo; ahí se guarda. Lo nuevo va siempre al libro activo. */
+export function AbsenceEditor({ record, users, defaultDate, defaultKind, year, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; year?: number; onClose: () => void }) {
   const { sync, run, toast } = useApp();
   const core = useTables(['courses']);
-  const g = useTables(['schedule_blocks', 'absences', 'class_suspensions']);
+  const g = useTables(['schedule_blocks', 'absences', 'class_suspensions'], { year });
   const active = users.filter((u) => u.status !== 'inactive');
   const initialUser = users.find((u) => u.id === record?.user_id);
   const t0 = tramoOf(record?.jornada);
@@ -118,7 +119,7 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
       course_rules: samePerson && Array.isArray(base.course_rules) ? base.course_rules : [],
     };
     const id = record?.id ?? newId('abs_');
-    const res = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id, expectedRev: record?.rev ?? 0, data: out }]), record ? 'Ausencia guardada.' : 'Ausencia registrada.');
+    const res = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id, expectedRev: record?.rev ?? 0, data: out }], { year }), record ? 'Ausencia guardada.' : 'Ausencia registrada.');
     if (!res) return;
     const saved = res[0]?.record as Rec | undefined;
     if (!record && f.kind === 'licencia' && saved) setReemplazo(saved);
@@ -223,7 +224,7 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
               className="btn danger"
               onClick={async () => {
                 if (!window.confirm('¿Eliminar la ausencia?')) return;
-                const ok = await run(() => sync.mutate([{ table: 'absences', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Ausencia eliminada.');
+                const ok = await run(() => sync.mutate([{ table: 'absences', op: 'delete', id: record.id, expectedRev: record.rev }], { year }), 'Ausencia eliminada.');
                 if (ok) onClose();
               }}
             >
@@ -246,7 +247,7 @@ type Modo = 'blocks' | 'full_period' | 'sin_reemplazo';
  * Ficha de una licencia o permiso: inicio, término, días y cómo se reemplaza durante todo el período
  * (por bloques en «Hoy», una persona todo el período o sin reemplazo).
  */
-export function ReplacementModal({ absence, users, isNew, onClose }: { absence: Rec; users: Rec[]; isNew?: boolean; onClose: () => void }) {
+export function ReplacementModal({ absence, users, isNew, year, onClose }: { absence: Rec; users: Rec[]; isNew?: boolean; year?: number; onClose: () => void }) {
   const { sync, run } = useApp();
   const [, setDay] = useSelectedDay();
   const [editing, setEditing] = useState(false);
@@ -259,7 +260,7 @@ export function ReplacementModal({ absence, users, isNew, onClose }: { absence: 
   const from = str(absence.date_from);
   const to = str(absence.date_to) || from;
 
-  if (editing) return <AbsenceEditor record={absence} users={users} defaultDate={from} onClose={onClose} />;
+  if (editing) return <AbsenceEditor record={absence} users={users} defaultDate={from} year={year} onClose={onClose} />;
 
   const save = async () => {
     const u = userByName(users, name);
@@ -271,7 +272,7 @@ export function ReplacementModal({ absence, users, isNew, onClose }: { absence: 
       data.replacement_user_id = '';
       data.replacement_name = '';
     }
-    const ok = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: absence.id, expectedRev: absence.rev, data }]), 'Reemplazo guardado.');
+    const ok = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: absence.id, expectedRev: absence.rev, data }], { year }), 'Reemplazo guardado.');
     if (ok) onClose();
   };
   const OPTIONS: { value: Modo; title: string; help: string }[] = [

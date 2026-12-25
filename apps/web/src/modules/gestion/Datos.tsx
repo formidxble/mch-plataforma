@@ -461,13 +461,19 @@ function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec
           <h3>Limpieza del calendario</h3>
         </div>
         <p className="muted sm">
-          <b>
-            {pairs.length} evento{pairs.length === 1 ? '' : 's'}
-          </b>{' '}
-          aparece{pairs.length === 1 ? '' : 'n'} dos veces el mismo día: como hito del mensual y como actividad de la semana.
+          {pairs.length ? (
+            <>
+              <b>
+                {pairs.length} evento{pairs.length === 1 ? '' : 's'}
+              </b>{' '}
+              aparece{pairs.length === 1 ? '' : 'n'} dos veces el mismo día: como hito del mensual y como actividad de la semana.
+            </>
+          ) : (
+            'La semana no repite ningún hito del mensual.'
+          )}
         </p>
         {can(user, 'core.gestion_edit') ? (
-          <button className="btn wide" disabled={!pairs.length} onClick={() => setRepetidos(true)}>
+          <button className="btn wide" onClick={() => (pairs.length ? setRepetidos(true) : toast('La semana no repite ningún hito del mensual.', 'ok'))}>
             Revisar y unir repetidos
           </button>
         ) : null}
@@ -508,21 +514,79 @@ function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec
           <b>admin</b>: todo, incluida la configuración y las cargas. <b>directivo/UTP</b>: eventos, ausencias, reemplazos y planificación. <b>docente</b>: su día, su semana y sus solicitudes. Los permisos se administran en Mantenimiento → <b>Usuarios y permisos</b>.
         </p>
       </div>
-      {can(user, 'core.audit') ? (
-        <div className="card g-card cfg-wide">
-          <div className="g-ch">
-            <h3>Ingresos a la plataforma</h3>
-          </div>
-          <p className="muted sm">Registra quién entró y cuándo (una fila por visita, sin el contenido de los registros). Solo la administración lo ve.</p>
-          <div>
-            <button className="btn" onClick={() => navigate('/admin/bitacora')}>
-              Ver últimos ingresos
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {can(user, 'core.audit') ? <Ingresos users={users} /> : null}
       {repetidos ? <RepetidosModal pairs={pairs} onClose={() => setRepetidos(false)} /> : null}
       {historial ? <HistorialModal onClose={() => setHistorial(false)} /> : null}
+    </div>
+  );
+}
+
+interface Access {
+  user_id?: unknown;
+  email?: unknown;
+  last_login_at?: unknown;
+  login_count?: unknown;
+}
+
+/** «Ingresos a la plataforma»: el último ingreso de cada persona, dentro de la misma tarjeta. */
+function Ingresos({ users }: { users: Rec[] }) {
+  const { call } = useApp();
+  const [state, setState] = useState<'idle' | 'loading' | 'error' | Access[]>('idle');
+  const load = async () => {
+    setState('loading');
+    try {
+      const r = await call<{ rows: Access[] }>('API_CORE', 'admin.accessSummary');
+      setState(r.rows.filter((x) => Number(x.last_login_at) > 0).sort((a, b) => Number(b.last_login_at) - Number(a.last_login_at)));
+    } catch {
+      setState('error');
+    }
+  };
+  const byEmail = new Map(users.map((u) => [str(u.email).toLowerCase(), u]));
+  const list = Array.isArray(state) ? state : null;
+  return (
+    <div className="card g-card cfg-wide">
+      <div className="g-ch">
+        <h3>Ingresos a la plataforma</h3>
+      </div>
+      <p className="muted sm">
+        Muestra cuándo entró cada persona por última vez y cuántas veces lo ha hecho. Solo la administración lo ve; el detalle completo está en la <a href="#/admin/bitacora">Bitácora</a>.
+      </p>
+      <div>
+        <button className="btn" disabled={state === 'loading'} onClick={() => void load()}>
+          {state === 'loading' ? 'Cargando…' : list ? 'Actualizar' : 'Ver últimos ingresos'}
+        </button>
+      </div>
+      {state === 'error' ? <p className="muted sm">No se pudo cargar el registro.</p> : null}
+      {list && !list.length ? <p className="muted sm">Aún no hay ingresos registrados.</p> : null}
+      {list?.length ? (
+        <div className="tbl-wrap ing-tbl">
+          <table className="adm-tbl">
+            <thead>
+              <tr>
+                <th>Último ingreso</th>
+                <th>Persona</th>
+                <th>Cuenta</th>
+                <th>Rol</th>
+                <th className="num">Ingresos</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((x) => {
+                const u = byEmail.get(str(x.email).toLowerCase());
+                return (
+                  <tr key={str(x.email)}>
+                    <td>{new Date(Number(x.last_login_at)).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                    <td>{(u && shortName(u)) || '—'}</td>
+                    <td>{str(x.email)}</td>
+                    <td>{str(u?.role) || '—'}</td>
+                    <td className="num">{Number(x.login_count) || 0}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </div>
   );
 }

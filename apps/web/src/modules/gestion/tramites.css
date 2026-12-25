@@ -688,6 +688,13 @@ dialog.modal:has(.tf-form) .tf-foot {
 .tram-page .g-card {
   margin: 0;
 }
+.tram-page > .g-card > .g-ch {
+  min-height: 0;
+  margin-bottom: 8px;
+}
+.tram-page > .g-card > .g-ch h3 {
+  color: var(--muted);
+}
 .tram-page > .pills {
   margin: 0;
 }
@@ -723,23 +730,27 @@ dialog.modal:has(.tf-form) .tf-foot {
   background: #fff;
   overflow: hidden;
 }
-.act .mnav button.ibtn {
+.act .mnav button.ibtn,
+.act .mnav button.mnav-l {
   border: 0;
   border-radius: 0;
-  width: 34px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  background: transparent;
+  box-shadow: none;
 }
-.mnav-l {
-  display: flex;
-  align-items: center;
-  min-width: 84px;
-  justify-content: center;
+.act .mnav button.mnav-l {
+  width: auto;
   padding: 0 12px;
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
+  color: var(--navy);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.act .mnav button:hover:not(:disabled) {
   background: var(--soft);
-  font-size: 13.5px;
-  font-weight: 600;
 }
 .cal5 {
   border: 1px solid var(--line);
@@ -753,19 +764,18 @@ dialog.modal:has(.tf-form) .tf-foot {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .cal5-h div {
-  padding: 12px 10px;
+  padding: 10px;
   background: var(--soft);
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--navy);
+  color: var(--navy-2);
 }
 .cal5-d {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   min-height: 96px;
   padding: 8px 6px 10px;
   border-right: 1px solid var(--line);
@@ -856,7 +866,7 @@ dialog.modal:has(.tf-form) .tf-foot {
 .act button.lic-row,
 .act button.lic-row:hover:not(:disabled) {
   display: grid;
-  grid-template-columns: 18px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(140px, 1.2fr) minmax(140px, 1.3fr);
+  grid-template-columns: 18px minmax(140px, 1.3fr) minmax(120px, 0.9fr) minmax(140px, 1.2fr) minmax(140px, 1.4fr);
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -887,13 +897,17 @@ dialog.modal:has(.tf-form) .tf-foot {
 .dot.sq {
   width: 10px;
   height: 10px;
-  border: 2px solid var(--navy);
+  border: 2px solid #4f7bd6;
   border-radius: 3px;
-  background: #e8eefb;
+  background: #e6eefc;
 }
 .lic-row.lic .dot.sq {
-  border-color: #e11d48;
-  background: #ffe4e6;
+  border-color: #e0676c;
+  background: #ffe9e9;
+}
+.lic-row.otra .dot.sq {
+  border-color: #8a919e;
+  background: var(--soft);
 }
 .sin-r {
   color: #b91c1c;
@@ -914,14 +928,18 @@ dialog.modal:has(.tf-form) .tf-foot {
   text-align: left;
   vertical-align: middle;
 }
+.adm-tbl tbody tr:last-child td {
+  border-bottom: 1px solid var(--line);
+}
 .adm-tbl thead th {
+  padding: 10px 14px;
   background: var(--soft);
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--navy);
+  color: var(--navy-2);
   white-space: nowrap;
 }
 .adm-tbl tbody th {
@@ -940,6 +958,21 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 .adm-tbl .num {
   text-align: center;
+}
+.adm-tbl tr.cero th,
+.adm-tbl tr.cero td {
+  color: var(--muted, #64748b);
+  font-weight: 500;
+}
+.lic-tbl tr.can {
+  cursor: pointer;
+}
+.lic-tbl tr.can:hover th,
+.lic-tbl tr.can:hover td {
+  background: #f8fafc;
+}
+.tbl-note {
+  margin: 12px 0 0;
 }
 .adm-tbl .b {
   font-weight: 700;
@@ -966,13 +999,9 @@ dialog.modal:has(.tf-form) .tf-foot {
 .act button.pill.lic-p .sqr {
   width: 11px;
   height: 11px;
-  border: 2px solid #e11d48;
+  border: 2px solid #e0676c;
   border-radius: 3px;
-  background: #fff;
-}
-.act button.pill.lic-p.on .sqr {
-  background: #e11d48;
-  border-color: #fff;
+  background: #ffe9e9;
 }
 .act button.lnk,
 .act button.lnk:hover:not(:disabled) {
@@ -1124,6 +1153,11 @@ dialog.modal:has(.tf-form) .tf-foot {
   align-content: start;
   gap: 10px;
 }
+.cfg-grid .g-ch h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .cfg-grid .g-card p {
   margin: 0;
 }
@@ -1168,10 +1202,11 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 
 /* ---------- Revisión de datos ---------- */
-.rev-kpis {
+.act .rev-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+  margin: 0;
 }
 .act button.rev-kpi,
 .act button.rev-kpi:hover:not(:disabled) {
@@ -1392,32 +1427,82 @@ button.pend-i.k-s {
 }
 
 @media (max-width: 760px) {
-  .cal5-d {
-    min-height: 70px;
-    padding: 4px 2px;
+  /* Agenda vertical: un día del mes por fila, sin encabezado ni días de los meses vecinos. */
+  .cal5-h,
+  .cal5-d.out {
+    display: none;
   }
-  .act button.lic-chip {
-    font-size: 11px;
-    padding: 2px 4px;
+  .cal5-w {
+    display: block;
+  }
+  .cal5-d {
+    min-height: 0;
+    padding: 8px 10px 10px;
+    border-right: 0;
+  }
+  .cal5-w:last-child .cal5-d {
+    border-bottom: 1px solid var(--line);
   }
   .act .lic-row,
   .act button.lic-row,
   .act div.lic-row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 18px minmax(0, 1fr);
+    row-gap: 2px;
   }
-  .act .lic-row .dot.sq {
+  .act .lic-row > :not(.dot) {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .act .lic-row > span:not(.dot, .lr-n, .sin-r) {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  /* Las columnas de detalle no caben: la ficha las muestra completas. */
+  .tram-page .adm-tbl:not(.dt, .lic-tbl) :is(th, td):nth-child(5),
+  .lic-tbl :is(th, td):is(:nth-child(4), :nth-child(6)) {
     display: none;
   }
+  .tram-page .adm-tbl:not(.dt) :is(th, td) {
+    padding-left: 5px;
+    padding-right: 5px;
+    font-size: 13px;
+  }
+  .tram-page .adm-tbl:not(.dt) thead th {
+    font-size: 10.5px;
+    letter-spacing: 0;
+    white-space: normal;
+  }
   .cfg-grid,
-  .rev-kpis {
+  .act .rev-kpis {
     grid-template-columns: 1fr;
   }
-  .rev-l li {
-    grid-template-columns: 1fr auto;
+  .act .rev-kpis {
+    gap: 10px;
   }
-  .rev-l .tag,
-  .rev-t {
-    grid-column: 1 / -1;
+  .rev-l li {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .rev-l .tag {
+    flex: none;
+    min-width: 78px;
+  }
+  .rev-l .rev-t {
+    flex: 1 1 calc(100% - 100px);
+  }
+  .act .rev-l button.btn {
+    flex: 1;
+    justify-content: center;
+  }
+  /* Filtros en una sola fila que se desliza, como en la plataforma publicada. */
+  .tram-page > .pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .tram-page > .pills > * {
+    flex: none;
   }
   .lic-ficha {
     grid-template-columns: repeat(2, minmax(0, 1fr));

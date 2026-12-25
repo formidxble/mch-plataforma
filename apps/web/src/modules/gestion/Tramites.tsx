@@ -4,7 +4,7 @@
  * reemplazos. Gestión registra y edita las ausencias; el resto del personal ve «Solicitar permiso».
  */
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ADMIN_KINDS,
   adminDatesText,
@@ -16,6 +16,7 @@ import {
   from,
   LICENSE_KIND,
   licenseDaysByUser,
+  mergeBooks,
   monthTitle,
   monthWeeks,
   ofMonth,
@@ -26,6 +27,7 @@ import {
   phaseOf,
   replacementText,
   shiftMonth,
+  surnameKey,
   to,
 } from '../../lib/ausencias';
 import { absenceKind } from '../../lib/cobertura';
@@ -38,35 +40,67 @@ import { AbsenceEditor, ReplacementModal } from './Ausencia';
 import { PendingRequests } from './Permisos';
 import './tramites.css';
 
+const people = (n: number) => `${n} persona${n === 1 ? '' : 's'}`;
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 /** Motivos que no son licencia ni día administrativo («Incluir otras ausencias»). */
 const isOther = (a: Rec) => str(a.kind) !== LICENSE_KIND && !ADMIN_KINDS.includes(str(a.kind));
 
 function useTramites() {
-  const { info } = useApp();
+  const { info, sync } = useApp();
   const core = useTables(['users', 'courses']);
   const g = useTables(['absences']);
   const today = todayIso();
-  const year = info.activeYear;
-  const [ym, setYm] = useState(today.slice(0, 4) === String(year) ? today.slice(0, 7) : `${year}-03`);
+  const activeYear = info.activeYear;
+  const [ym, setYm] = useState(today.slice(0, 4) === String(activeYear) ? today.slice(0, 7) : `${activeYear}-03`);
   const users = useMemo(() => new Map((core.data.users ?? []).map((u) => [u.id, u])), [core.data.users]);
   const courses = useMemo(() => new Map((core.data.courses ?? []).map((c) => [c.id, c])), [core.data.courses]);
   const nameOfId = (id: string) => shortName(users.get(id));
   const nameOf = (a: Rec) => (a.user_id ? nameOfId(str(a.user_id)) : '') || str(a.name) || 'Sin nombre';
+  /** Clave de orden: primero el tipo (administrativo, licencia, otra) y después el apellido. */
+  const order = (a: Rec) => `${ADMIN_KINDS.includes(str(a.kind)) ? 0 : str(a.kind) === LICENSE_KIND ? 1 : 2} ${surnameKey(users.get(str(a.user_id)), str(a.name))}`;
   const courseName = (id: string) => str(courses.get(id)?.name);
-  return { core, g, today, year, ym, setYm, users, nameOf, nameOfId, courseName, absences: g.data.absences ?? [] };
+  const staff = { users: core.data.users ?? [], nameOf: nameOfId };
+  /** Los conteos siguen al año del mes que se está mirando, que puede estar en otro libro. */
+  const year = Number(ym.slice(0, 4));
+  const otherBook = year !== activeYear;
+  /** Año cuyo libro no existe o no se pudo cargar. */
+  const [failed, setFailed] = useState<number | null>(null);
+  useEffect(() => {
+    if (!otherBook) return;
+    let alive = true;
+    setFailed(null);
+    sync.sync(['absences'], { year }).catch(() => alive && setFailed(year));
+    return () => {
+      alive = false;
+    };
+  }, [sync, otherBook, year]);
+  const refreshAll = async () => {
+    await Promise.all([sync.sync(['absences']), ...(otherBook ? [sync.sync(['absences'], { year })] : [])]);
+    setFailed(null);
+    if (g.error) void g.refresh();
+  };
+
+  const active = g.data.absences ?? [];
+  const { list: absences, otherIds } = mergeBooks(active, otherBook ? sync.select('absences', year) : []);
+  /** Un 0 solo se muestra si la nómina y los libros que hacen falta llegaron del servidor. */
+  const consulted = sync.isSynced('users') && sync.isSynced('absences') && (!otherBook || sync.isSynced('absences', year));
+  const counts: 'ok' | 'loading' | 'none' = consulted ? 'ok' : failed === year || g.error || core.error ? 'none' : 'loading';
+  return { core, g, today, year, activeYear, ym, setYm, staff, order, nameOf, nameOfId, courseName, absences, active, otherIds, counts, refreshAll };
 }
 
 type Ctx = ReturnType<typeof useTramites>;
-type Open = { kind: 'new'; date: string; defaultKind: string } | { kind: 'ficha'; absence: Rec } | null;
+type Open = { kind: 'new'; date: string; defaultKind: string } | { kind: 'ficha'; absence: Rec; year?: number } | null;
 
-function MonthNav({ ym, setYm }: { ym: string; setYm: (v: string) => void }) {
+/** Mes anterior, mes que se muestra (clic: vuelve al mes de hoy) y mes siguiente. */
+function MonthNav({ ym, today, setYm }: { ym: string; today: string; setYm: (v: string) => void }) {
   return (
     <div className="mnav" role="group" aria-label="Mes">
       <button className="ibtn" onClick={() => setYm(shiftMonth(ym, -1))} aria-label="Mes anterior">
         <ChevronLeft size={16} aria-hidden="true" />
       </button>
-      <span className="mnav-l">{monthTitle(ym)}</span>
+      <button className="mnav-l" title="Volver al mes actual" onClick={() => setYm(today.slice(0, 7))}>
+        {monthTitle(ym)}
+      </button>
       <button className="ibtn" onClick={() => setYm(shiftMonth(ym, 1))} aria-label="Mes siguiente">
         <ChevronRight size={16} aria-hidden="true" />
       </button>
@@ -84,10 +118,10 @@ function Head({ c, title, subtitle, action, onAdd }: { c: Ctx; title: string; su
         </p>
       </div>
       <div className="row">
-        <MonthNav ym={c.ym} setYm={c.setYm} />
+        <MonthNav ym={c.ym} today={c.today} setYm={c.setYm} />
         {action && onAdd ? (
-          <button className="btn dark" onClick={onAdd}>
-            <Plus size={15} aria-hidden="true" /> {action}
+          <button className="btn sm dark" onClick={onAdd}>
+            <Plus size={14} aria-hidden="true" /> {action}
           </button>
         ) : null}
       </div>
@@ -110,7 +144,7 @@ function MonthCalendar({ c, list, chipClass, label, onDayClick, onChip }: { c: C
       {weeks.map((w) => (
         <div key={w[0]!.date} className="cal5-w" role="row">
           {w.map(({ date, inMonth }) => {
-            const items = onDay(list, date, null).sort((a, b) => label(a).localeCompare(label(b), 'es'));
+            const items = onDay(list, date, null).sort((a, b) => c.order(a).localeCompare(c.order(b), 'es'));
             return (
               <div
                 key={date}
@@ -123,7 +157,7 @@ function MonthCalendar({ c, list, chipClass, label, onDayClick, onChip }: { c: C
                   {items.length ? <span className="cal5-c">{items.length}</span> : null}
                 </div>
                 {items.map((a) => (
-                  <button key={a.id} className={`lic-chip ${chipClass(a)}`} title={`${label(a)} · ${absenceKind(a.kind)}`} onClick={() => onChip(a)}>
+                  <button key={a.id} className={`lic-chip ${chipClass(a)}`} title={`${c.nameOf(a)} · ${absenceKind(a.kind)} · ${rangeText(a)}`} onClick={() => onChip(a)}>
                     {label(a)}
                   </button>
                 ))}
@@ -136,16 +170,27 @@ function MonthCalendar({ c, list, chipClass, label, onDayClick, onChip }: { c: C
   );
 }
 
-/** Fila de «vigentes y próximos». */
-function UpcomingRow({ c, a, onOpen, days }: { c: Ctx; a: Rec; onOpen: () => void; days?: boolean }) {
+/** «04 Mar» o «04 Mar al 09 Mar». */
+const rangeText = (a: Rec) => (from(a) === to(a) ? dayMonth2(from(a)) : `${dayMonth2(from(a))} al ${dayMonth2(to(a))}`);
+
+/** Fila de «vigentes y próximos»: días hábiles para los administrativos y corridos para el resto. */
+function UpcomingRow({ c, a, onOpen }: { c: Ctx; a: Rec; onOpen: () => void }) {
   const rep = replacementText(a, c.nameOfId, c.courseName);
   const n = calendarDays(a);
   return (
-    <button className={`lic-row ${str(a.kind) === LICENSE_KIND ? 'lic' : 'adm'}`} onClick={onOpen}>
+    <button className={`lic-row ${str(a.kind) === LICENSE_KIND ? 'lic' : isOther(a) ? 'otra' : 'adm'}`} onClick={onOpen}>
       <span className="dot sq" aria-hidden="true" />
       <span className="lr-n">{c.nameOf(a)}</span>
       <span>{absenceKind(a.kind)}</span>
-      <span>{days ? `${from(a) === to(a) ? dayMonth2(from(a)) : `${dayMonth2(from(a))} al ${dayMonth2(to(a))}`} · ${n} día${n === 1 ? '' : 's'}` : periodText(a)}</span>
+      <span>
+        {ADMIN_KINDS.includes(str(a.kind)) ? periodText(a) : `${rangeText(a)} · ${n} día${n === 1 ? '' : 's'}`}
+        {from(a) <= c.today ? (
+          <>
+            {' · '}
+            <b>en curso</b>
+          </>
+        ) : null}
+      </span>
       <span className={rep ? undefined : 'sin-r'}>{rep || 'Sin reemplazo'}</span>
     </button>
   );
@@ -155,7 +200,7 @@ function Modals({ open, setOpen, c }: { open: Open; setOpen: (o: Open) => void; 
   const users = c.core.data.users ?? [];
   if (!open) return null;
   if (open.kind === 'new') return <AbsenceEditor record={null} users={users} defaultDate={open.date} defaultKind={open.defaultKind} onClose={() => setOpen(null)} />;
-  return <ReplacementModal absence={open.absence} users={users} onClose={() => setOpen(null)} />;
+  return <ReplacementModal absence={open.absence} users={users} year={open.year} onClose={() => setOpen(null)} />;
 }
 
 function RefreshButton({ c }: { c: Ctx }) {
@@ -164,8 +209,8 @@ function RefreshButton({ c }: { c: Ctx }) {
     <button
       className="btn sm"
       onClick={() =>
-        void c.g
-          .refresh()
+        void c
+          .refreshAll()
           .then(() => toast('Datos actualizados.', 'ok'))
           .catch(() => toast('No se pudo actualizar.', 'error'))
       }
@@ -175,25 +220,39 @@ function RefreshButton({ c }: { c: Ctx }) {
   );
 }
 
+/** Abre la ficha recordando su libro, para guardarla donde estaba. */
+const ficha = (c: Ctx, a: Rec): Open => ({ kind: 'ficha', absence: a, year: c.otherIds.has(a.id) ? c.year : undefined });
+
+/** Reemplaza los conteos cuando los datos del año no se han consultado: nunca se muestran ceros sin respaldo. */
+function YearGap({ c, kinds = [] }: { c: Ctx; kinds?: string[] }) {
+  if (c.counts === 'loading') return <p className="muted sm">Cargando datos de {c.year}…</p>;
+  const crossing = c.year !== c.activeYear && c.active.some((a) => kinds.includes(str(a.kind)) && from(a) <= `${c.year}-12-31` && to(a) >= `${c.year}-01-01`);
+  return (
+    <p className="muted sm">
+      No hay datos de {c.year}.{crossing ? ` Las ausencias de ${c.year} que se ven en el calendario están registradas en el año escolar ${c.activeYear}.` : ''}
+    </p>
+  );
+}
+
 /** Vista de gestión (perfil UTP). Con el perfil Docente, Shell abre `PermisoDocente` en la misma dirección. */
 export function PermisosAdm() {
   const c = useTramites();
   const [open, setOpen] = useState<Open>(null);
   const admin = c.absences.filter((a) => ADMIN_KINDS.includes(str(a.kind)));
-  const upcoming = currentAndUpcoming(c.absences, c.today, ADMIN_KINDS);
-  const summary = adminDaysByUser(c.absences, c.year, c.nameOf);
+  const upcoming = currentAndUpcoming(c.active, c.today, ADMIN_KINDS);
+  const summary = adminDaysByUser(c.absences, c.year, c.nameOf, c.staff);
   const add = (date: string) => setOpen({ kind: 'new', date, defaultKind: 'administrativo' });
   return (
     <section className="page act tram-page">
       <Head c={c} title="Permisos administrativos" subtitle="solicitudes pendientes y días administrativos registrados" action="Registrar permiso" onAdd={() => add(c.ym === c.today.slice(0, 7) ? c.today : `${c.ym}-01`)} />
       <Status loading={c.g.loading} error={c.g.error} onRetry={() => void c.g.refresh()} />
       <PendingRequests nameOf={c.nameOfId} />
-      <MonthCalendar c={c} list={admin} chipClass={() => 'adm'} label={(a) => `${c.nameOf(a)}${str(a.kind) === 'admin_medio' ? ' ½' : ''}`} onDayClick={add} onChip={(a) => setOpen({ kind: 'ficha', absence: a })} />
+      <MonthCalendar c={c} list={admin} chipClass={() => 'adm'} label={(a) => `${c.nameOf(a)}${str(a.kind) === 'admin_medio' ? ' ½' : ''}`} onDayClick={add} onChip={(a) => setOpen(ficha(c, a))} />
       <div className="card g-card">
         <div className="g-ch"><h3>Permisos vigentes y próximos</h3></div>
-        {upcoming.length === 0 ? <p className="muted sm">No hay permisos vigentes ni próximos.</p> : null}
+        {upcoming.length === 0 ? <p className="muted sm">No hay permisos administrativos vigentes.</p> : null}
         {upcoming.map((a) => (
-          <UpcomingRow key={a.id} c={c} a={a} onOpen={() => setOpen({ kind: 'ficha', absence: a })} />
+          <UpcomingRow key={a.id} c={c} a={a} onOpen={() => setOpen(ficha(c, a))} />
         ))}
       </div>
       <div className="card g-card">
@@ -201,7 +260,9 @@ export function PermisosAdm() {
           <h3>Días administrativos {c.year} por funcionario</h3>
           <RefreshButton c={c} />
         </div>
-        {summary.rows.length === 0 ? (
+        {c.counts !== 'ok' ? (
+          <YearGap c={c} kinds={ADMIN_KINDS} />
+        ) : summary.rows.length === 0 ? (
           <p className="muted sm">Aún no hay días administrativos registrados en {c.year}.</p>
         ) : (
           <div className="tbl-wrap">
@@ -217,7 +278,7 @@ export function PermisosAdm() {
               </thead>
               <tbody>
                 {summary.rows.map((r) => (
-                  <tr key={r.userId || r.name}>
+                  <tr key={r.userId || r.name} className={r.total ? undefined : 'cero'}>
                     <th scope="row">{r.name}</th>
                     <td className="num">{r.full}</td>
                     <td className="num">{r.half}</td>
@@ -238,6 +299,11 @@ export function PermisosAdm() {
             </table>
           </div>
         )}
+        {c.counts === 'ok' ? (
+          <p className="muted sm tbl-note">
+            {people(summary.rows.length)}: {summary.rows.filter((r) => !r.total).length} sin días administrativos en {c.year}. Solo cuentan los días de lunes a viernes, y cada medio día vale 0,5.
+          </p>
+        ) : null}
       </div>
       <Modals open={open} setOpen={setOpen} c={c} />
     </section>
@@ -248,10 +314,11 @@ export function Licencias() {
   const c = useTramites();
   const [open, setOpen] = useState<Open>(null);
   const [others, setOthers] = useState(false);
-  const shown = c.absences.filter((a) => str(a.kind) === LICENSE_KIND || (others && isOther(a)));
-  const month = ofMonth(c.absences, c.ym, [LICENSE_KIND]);
-  const upcoming = currentAndUpcoming(c.absences, c.today, [LICENSE_KIND]);
-  const summary = licenseDaysByUser(c.absences, c.year, c.nameOf);
+  const visible = (a: Rec) => str(a.kind) === LICENSE_KIND || (others && isOther(a));
+  const shown = c.absences.filter(visible);
+  const month = ofMonth(c.absences, c.ym, [LICENSE_KIND]).sort((a, b) => from(a).localeCompare(from(b)) || c.order(a).localeCompare(c.order(b), 'es'));
+  const upcoming = currentAndUpcoming(c.active.filter(visible), c.today, null);
+  const summary = licenseDaysByUser(c.absences, c.year, c.nameOf, c.staff);
   const add = (date: string, defaultKind = LICENSE_KIND) => setOpen({ kind: 'new', date, defaultKind });
   const defaultDate = c.ym === c.today.slice(0, 7) ? c.today : `${c.ym}-01`;
   return (
@@ -266,7 +333,7 @@ export function Licencias() {
           Incluir otras ausencias
         </button>
       </div>
-      <MonthCalendar c={c} list={shown} chipClass={(a) => (str(a.kind) === LICENSE_KIND ? 'lic' : 'otra')} label={c.nameOf} onDayClick={(d) => add(d)} onChip={(a) => setOpen({ kind: 'ficha', absence: a })} />
+      <MonthCalendar c={c} list={shown} chipClass={(a) => (str(a.kind) === LICENSE_KIND ? 'lic' : 'otra')} label={c.nameOf} onDayClick={(d) => add(d)} onChip={(a) => setOpen(ficha(c, a))} />
       <div className="card g-card">
         <div className="g-ch">
           <h3>Licencias médicas de {monthTitle(c.ym).toLowerCase()}</h3>
@@ -275,7 +342,7 @@ export function Licencias() {
           </button>
         </div>
         {month.length === 0 ? (
-          <p className="muted sm">No hay licencias médicas en {monthTitle(c.ym).toLowerCase()}.</p>
+          c.counts === 'ok' ? <p className="muted sm">No hay licencias médicas en este mes.</p> : <YearGap c={c} />
         ) : (
           <div className="tbl-wrap">
             <table className="adm-tbl lic-tbl">
@@ -294,16 +361,16 @@ export function Licencias() {
                   const phase = phaseOf(a, c.today);
                   const rep = replacementText(a, c.nameOfId, c.courseName);
                   return (
-                    <tr key={a.id}>
+                    <tr key={a.id} className="can" onClick={() => setOpen(ficha(c, a))}>
                       <th scope="row">
-                        <button className="lnk" onClick={() => setOpen({ kind: 'ficha', absence: a })}>
+                        <button className="lnk">
                           {c.nameOf(a)}
                         </button>
                       </th>
                       <td>{dayMonth2(from(a))}</td>
                       <td>{dayMonth2(to(a))}</td>
                       <td>{calendarDays(a)}</td>
-                      <td className={rep ? undefined : 'sin-r'}>{rep || 'Sin reemplazo'}</td>
+                      <td className={rep ? undefined : 'sin-r'}>{rep || 'Sin reemplazo · asignar'}</td>
                       <td>
                         <span className={`tag ${phase === 'terminada' ? 'gray' : phase === 'vigente' ? 'red' : 'blue'}`}>{PHASE_LABEL[phase]}</span>
                       </td>
@@ -319,7 +386,7 @@ export function Licencias() {
         <div className="g-ch"><h3>Licencias vigentes y próximas</h3></div>
         {upcoming.length === 0 ? <p className="muted sm">No hay licencias médicas vigentes.</p> : null}
         {upcoming.map((a) => (
-          <UpcomingRow key={a.id} c={c} a={a} days onOpen={() => setOpen({ kind: 'ficha', absence: a })} />
+          <UpcomingRow key={a.id} c={c} a={a} onOpen={() => setOpen(ficha(c, a))} />
         ))}
       </div>
       <div className="card g-card">
@@ -327,7 +394,9 @@ export function Licencias() {
           <h3>Días de licencia médica {c.year} por funcionario</h3>
           <RefreshButton c={c} />
         </div>
-        {summary.rows.length === 0 ? (
+        {c.counts !== 'ok' ? (
+          <YearGap c={c} kinds={[LICENSE_KIND]} />
+        ) : summary.rows.length === 0 ? (
           <p className="muted sm">Aún no hay licencias médicas registradas en {c.year}.</p>
         ) : (
           <div className="tbl-wrap">
@@ -343,7 +412,7 @@ export function Licencias() {
               </thead>
               <tbody>
                 {summary.rows.map((r) => (
-                  <tr key={r.userId || r.name}>
+                  <tr key={r.userId || r.name} className={r.count ? undefined : 'cero'}>
                     <th scope="row">{r.name}</th>
                     <td className="num">{r.count}</td>
                     <td className="num b">{r.calendarDays}</td>
@@ -364,6 +433,11 @@ export function Licencias() {
             </table>
           </div>
         )}
+        {c.counts === 'ok' ? (
+          <p className="muted sm tbl-note">
+            {people(summary.rows.length)}: {summary.rows.filter((r) => r.count).length} con licencia médica en {c.year}. Los días corridos se cuentan dentro del año; los hábiles, de lunes a viernes.
+          </p>
+        ) : null}
       </div>
       <Modals open={open} setOpen={setOpen} c={c} />
     </section>

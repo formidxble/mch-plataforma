@@ -101,6 +101,19 @@ describe('SyncClient', () => {
     expect(calls[1]!.body.payload).not.toHaveProperty('year');
   });
 
+  it('`isSynced` distingue una tabla vacía de un año que nunca se consultó o falló', async () => {
+    const { api } = fakeApi((_s, b) =>
+      (b.payload as { year: number }).year === 2026 ? { ok: true, rev: 0, data: res(0, { absences: { upserts: [], deletes: [] } }, { full: true }) } : { ok: false, error: { code: 'VALIDATION', message: 'No existe el libro' } },
+    );
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    expect(sync.isSynced('absences')).toBe(false);
+    await sync.sync(['absences']);
+    expect(sync.isSynced('absences')).toBe(true);
+    expect(sync.select('absences')).toEqual([]);
+    await expect(sync.sync(['absences'], { year: 2027 })).rejects.toThrow();
+    expect(sync.isSynced('absences', 2027)).toBe(false);
+  });
+
   it('rechaza mezclar tablas de libros distintos', async () => {
     const sync = new SyncClient(fakeApi(() => ({})).api, new MemoryStore(), () => 2026);
     await expect(sync.sync(['users', 'student_events'])).rejects.toThrow(/mismo libro/);
