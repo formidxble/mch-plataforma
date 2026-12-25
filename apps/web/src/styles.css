@@ -35,7 +35,7 @@
   --h-input: 38px;
   --sh: 0 1px 2px rgba(15, 23, 42, 0.04);
   --focus: 0 0 0 3px rgba(30, 58, 104, 0.14);
-  --topbar: 46px;
+  --topbar: 43px;
   --sidebar: 248px;
   color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Google Sans Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', system-ui, sans-serif;
@@ -322,14 +322,15 @@ input[type='search'] {
 .app-tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.75rem;
+  gap: 6px;
+  padding: 5px 12px;
+  line-height: 16px;
   border: 1px solid transparent;
   border-radius: 999px;
   color: #e2e8f0;
   text-decoration: none;
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -354,8 +355,8 @@ input[type='search'] {
   padding: 0.3rem 0.65rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   white-space: nowrap;
 }
 .topbar .logout {
@@ -369,8 +370,8 @@ input[type='search'] {
   border-radius: 999px;
   color: #fff;
   box-shadow: none;
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
 }
 .topbar .logout:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.2);
@@ -390,6 +391,8 @@ input[type='search'] {
   display: grid;
   grid-template-columns: var(--sidebar) minmax(0, 1fr);
   min-height: 0;
+  /* El azul del menú (con su borde dorado) llega hasta el final de la página aunque el menú quede fijo arriba. */
+  background: linear-gradient(90deg, var(--navy) calc(var(--sidebar) - 3px), var(--gold) calc(var(--sidebar) - 3px), var(--gold) var(--sidebar), transparent var(--sidebar));
 }
 .sidebar {
   background: var(--navy);
@@ -462,8 +465,8 @@ input[type='search'] {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 9px 10px;
+  gap: 0;
+  padding: 1px 9px 10px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
@@ -1524,6 +1527,7 @@ ul.plain {
   }
   .frame {
     grid-template-columns: minmax(0, 1fr);
+    background: none;
   }
   .menu-toggle {
     display: inline-flex;
@@ -3353,8 +3357,8 @@ input.rev-note {
 
 /* ---------- Actividades: barra del día y tarjetas como en la plataforma publicada ---------- */
 .daybar {
-  padding: 0 0 12px;
-  margin-bottom: 18px;
+  padding: 0 0 9px;
+  margin-bottom: 10px;
   border-bottom: 2px solid var(--gold);
 }
 .daybar-nav {
@@ -3372,7 +3376,7 @@ input.rev-note {
   border-radius: 8px;
   background: #fff;
   color: var(--navy);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   box-shadow: none;
 }
 .icon-sq:hover {
@@ -3384,8 +3388,10 @@ input.rev-note {
   box-shadow: none;
   padding: 0 4px;
   min-height: 28px;
-  font-size: 1.45rem;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   color: var(--navy);
 }
 .daybar-day:hover {
@@ -3393,39 +3399,39 @@ input.rev-note {
   text-decoration: underline;
 }
 .daybar-line {
-  margin: 4px 0 0;
+  margin: 1px 0 0;
   font-size: 13px;
   color: #475569;
 }
 .g-card {
-  border-radius: 16px;
-  padding: 20px 21px;
+  border-radius: 14px;
+  padding: 18px 20px;
 }
 .g-ch {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  min-height: 44px;
-  margin-bottom: 10px;
+  min-height: 34px;
+  margin-bottom: 12px;
 }
 .g-card h3,
 .g-ch h3 {
   margin: 0;
   font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #475569;
+  color: var(--muted);
 }
 .g-card h4 {
   margin: 16px 0 8px;
   font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #475569;
+  color: var(--muted);
 }
 .ch-meta {
   margin-left: 8px;
@@ -3442,14 +3448,14 @@ input.rev-note {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 6px 14px;
+  min-height: 32px;
+  padding: 5px 11px;
   border-radius: 9px;
   background: #fff;
   color: var(--ink);
-  border: 1px solid var(--line-strong);
-  font-size: 13px;
-  font-weight: 600;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
 }
@@ -3479,7 +3485,7 @@ input.rev-note {
   height: 34px;
   padding: 0 10px;
   border-radius: 9px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: #fff;
   font-size: 13px;
 }
@@ -3742,6 +3748,7 @@ h4.cob-g.g-gris {
   display: block;
   color: var(--muted);
   font-size: 12.5px;
+  font-weight: 400;
 }
 .avatar.pink {
   width: 32px;
@@ -4131,4 +4138,180 @@ button.icon-sq:hover:not(:disabled),
 }
 .collapsed .side-saved {
   justify-content: center;
+}
+
+/* ---------- Marco común (Actividades A): cabecera y menú de cada aplicación, como en la plataforma anterior ---------- */
+/* Clases y Material y Libro de Clases: cabecera más alta, ícono dorado y secciones de 34 px. */
+.sidebar.side-material .side-head,
+.sidebar.side-libro .side-head {
+  padding: 13px 12px 12px;
+}
+.sidebar.side-material .side-icon,
+.sidebar.side-libro .side-icon {
+  color: var(--gold);
+}
+.sidebar.side-material .side-title strong,
+.sidebar.side-libro .side-title strong {
+  font-size: 15px;
+}
+.sidebar.side-material .nav-group h3,
+.sidebar.side-libro .nav-group h3 {
+  padding: 10px 9px 1px;
+}
+.sidebar.side-material .side-body {
+  padding-top: 0;
+}
+.sidebar.side-libro .side-primary {
+  margin: 8px 0 0;
+}
+.sidebar.side-material .nav-group a,
+.sidebar.side-libro .nav-group a {
+  min-height: 33px;
+  font-size: 13px;
+}
+/* Mantenimiento: escudo grande, sin línea ni botón para contraer y secciones de 38 px. */
+.sidebar.side-admin .side-head {
+  padding: 15px 14px 16px;
+  border-bottom: 0;
+}
+.sidebar.side-admin .side-icon {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  background: transparent;
+}
+.sidebar.side-admin .side-icon .brand-crest {
+  width: 40px;
+  height: 40px;
+}
+.sidebar.side-admin .side-title {
+  line-height: 1.5;
+}
+.sidebar.side-admin .side-title strong {
+  font-size: 15.5px;
+}
+.sidebar.side-admin .side-title small {
+  font-size: 12.5px;
+}
+.sidebar.side-admin .nav-group {
+  gap: 2px;
+}
+.sidebar.side-admin .nav-group a {
+  min-height: 36px;
+  padding: 3px 10px;
+  gap: 10px;
+  font-size: 13.5px;
+  border-radius: 10px;
+}
+.sidebar.side-admin .nav-group a svg {
+  width: 17px;
+  height: 17px;
+}
+.sidebar.side-admin .nav-group a.active {
+  font-weight: 700;
+}
+/* Ventanas de Actividades: título oscuro, sin línea bajo la cabecera y botón de cierre redondo. */
+.app-actividades dialog.modal {
+  border-radius: 20px;
+}
+.app-actividades dialog.modal .modal-head {
+  border-bottom: 0;
+  padding: 18px 20px 10px 24px;
+}
+.app-actividades dialog.modal .modal-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.app-actividades dialog.modal .modal-head button.icon {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 1.3rem;
+  padding: 0;
+}
+.app-actividades dialog.modal .modal-body {
+  padding: 4px 24px 20px;
+}
+/* Pie de Clases y Material: total de recursos y accesos, sin recuadro interior. */
+.sidebar.side-material .side-foot {
+  gap: 2px;
+  padding: 9px 10px 8px;
+}
+.sidebar.side-material .side-sync {
+  padding: 2px 0 5px;
+  gap: 7px;
+  background: none;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sidebar.side-material .side-sync .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.sidebar.side-material .side-res {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 7px 0 6px;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.sidebar.side-material .side-res span {
+  flex: 1;
+}
+.sidebar.side-material .side-res:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.collapsed .sidebar.side-material .side-res span {
+  display: none;
+}
+/* Campos y rótulos de las ventanas de Actividades: bordes claros y rótulos grises. */
+.app-actividades dialog.modal :is(input, select, textarea):not([type='checkbox'], [type='radio'], :focus, [aria-invalid='true']) {
+  border-color: var(--line);
+}
+.app-actividades dialog.modal :is(.fld-l, .field-lbl, .webchk span) {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.app-actividades dialog.modal .dhead b {
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 650;
+}
+.app-actividades dialog.modal .modal-foot .btn {
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.app-actividades dialog.modal .modal-head button.icon {
+  font-size: 24px;
+  font-weight: 300;
+  line-height: 1;
+}
+.app-actividades :is(.pchk, .webchk) input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 640px) {
+  .app-actividades .g-card {
+    padding: 14px;
+  }
+  .app-actividades .daybar-day {
+    font-size: 18px;
+  }
+  .app-actividades .daybar-line {
+    font-size: 12px;
+  }
 }

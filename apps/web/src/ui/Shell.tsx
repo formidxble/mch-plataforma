@@ -161,12 +161,14 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const active = (p: string) => p === activePath;
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
+  // En el pie del Libro de Clases la dirección y UTP aparecen como «Gestión», igual que en la plataforma anterior.
+  const libroRole = user.role === 'admin' || user.role === 'directivo_utp' ? 'Gestión' : roleLabel;
   const hasAdmin = apps.some((a) => a.id === 'admin');
   const canUtp = can(user, 'core.gestion_edit');
   const badges = useMaterialBadges(shownApp === 'material', user);
 
   return (
-    <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+    <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed && currentApp !== 'admin' ? 'collapsed' : ''}`}>
       <header className="topbar">
         <button className="icon menu-toggle" aria-label="Menú" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <Menu size={20} aria-hidden="true" />
@@ -178,7 +180,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         <nav className="apps" aria-label="Aplicaciones">
           {apps.map((a) => (
             <a key={a.id} href={`#${firstOf(a.id)}`} className={a.id === currentApp ? 'app-tab active' : 'app-tab'} aria-current={a.id === currentApp ? 'page' : undefined}>
-              <AppIcon app={a.id} size={15} />
+              <AppIcon app={a.id} size={14} />
               <span>{a.label}</span>
             </a>
           ))}
@@ -195,16 +197,19 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         </div>
       </header>
       <div className="frame">
-        <nav className="sidebar" aria-label="Navegación principal">
+        <nav className={`sidebar side-${shownApp}`} aria-label="Navegación principal">
           <div className="side-head">
             <span className={appDef.id === 'material' || appDef.id === 'libro' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' || appDef.id === 'libro' ? <AppIcon app={appDef.id} size={18} /> : <Brand />}</span>
             <span className="side-title">
               <strong>{appDef.label}</strong>
               <small>{appDef.id === 'actividades' && viewProfile === 'docente' ? 'Portal docente' : appDef.subtitle}</small>
             </span>
-            <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
-              <ChevronLeft size={16} aria-hidden="true" />
-            </button>
+            {/* Mantenimiento no tiene botón para contraer el menú, como en la plataforma anterior. */}
+            {shownApp === 'admin' ? null : (
+              <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
           <div className="side-body">
             {apps.length > 1 ? (
@@ -235,7 +240,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
               <div key={section || 'menu'} className="nav-group">
                 {section ? <h3>{section}</h3> : null}
                 {list.map((i) => (
-                  <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label}>
+                  <a key={i.path} href={`#${i.path}`} onClick={() => setMenuOpen(false)} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined} title={i.label}>
                     <NavIcon name={i.icon} />
                     <span>{i.label}</span>
                     {i.badge && badges[i.badge] ? <span className={`nav-badge ${badges[i.badge]!.tone}`} aria-hidden="true">{badges[i.badge]!.text}</span> : null}
@@ -245,13 +250,13 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
             ))}
             <div className={shownApp === 'libro' ? 'side-foot libro' : 'side-foot'}>
               {shownApp === 'libro' ? (
-                <div className="libro-foot" title={`${displayName(user)} · ${roleLabel}`}>
+                <div className="libro-foot" title={`${displayName(user)} · ${libroRole}`}>
                   <span className="libro-foot-app">
                     <span className="dot" aria-hidden="true" />
                     <span className="side-label">Libro de Clases · v2</span>
                   </span>
                   <span className="side-label libro-foot-user">
-                    {displayName(user)} · {roleLabel}
+                    {displayName(user)} · {libroRole}
                   </span>
                 </div>
               ) : null}
@@ -274,9 +279,15 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                       <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
                     </span>
                   </div>
+                  {shownApp === 'material' && menuItems.some((i) => i.path === '/trayectorias') ? (
+                    <a className="side-res" href="#/trayectorias" onClick={() => setMenuOpen(false)} title="Atlas Trayectorias">
+                      <NavIcon name="mtrayectorias" />
+                      <span>Atlas Trayectorias</span>
+                    </a>
+                  ) : null}
                 </>
               )}
-              {(shownApp === 'actividades' && canUtp) || shownApp === 'admin' ? null : <span className="side-role side-label">{roleLabel}</span>}
+              {(shownApp === 'actividades' && canUtp) || shownApp === 'admin' || shownApp === 'material' ? null : <span className="side-role side-label">{roleLabel}</span>}
               {shownApp === 'actividades' && canUtp ? (
                 <div className="side-profile" role="group" aria-label="Perfil de vista">
                   {(['utp', 'docente'] as const).map((p) => (
@@ -299,7 +310,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   <ArrowLeft size={14} aria-hidden="true" />
                   <span>Volver a la plataforma</span>
                 </a>
-              ) : hasAdmin ? (
+              ) : hasAdmin && shownApp !== 'material' ? (
                 <a className="side-link" href={`#${firstOf('admin')}`} title="Mantenimiento">
                   <Wrench size={14} aria-hidden="true" />
                   <span>Mantenimiento</span>
