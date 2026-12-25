@@ -285,6 +285,7 @@ test.describe('gestión', () => {
   test('personal: ficha con horario cargado; admin registra horas y cumpleaños', async ({ page, login, backend }) => {
     await login('utp');
     await goTo(page, 'Datos y nóminas');
+    await page.getByRole('tab', { name: /Funcionarios/ }).click();
     await expect(page.getByRole('columnheader', { name: 'Contrato' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Daniela Prueba' }).click();
     const ficha = page.getByRole('dialog', { name: 'Daniela Prueba' });
@@ -304,6 +305,7 @@ test.describe('gestión', () => {
     await expect(page.getByText('Usuario guardado.')).toBeVisible();
     expect(backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_docente')).toMatchObject({ cumpleanos: '03-14', horas: { contrato: 44, lectivas: 28.5, no_lectivas: 15.5 } });
     await goTo(page, 'Datos y nóminas');
+    await page.getByRole('tab', { name: /Funcionarios/ }).click();
     await page.getByRole('button', { name: 'Daniela Prueba' }).click();
     await expect(page.getByRole('dialog', { name: 'Daniela Prueba' })).toContainText('44:00');
   });

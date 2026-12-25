@@ -35,7 +35,7 @@ let verComo = (() => {
   }
 })();
 const listeners = new Set<() => void>();
-function setVerComo(id: string) {
+export function setVerComo(id: string) {
   verComo = id;
   try {
     sessionStorage.setItem(VER_COMO, id);
