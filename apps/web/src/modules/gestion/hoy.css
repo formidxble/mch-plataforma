@@ -1,0 +1,255 @@
+/* Ventanas de Hoy (Actividades A): parte diario, quién puede cubrir, ciclo, nota y otro nombre. */
+
+/* Pie de ventana con línea, como en la plataforma anterior. */
+dialog.modal .modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px -24px -20px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+dialog.modal .modal-intro {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+dialog.modal .field-lbl {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+dialog.modal .field-lbl input {
+  width: 100%;
+}
+
+/* ---------- Parte diario ---------- */
+.parte-modal {
+  display: grid;
+  gap: 10px;
+}
+dialog.modal .parte-ultimo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  border: 1px dashed var(--line-strong, #cbd5e1);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+dialog.modal .parte-ultimo:hover:not(:disabled) {
+  background: var(--soft);
+}
+.parte-ayuda {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.parte-ayuda b {
+  color: var(--navy);
+}
+.parte-hoja {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 14px 16px;
+  background: #fff;
+}
+.parte-t {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+.parte-s {
+  margin: 2px 0 10px;
+  font-size: 14px;
+  color: #334155;
+}
+.parte-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  color: var(--ink);
+}
+.parte-tbl th,
+.parte-tbl td {
+  border: 1px solid #94a3b8;
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.45;
+  background: #fff;
+}
+.parte-tbl tbody tr:last-child td {
+  border-bottom: 1px solid #94a3b8;
+}
+.parte-tbl thead th {
+  font-weight: 600;
+}
+.parte-tbl tbody th {
+  width: 22%;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.parte-tbl tbody td:nth-of-type(1) {
+  width: 28%;
+}
+.parte-tbl td.mut {
+  color: #64748b;
+}
+.parte-tbl .por-def {
+  color: #b91c1c;
+  font-weight: 700;
+}
+.parte-foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px -24px -20px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: -20px;
+  background: #fff;
+}
+
+/* ---------- ¿Quién puede cubrir? ---------- */
+.cob-lista {
+  display: grid;
+  gap: 6px;
+}
+.cob-grupo {
+  margin-top: 12px;
+}
+.cob-grupo h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cob-grupo > p {
+  margin: 1px 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+dialog.modal button.cob-fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  box-shadow: none;
+}
+dialog.modal button.cob-fila:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+.cob-fila .cob-n {
+  flex: 1;
+  min-width: 0;
+}
+.cob-fila .cob-g {
+  font-size: 11px;
+  opacity: 0.8;
+  text-align: right;
+}
+.cob-fila small {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.cob-fila .prof-pie {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.07);
+  font-weight: 600;
+  opacity: 1;
+}
+.cob-fila i {
+  font-style: normal;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 99px;
+  padding: 1px 7px;
+  min-width: 20px;
+  text-align: center;
+}
+dialog.modal button.cob-fila.g-verde {
+  background: #e8f7ec;
+  border-color: #a9dfb6;
+  color: #14692b;
+}
+dialog.modal button.cob-fila.g-amarillo {
+  background: #fff7d6;
+  border-color: #f2d36b;
+  color: #6e5100;
+}
+dialog.modal button.cob-fila.g-celeste {
+  background: #e3f5fb;
+  border-color: #9fd6e8;
+  color: #0b5d75;
+}
+dialog.modal button.cob-fila.g-rojo {
+  background: #ffeded;
+  border-color: #f4b9b9;
+  color: #9f1d24;
+}
+dialog.modal button.cob-fila.g-gris {
+  color: var(--muted);
+}
+
+/* ---------- Ciclo en el bloque ---------- */
+.ciclo-lista {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.ciclo-fila {
+  display: grid;
+  grid-template-columns: minmax(120px, 26%) 1fr;
+  border-bottom: 1px solid var(--line);
+}
+.ciclo-fila:last-child {
+  border-bottom: 0;
+}
+.ciclo-fila > b {
+  padding: 8px 0;
+  background: #f1f5f9;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.ciclo-fila > div {
+  padding: 7px 0 7px 2px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.ciclo-fila small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ciclo-fila.sel > div {
+  background: #f1f5f9;
+}
+.ciclo-fila.sel small {
+  font-weight: 600;
+}

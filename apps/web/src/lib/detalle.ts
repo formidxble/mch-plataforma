@@ -21,7 +21,7 @@ export function parseDetail(lines: unknown): DetailItem[] {
     }
     if (l.includes('|')) {
       const [hora = '', curso = '', act = '', lugar = ''] = l.split('|').map((x) => x.trim());
-      out.push({ hora: hora.replace('.', ':'), curso, act, lugar });
+      out.push({ hora: hora.replace(/\./g, ':').replace(/\s*-\s*/, '–'), curso, act, lugar });
       continue;
     }
     const m = RE_START.exec(l);
