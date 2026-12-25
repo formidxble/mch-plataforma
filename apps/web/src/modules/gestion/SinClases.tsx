@@ -46,7 +46,7 @@ export function SinClases() {
   );
 }
 
-function SuspensionEditor({ record, courses, onClose }: { record: Rec | null; courses: Rec[]; onClose: () => void }) {
+export function SuspensionEditor({ record, courses, onClose }: { record: Rec | null; courses: Rec[]; onClose: () => void }) {
   const { sync, run } = useApp();
   const today = todayIso();
   const [f, setF] = useState({
