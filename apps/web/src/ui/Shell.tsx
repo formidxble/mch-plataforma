@@ -1,6 +1,7 @@
-import { ArrowLeft, ChevronLeft, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APPS, appOf, appsFor, can, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import { Calendario } from '../modules/gestion/Calendario';
@@ -50,7 +51,9 @@ function routeView(path: string, items: NavItem[]): ReactNode {
   if (path === '/pme' && allowed('/pme')) return <Pme />;
   if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
   if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;
-  if ((path === '/cursos' || match('/cursos/:id', path) || match('/estudiantes/:id', path) || path === '/acuerdos') && allowed('/cursos')) return <Libro path={path} />;
+  if ((path === '/libro/panel' && allowed('/libro/panel')) || (path === '/acuerdos' && allowed('/acuerdos'))) return <Libro path={path} />;
+  if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;
+  if ((path === '/estudiantes' && allowed('/estudiantes')) || (match('/estudiantes/:id', path) && (allowed('/estudiantes') || allowed('/cursos')))) return <Libro path={path} />;
   if (path === '/banco' && allowed('/banco')) return <Material path={path} />;
   if (path === '/curriculo' && allowed('/curriculo')) return <Material path={path} />;
   if (path === '/cobertura' && allowed('/cobertura')) return <Material path={path} />;
@@ -139,10 +142,11 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   }, [items, shownApp]);
 
   const firstOf = (app: AppId) => items.find((i) => i.app === app)?.path ?? '/hoy';
-  const active = (p: string) => path === p || (p !== '/hoy' && path.startsWith(`${p}/`)) || (p === '/cursos' && path.startsWith('/estudiantes/'));
+  // Sección activa: la ruta del menú más larga que contiene la actual (así «/libro/panel» no marca también «/libro»).
+  const activePath = items.reduce<string>((best, i) => ((path === i.path || (i.path !== '/hoy' && path.startsWith(`${i.path}/`))) && i.path.length > best.length ? i.path : best), '');
+  const active = (p: string) => p === activePath;
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
-  const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
   const hasAdmin = apps.some((a) => a.id === 'admin');
   const [profile, setProfile] = useViewProfile();
   const canUtp = can(user, 'core.gestion_edit');
@@ -176,40 +180,10 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
           </button>
         </div>
       </header>
-      {currentApp === 'libro' ? (
-        <div className="lbar">
-          <div className="lbar-in">
-            <a className="lbar-brand" href={`#${firstOf('libro')}`}>
-              <Brand />
-              <span>Trayectoria Escolar</span>
-            </a>
-            <nav className="lbar-nav" aria-label="Navegación principal">
-              {items
-                .filter((i) => i.app === 'libro')
-                .map((i) => (
-                  <a key={i.path} href={`#${i.path}`} className={active(i.path) ? 'active' : ''} aria-current={active(i.path) ? 'page' : undefined}>
-                    <NavIcon name={i.icon} size={17} />
-                    <span>{i.label}</span>
-                  </a>
-                ))}
-            </nav>
-            <button className="lbar-search" onClick={() => setPalette(true)} aria-label="Búsqueda rápida">
-              <Search size={17} aria-hidden="true" />
-              <span>¿Qué desea hacer?</span>
-            </button>
-            <span className="lbar-user" title={`${displayName(user)} · ${roleLabel}`}>
-              <span className="avatar" aria-hidden="true">
-                {firstName.charAt(0).toUpperCase()}
-              </span>
-              <span>{firstName}</span>
-            </span>
-          </div>
-        </div>
-      ) : null}
       <div className="frame">
         <nav className="sidebar" aria-label="Navegación principal">
           <div className="side-head">
-            <span className={appDef.id === 'material' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' ? <AppIcon app="material" size={18} /> : <Brand />}</span>
+            <span className={appDef.id === 'material' || appDef.id === 'libro' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' || appDef.id === 'libro' ? <AppIcon app={appDef.id} size={18} /> : <Brand />}</span>
             <span className="side-title">
               <strong>{appDef.label}</strong>
               <small>{appDef.subtitle}</small>
@@ -229,6 +203,20 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 ))}
               </div>
             ) : null}
+            {appDef.primaryAction?.visible(user) ? (
+              <button
+                className="side-primary"
+                title={appDef.primaryAction.label}
+                onClick={() => {
+                  if (shownApp !== currentApp) navigate(firstOf(shownApp));
+                  setMenuOpen(false);
+                  requestPrimaryAction(shownApp);
+                }}
+              >
+                <NavIcon name={appDef.primaryAction.icon} />
+                <span>{appDef.primaryAction.label}</span>
+              </button>
+            ) : null}
             {sections.map(([section, list]) => (
               <div key={section} className="nav-group">
                 <h3>{section}</h3>
@@ -240,7 +228,18 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 ))}
               </div>
             ))}
-            <div className="side-foot">
+            <div className={shownApp === 'libro' ? 'side-foot libro' : 'side-foot'}>
+              {shownApp === 'libro' ? (
+                <div className="libro-foot" title={`${displayName(user)} · ${roleLabel}`}>
+                  <span className="libro-foot-app">
+                    <span className="dot" aria-hidden="true" />
+                    <span className="side-label">Libro de Clases · v2</span>
+                  </span>
+                  <span className="side-label libro-foot-user">
+                    {displayName(user)} · {roleLabel}
+                  </span>
+                </div>
+              ) : null}
               <div className="side-status">
                 <span className="side-sync" title="Datos al día">
                   <span className="dot" aria-hidden="true" />

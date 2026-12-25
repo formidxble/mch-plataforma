@@ -19,12 +19,17 @@ export interface AppDef {
   id: AppId;
   label: string;
   subtitle: string;
+  /**
+   * Acción principal del menú lateral (botón destacado sobre las secciones). El Shell solo emite la
+   * petición (`lib/primaryAction.ts`); el módulo de la aplicación la atiende.
+   */
+  primaryAction?: { label: string; icon: string; visible: (u: Pick<SessionUser, 'role' | 'perms'>) => boolean };
 }
 
 export const APPS: AppDef[] = [
   { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
   { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
-  { id: 'libro', label: 'Libro de Clases', subtitle: 'Trayectoria escolar' },
+  { id: 'libro', label: 'Libro de Clases', subtitle: 'Cursos · Estudiantes', primaryAction: { label: 'Nuevo registro', icon: 'nuevo-registro', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit']) } },
   { id: 'admin', label: 'Mantenimiento', subtitle: 'Usuarios · cargas · sistema' },
 ];
 
@@ -56,10 +61,12 @@ export const NAV: NavItem[] = [
   { path: '/permisos', label: 'Permisos y licencias', app: 'actividades', section: 'Trámites y espacios', icon: 'permisos', keywords: 'ausencia solicitud administrativo licencia material', visible: all },
   { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Trámites y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', visible: all },
   { path: '/personal', label: 'Personal', app: 'actividades', section: 'Administración', icon: 'personal', keywords: 'funcionarios cargo horas contrato lectivas cumpleaños horario', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
-  { path: '/libro', label: 'Inicio', app: 'libro', section: 'Inicio', icon: 'inicio', keywords: 'panel alertas indicadores agenda entrevistas enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
-  { path: '/registro', label: 'Registrar', app: 'libro', section: 'Inicio', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
-  { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Estudiantes', icon: 'cursos', keywords: 'estudiantes fichas paneo reuniones directorio', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
-  { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Seguimiento', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/libro', label: 'Inicio y pendientes', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
+  { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Principal', icon: 'cursos', keywords: 'curso ficha estudiantes inasistencias atrasos paneo reuniones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
+  { path: '/estudiantes', label: 'Estudiantes', app: 'libro', section: 'Principal', icon: 'estudiantes', keywords: 'estudiante ficha buscar run matrícula apoderado', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
+  { path: '/registro', label: 'Registrar', app: 'libro', section: 'Más herramientas', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia del día lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
+  { path: '/libro/panel', label: 'Alertas y agenda', app: 'libro', section: 'Más herramientas', icon: 'alertas', keywords: 'panel alertas indicadores agenda entrevistas acuerdos vencidos inasistencias reiteradas', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Más herramientas', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/planificador', label: 'Planificador', app: 'material', section: 'Planificación de clases', icon: 'planificador', keywords: 'unidades clases oa planificación', visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
   { path: '/evaluaciones', label: 'Calendario de evaluaciones', app: 'material', section: 'Planificación de clases', icon: 'evaluaciones', keywords: 'pruebas evaluaciones calendario fechas controles trabajos', visible: (u) => canAny(u, ['libro.course_events', 'libro.view_fichas']) },
   { path: '/banco', label: 'Banco de material', app: 'material', section: 'Banco docente', icon: 'banco', keywords: 'guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
@@ -86,7 +93,6 @@ export function appsFor(items: NavItem[]): AppDef[] {
 
 /** Aplicación a la que pertenece una ruta (por la sección del menú más larga que la contiene). */
 export function appOf(path: string): AppId {
-  if (path.startsWith('/estudiantes/')) return 'libro';
   let best: NavItem | undefined;
   for (const i of NAV) {
     if ((path === i.path || path.startsWith(`${i.path}/`)) && (!best || i.path.length > best.path.length)) best = i;
