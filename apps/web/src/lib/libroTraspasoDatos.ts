@@ -52,6 +52,8 @@ export interface Datos {
   registros: { positivas: number; negativas: number; entrevistas: number; medidas: number; reservados: number; enfermeria: number; accidentes: number; meses: Barra[]; total: number };
   acuerdos: { abiertos: number; vencidos: number };
   planes: Barra[];
+  /** Planes PIE o de convivencia que solo ve su área: se cuentan, sin su tipo ni contenido. */
+  planesReservados: number;
   resultados: { titulo: string; logro: number; ejes: Barra[] }[];
 }
 
@@ -161,9 +163,14 @@ export function datosDelCurso(courseId: string, src: Fuentes, year: number, hoy:
 
   const abiertos = src.agreements.filter((a) => (a.scope_type === 'student' ? ids.has(s(a.scope_id)) : s(a.course_id) === courseId || s(a.scope_id) === courseId) && a.kind !== 'entrevista' && a.status !== 'cumplido' && a.status !== 'anulado');
   const planes = new Map<string, number>();
+  let planesReservados = 0;
   for (const p of src.plans) {
-    if (p.status === 'anulado' || p.restricted === true) continue;
+    if (p.status === 'anulado') continue;
     if (p.scope_type === 'course' ? s(p.scope_id) !== courseId : !ids.has(s(p.scope_id))) continue;
+    if (p.restricted === true) {
+      planesReservados++;
+      continue;
+    }
     suma(planes, PLAN_LABEL[s(p.type)] ?? 'Otros planes');
   }
   const resultados = src.results
@@ -209,6 +216,7 @@ export function datosDelCurso(courseId: string, src: Fuentes, year: number, hoy:
     registros: { ...r, meses: porMes(regMes) },
     acuerdos: { abiertos: abiertos.length, vencidos: abiertos.filter((a) => s(a.due_date) && s(a.due_date) < hoy).length },
     planes: [...planes.entries()].map(([label, valor]) => ({ label, valor })).sort((a, b) => b.valor - a.valor),
+    planesReservados,
     resultados,
   };
 }

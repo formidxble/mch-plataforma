@@ -23,7 +23,7 @@ const SIN_DATOS: Record<Exclude<Clave, ''>, (d: Datos) => boolean> = {
   asistencia: (d) => !d.asistencia.ausencias && !d.asistencia.atrasos,
   disciplina: (d) => !d.registros.positivas && !d.registros.negativas && !d.registros.medidas,
   convivencia: (d) => !d.registros.entrevistas && !d.registros.reservados && !d.acuerdos.abiertos,
-  pie: (d) => !d.estudiantes.pie && !d.planes.length,
+  pie: (d) => !d.estudiantes.pie && !d.planes.length && !d.planesReservados,
   planes: (d) => !d.planes.length,
   salud: (d) => !d.registros.enfermeria,
   resultados: (d) => !d.resultados.length,
@@ -85,6 +85,7 @@ export function Panel({ clave, d, nombre }: { clave: Exclude<Clave, ''>; d: Dato
         <>
           <Cifras list={[['Estudiantes en PIE', e.pie]]} />
           <Barras titulo="Planes registrados" datos={d.planes} />
+          {d.planesReservados ? <p className="muted small">Además hay {d.planesReservados} {d.planesReservados === 1 ? 'plan reservado' : 'planes reservados'} a su área.</p> : null}
         </>
       );
     case 'planes':

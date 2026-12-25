@@ -194,7 +194,9 @@ describe('datos del curso', () => {
   it('cuenta los reservados sin leerlos y no los lleva al texto para la IA', () => {
     const ev = (id: string, d: object) => rec(id, { student_id: 'stu_1', date: '2026-05-02', area: 'docente', kind: 'anotacion', ...d });
     const events = [ev('sev_1', { details: { polaridad: 'negativa' }, summary: 'Texto privado' }), ev('sev_2', { kind: 'protocolo', restricted: true }), ev('sev_3', { status: 'anulado' }), ev('sev_4', { area: 'enfermeria', kind: 'atencion' })];
-    const d = datosDelCurso('crs_1a', { ...vacio, events }, 2026, HOY);
+    const plan = (id: string, d: object) => rec(id, { scope_type: 'student', scope_id: 'stu_1', type: 'paci', ...d });
+    const d = datosDelCurso('crs_1a', { ...vacio, events, plans: [plan('pln_1', {}), plan('pln_2', { restricted: true, type: undefined })] }, 2026, HOY);
+    expect([d.planes, d.planesReservados]).toEqual([[{ label: 'PACI', valor: 1 }], 1]);
     expect(d.registros).toMatchObject({ negativas: 1, reservados: 1, enfermeria: 1, total: 3 });
     expect(d.estudiantes).toEqual({ activos: 2, retirados: 1, ingresos: 1, pie: 1 });
     expect(datosEnTexto(d)).not.toMatch(/privado|reservad|protocolo/i);
