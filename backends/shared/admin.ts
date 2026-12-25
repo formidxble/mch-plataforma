@@ -4,12 +4,14 @@
  * - `admin.importBatch`: importación idempotente por lotes (≤ 500): calcula `expectedRev` desde lo vigente
  *   y omite registros sin cambios. Cada servicio define qué tablas admite y con qué permiso. No recupera
  *   registros eliminados, salvo con `revive: true` en las tablas que el servicio permita (restaurar un respaldo).
+ * - `admin.completeBatch`: agrega solo lo que falta a registros existentes, sin devolver su contenido (`complete.ts`).
  * - `admin.backup`: respaldo JSON de los libros atendidos (año activo) en la carpeta `BACKUP_FOLDER_ID`,
  *   con retención rotativa (`BACKUP_RETENTION_DAYS`, por defecto 30). Lo usa también la tarea diaria.
  * - `admin.closeYear`: respaldo + creación de los libros del año siguiente + congelación (`readonly`) de los del año +
  *   `ACTIVE_YEAR` = año siguiente. Cada paso es repetible: si se corta, volver a llamar completa lo que falta.
  */
 import { bootstrapSpreadsheets } from './bootstrap';
+import { completeActions } from './complete';
 import { relocateFile } from './drive_v3';
 import { ApiError, validation } from './errors';
 import { hasPerm, isAdmin, type SessionClaims } from './jwt_auth';
@@ -108,6 +110,7 @@ export function runBackup(ctx: Pick<ActionContext, 'deps' | 'schema' | 'service'
 
 export function adminActions(served: string[], opts: AdminOptions): Record<string, ActionDef> {
   return {
+    ...completeActions(served, opts.importTables),
     'admin.importBatch': {
       handler(ctx) {
         const table = ctx.payload.table;
