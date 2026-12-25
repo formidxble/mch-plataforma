@@ -19,6 +19,7 @@
   margin-bottom: 14px;
 }
 .ca-kpis button {
+  justify-content: start;
   flex: 1 1 130px;
   display: grid;
   justify-items: start;
@@ -285,8 +286,25 @@
   gap: 5px;
   align-items: center;
 }
+.ca-pie-t th,
 .ca-pie-t td {
   vertical-align: top;
+  text-align: left;
+}
+button + .lib-h2,
+.ca-barra + .lib-h2,
+.ca-lleno + .lib-h2,
+section + section > .lib-h2 {
+  margin-top: 18px;
+}
+.ca-escala label input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  flex: none;
+}
+.ca-item .ca-fila {
+  margin-top: 6px;
 }
 .ca-pie-t ul {
   margin: 0;
