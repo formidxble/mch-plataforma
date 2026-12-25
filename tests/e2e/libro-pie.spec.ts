@@ -55,7 +55,7 @@ test.describe('PIE y planes', () => {
     const base = { scope_type: 'student', student_id: 'stu_1', scope_id: 'stu_1', course_id: 'crs_1a', area: 'pie', status: 'vigente', type: 'pai', author_id: 'usr_pie', confidentiality: 'area', details: {}, strategies: [], signatures: [] };
     backend.seed('DB_LIBRO', 'plans', [
       { ...base, id: 'pln_mio', objective: 'Objetivo compartido', shared_with: ['usr_docente'], actions: [{ texto: 'Apoyo en aula', responsable_id: 'usr_docente', responsable: 'Daniela Prueba', estado: 'pendiente', bitacora: [] }], evaluation: [{ criterio: 'Avanzó', valores: {} }] },
-      { ...base, id: 'pln_otro', objective: 'Objetivo oculto', actions: [], evaluation: [] },
+      { ...base, id: 'pln_otro', confidentiality: 'restricted', objective: 'Objetivo oculto', actions: [], evaluation: [] },
     ]);
     backend.seed('DB_LIBRO', 'evidences', [{ id: 'ev_pie', scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', area: 'pie', confidentiality: 'area', kind: 'informe', title: 'Informe oculto', uploaded_by: 'usr_pie', drive_id: 'x', date: today }]);
     await login('docente');

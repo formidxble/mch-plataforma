@@ -92,10 +92,18 @@ export function planLevel(r: Record<string, unknown>): string {
   return stored === 'normal' && SENSITIVE_PLAN_AREAS.has(str(r.area)) ? 'area' : stored;
 }
 
-/** Un plan con el nivel que le corresponde y el acceso a él: su equipo lo ve también cuando es de área. */
+/** PAI y PACI (también con el nombre largo de la plataforma anterior). */
+const PLAN_AULA = /^(pai|paci)\b/i;
+
+/**
+ * Un plan con el nivel que le corresponde y el acceso a él. Su equipo lo ve también cuando es de área. Un PAI o PACI de
+ * nivel `area` lo leen quienes ven el curso (decisión del colegio, 25-12-2026: el docente los necesita para adecuar sus
+ * clases); para reservarlo hay que marcarlo `restricted`. Leer no es editar: eso lo decide `planAuthorize`.
+ */
 function planAccess(u: SessionClaims, r: Record<string, unknown>): 'full' | 'redacted' | 'none' {
-  const access = confidentialAccess(u, { ...r, confidentiality: planLevel(r) });
-  return access === 'redacted' && sharedWith(r).includes(u.sub) ? 'full' : access;
+  const level = planLevel(r);
+  const access = confidentialAccess(u, { ...r, confidentiality: level });
+  return access === 'redacted' && (sharedWith(r).includes(u.sub) || (level === 'area' && PLAN_AULA.test(str(r.type)))) ? 'full' : access;
 }
 
 /** Nivel de acceso a un registro con confidencialidad: completo, redactado u oculto. */
@@ -103,7 +111,8 @@ export function confidentialAccess(u: SessionClaims, r: Record<string, unknown>)
   const author = r.author_id === u.sub || r.uploaded_by === u.sub;
   const level = str(r.confidentiality) || 'normal';
   if (author || protocolos(u)) return 'full';
-  if (quick(u)) return level === 'normal' && roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
+  // Enfermería ve todo lo de su área (lo sensible de otras, ni siquiera que existe) y nada restringido por otra persona.
+  if (quick(u)) return level !== 'restricted' && roleAreas(u.role).includes(str(r.area)) ? 'full' : 'none';
   if (level === 'normal') return 'full';
   if (sharedWith(r).includes(u.sub)) return 'full';
   if (level === 'area') return roleAreas(u.role).includes(str(r.area)) ? 'full' : 'redacted';

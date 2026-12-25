@@ -103,6 +103,8 @@ describe('rbac', () => {
   it('alcance de cursos: vacío = todo el colegio solo para perfiles de gestión', () => {
     expect(courseScope('directivo_utp', [])).toEqual(['*']);
     expect(courseScope('docente', [])).toEqual([]);
+    expect(courseScope('asistente_enfermeria', [])).toEqual(['*']); // atiende a todo el colegio
+    expect(courseScope('asistente_enfermeria', ['crs_1a'])).toEqual(['crs_1a']);
     expect(courseScope('docente', ['*', 'crs_1a', 'crs_1a'])).toEqual(['crs_1a']);
     expect(courseScope('convivencia', ['crs_2b'])).toEqual(['crs_2b']);
   });

@@ -262,8 +262,10 @@ export function leerPlan(p: Rec): PlanDatos {
 
 // ---------- Permisos (espejo del servidor) ----------
 
-/** Los planes PIE y de convivencia nunca quedan abiertos a todo el curso (`planLevel` del servidor). */
+/** Los planes PIE y de convivencia nunca quedan abiertos a todo el curso (`planLevel` del servidor)… */
 export const planSensible = (area: string) => area === 'pie' || area === 'convivencia';
+/** …salvo el PAI y el PACI, que los leen quienes ven el curso mientras no se marquen «Reservado» (`planAccess` del servidor). */
+export const planDeAula = (type: string) => type === 'pai' || type === 'paci';
 
 const edita = (u: User) => u.role === 'admin' || u.perms.includes('libro.edit_fichas');
 export const puedeAprobar = edita;
@@ -286,7 +288,7 @@ export const participaEnPlan = (u: User, p: Rec): boolean => p.restricted !== tr
 
 // ---------- Alta y guardado ----------
 
-/** Los planes PIE y de convivencia son reservados a su área; se comparten con personas al sumarlas al equipo. */
+/** Los planes PIE y de convivencia parten reservados a su área (PAI y PACI, además, los lee quien ve el curso). */
 export function planNuevo(type: TipoPlanId, area: string, hoy: string): PlanDatos {
   const t = TIPO_PLAN[type];
   return {

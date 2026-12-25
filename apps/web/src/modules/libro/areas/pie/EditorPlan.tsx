@@ -25,6 +25,7 @@ import {
   opParticipante,
   opPlan,
   participaEnPlan,
+  planDeAula,
   planSensible,
   planNuevo,
   promptEvaluacion,
@@ -278,7 +279,7 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
                   onChange={(v) => set({ confidentiality: v as PlanDatos['confidentiality'] })}
                   options={[
                     ...(planSensible(d.area) ? [] : [{ value: 'normal', label: 'Quienes atienden al curso' }]),
-                    { value: 'area', label: `Solo ${areaLabel(d.area)}, el equipo del plan y protocolos` },
+                    { value: 'area', label: planDeAula(d.type) ? `Quienes atienden al curso lo leen; lo edita ${areaLabel(d.area)}` : `Solo ${areaLabel(d.area)}, el equipo del plan y protocolos` },
                     { value: 'restricted', label: 'Reservado: autor, equipo del plan y protocolos' },
                   ]}
                 />
