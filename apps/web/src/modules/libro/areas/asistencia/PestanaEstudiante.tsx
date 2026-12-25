@@ -7,5 +7,5 @@ import { useDatos } from './comun';
 export default function PestanaEstudiante({ student }: { student: Rec }) {
   const d = useDatos();
   const registros = useMemo(() => d.asistencia.filter((r) => r.student_id === student.id), [d.asistencia, student.id]);
-  return <DetalleEstudiante registros={registros} anio={d.anio} meses={d.meses} />;
+  return <DetalleEstudiante registros={registros} anio={d.anio} meses={d.meses} cerrado={d.cerrado} />;
 }

@@ -21,11 +21,11 @@ export function Control({ d }: { d: Datos }) {
     <>
       <Card title="Días sin tomar asistencia">
         <p className="muted small">
-          Días con clases, hasta hoy, en que ningún estudiante del curso tiene una marca. {conFalta ? `${conFalta} ${conFalta === 1 ? 'curso tiene' : 'cursos tienen'} días pendientes.` : 'Todos los cursos están al día.'}
+          Días con clases, hasta hoy, en que ningún estudiante del curso tiene una marca. No se exigen en los meses traídos del sistema anterior, que solo anotaba las inasistencias. {conFalta ? `${conFalta} ${conFalta === 1 ? 'curso tiene' : 'cursos tienen'} días pendientes.` : 'Todos los cursos están al día.'}
         </p>
         <Table
           empty="Sin cursos con estudiantes."
-          head={['Curso', 'Sin tomar', 'Últimos días pendientes', 'Meses solo con total', '']}
+          head={['Curso', 'Sin tomar', 'Últimos días pendientes', 'Meses sin detalle diario', '']}
           rows={filas.map(({ c, x }) => [
             str(c.name),
             x.sinTomar.length ? <Badge tone="warn">{x.sinTomar.length === 1 ? '1 día' : `${x.sinTomar.length} días`}</Badge> : <Badge tone="ok">Al día</Badge>,
@@ -102,10 +102,12 @@ function DiasPendientes({ d, courseId, nombre, x, puedeDeclarar, onClose }: { d:
   );
 }
 
-/** Días de clases del año, inicio, término y feriados. Los edita administración (`variables`). */
+const lista = (m: Map<string, string>) => [...m].sort(([a], [b]) => a.localeCompare(b)).map(([fecha, motivo]) => ({ fecha, motivo }));
+
+/** Días de clases del año, inicio, término y feriados (`lcf_calendario`). Los editan dirección y UTP. */
 function Calendario({ d }: { d: Datos }) {
   const { user, sync, run } = useApp();
-  const admin = can(user, 'core.admin');
+  const admin = can(user, 'libro.edit_fichas');
   const gestion = can(user, 'core.gestion_edit');
   const [edita, setEdita] = useState(false);
   const [f, setF] = useState({ total: '', inicio: '', termino: '' });
@@ -113,17 +115,14 @@ function Calendario({ d }: { d: Datos }) {
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
   const feriados = [...d.anio.sinClases].filter(([x]) => x.startsWith(`${d.anio.year}-`)).sort(([a], [b]) => a.localeCompare(b));
+  const { id: _id, rev: _rev, ...resto } = d.calendario ?? { id: '', rev: 0 };
+  // La primera vez se copian los feriados que ya hubiera en las variables del sistema.
+  const previo = { clave: 'calendario', dias_sin_clases: lista(d.anio.sinClases), ...resto };
   const guardar = async (valores: Record<string, unknown>, ok: string) => {
     setBusy(true);
     const r = await run(
       async () => (
-        await sync.mutate(
-          Object.entries(valores).map(([k, value]) => {
-            const cur = d.variables.find((v) => v.id === `var_${k}`);
-            const { id: _i, rev: _r, ...prev } = cur ?? { id: '', rev: 0 };
-            return { table: 'variables', op: 'upsert' as const, id: `var_${k}`, expectedRev: cur?.rev ?? 0, data: { ...prev, value } };
-          }),
-        ),
+        await sync.mutate([{ table: 'libro_config', op: 'upsert', id: 'lcf_calendario', expectedRev: d.calendario?.rev ?? 0, data: { ...previo, ...valores } }]),
         true
       ),
       ok,
@@ -131,7 +130,7 @@ function Calendario({ d }: { d: Datos }) {
     setBusy(false);
     return r;
   };
-  const conFeriados = (m: Map<string, string>) => guardar({ dias_sin_clases: Object.fromEntries([...m].sort(([a], [b]) => a.localeCompare(b))) }, 'Días sin clases actualizados.');
+  const conFeriados = (m: Map<string, string>) => guardar({ dias_sin_clases: lista(m) }, 'Días sin clases actualizados.');
   const total = Number(f.total);
   return (
     <Card
@@ -163,7 +162,7 @@ function Calendario({ d }: { d: Datos }) {
         </div>
       ) : (
         <p>
-          <strong>{d.anio.total}</strong> días de clases{d.anio.definido ? '' : ' (valor por defecto: administración debe confirmarlo)'}, del {formatDate(d.anio.inicio)} al {formatDate(d.anio.termino)}.
+          <strong>{d.anio.total}</strong> días de clases{d.anio.definido ? '' : ' (valor por defecto: dirección debe confirmarlo)'}, del {formatDate(d.anio.inicio)} al {formatDate(d.anio.termino)}.
         </p>
       )}
       <h3 className="lib-h2">Feriados y días sin clases de todo el colegio</h3>
@@ -189,7 +188,7 @@ function Calendario({ d }: { d: Datos }) {
           </button>
         </div>
       ) : (
-        <p className="muted small">Los feriados del colegio los edita administración.</p>
+        <p className="muted small">Los feriados del colegio los editan dirección y UTP.</p>
       )}
       {gestion ? (
         <p className="small">

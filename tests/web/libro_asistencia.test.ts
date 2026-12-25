@@ -53,6 +53,10 @@ describe('año escolar y columnas', () => {
     expect(dias.filter((d) => d.sin).map((d) => [d.d, d.sin])).toEqual([['01', 'Feriado'], ['11', 'Salida'], ['12', 'Salida'], ['16', 'Fin de semana'], ['21', 'Feriado']]);
     expect(diasPlanilla('2026-12', ANIO, [], 'crs_1a', []).length).toBe(23);
   });
+  it('la configuración del Libro manda sobre las variables', () => {
+    const a = anioEscolar([{ id: 'var_dias_totales_clases', rev: 1, value: 170 }], 2026, { id: 'lcf_calendario', rev: 1, dias_totales_clases: 181, dias_sin_clases: [{ fecha: '2026-12-08', motivo: 'Feriado' }], termino_clases: '2026-12-18' });
+    expect([a.total, a.termino, [...a.sinClases.keys()]]).toEqual([181, '2026-12-18', ['2026-12-08']]);
+  });
   it('un rango omite fines de semana, feriados y días sin clases del curso', () => {
     const r = rangoDeClases(ANIO, SUS, 'crs_1a', '2026-05-08', '2026-05-14');
     expect(r.habiles).toEqual(['2026-05-08', '2026-05-13', '2026-05-14']);
@@ -68,6 +72,13 @@ describe('resumen por estudiante y curso', () => {
     const j = mes('stu_1', '2026-05', {}, { totals: { ausentes: 10, justificados: 5 } });
     expect(resumen([migrado('stu_1', '2026-03', 20), j], ANIO)).toMatchObject({ ausentes: 30, puedeFaltar: -3, conJustificados: 86.1, situacion: 'con_justificados' });
     expect(resumen([migrado('stu_1', '2026-03', 20), migrado('stu_1', '2026-04', 15)], ANIO).situacion).toBe('bajo');
+  });
+  it('mes completado desde la planilla: días, resto sin fecha y excedente', () => {
+    const r = mes('stu_1', '2026-05', { '04': { st: 'A' }, '05': { st: 'J' } }, { totals: { ausentes: 5, justificados: 1 }, totals_base: { ausentes: 3 }, planilla_excedente: { ausentes: [29] }, source: 'migracion_prototipo' });
+    const x = resumen([r], ANIO);
+    expect(x).toMatchObject({ ausentes: 5, justificados: 1, sinJustificar: 4, sinFecha: 3 });
+    expect(x.meses[0]!.excedente).toEqual(['29']);
+    expect(controlCurso({ id: 'crs_1a', rev: 1 }, [r], ANIO, SUS, '2026-05-06')).toMatchObject({ soloTotales: ['2026-05'] });
   });
   it('la suspensión se cuenta aparte y no como injustificada', () => {
     const r = resumen([mes('stu_1', '2026-05', { '04': { st: 'A', note: 'Suspensión' }, '05': { st: 'A' }, '06': { st: 'J' }, '07': { st: 'T' } }, { totals: { ausentes: 3, justificados: 1, atrasos: 1 } })], ANIO);
@@ -235,15 +246,17 @@ describe('reglas de servidor de asistencia', () => {
     expect(guardar(CONV, [cert({ kind: 'documento' })])).toBe('VALIDATION_ERROR');
     expect(guardar(CONV, [cert({ cert_dates: { inicio: '2026-05-05', termino: '2026-05-04' } })])).toBe('VALIDATION_ERROR');
     expect(guardar(CONV, [cert({ cert_dates: { inicio: '2026-13-05', termino: '2026-05-04' } })])).toBe('VALIDATION_ERROR');
+    expect(guardar(CONV, [{ ...cert({ cert_dates: { dias_habiles: 3 } }), id: 'ev_c0' }])).toBe('OK');
+    expect(certificados([{ id: 'ev_x', rev: 1, kind: 'certificado_medico', student_id: 'stu_1', cert_dates: { dias_habiles: 3 } }], [], ANIO, [])[0]!.estado).toBe('solo_dias');
     expect(guardar(CONV, [cert()])).toBe('OK');
-    const [c] = rows(CONV, 'evidences');
+    const c = rows(CONV, 'evidences').find((x) => x.id === 'ev_c1');
     expect(c).toMatchObject({ confidentiality: 'area' });
     expect(rows(DOC, 'evidences')).toEqual([]);
     expect(rows(UTP, 'evidences')[0]).toMatchObject({ restricted: true });
     expect(certificados([c!], [], ANIO, [])[0]!.estado).toBe('por_asignar');
     const { id, rev, ...data } = c!;
     expect(guardar(CONV, [{ table: 'evidences', op: 'upsert', id, expectedRev: rev, data: { ...data, scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a' } }])).toBe('OK');
-    const cert2 = certificados(rows(CONV, 'evidences'), [mes('stu_1', '2026-05', { '04': { st: 'J' } })], ANIO, [])[0]!;
+    const cert2 = certificados(rows(CONV, 'evidences').filter((x) => x.id === 'ev_c1'), [mes('stu_1', '2026-05', { '04': { st: 'J' } })], ANIO, [])[0]!;
     expect(cert2).toMatchObject({ estado: 'por_aplicar', pendientes: ['2026-05-05'] });
   });
 });

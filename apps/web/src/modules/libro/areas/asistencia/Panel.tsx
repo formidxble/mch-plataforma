@@ -90,7 +90,7 @@ function PanelCurso({ d }: { d: Datos }) {
           >
             <Table
               empty="Nadie en esta situación."
-              head={['Estudiante', 'Asistencia', '', 'Inasist.', 'Justif.', 'Susp.', 'Atrasos', 'Puede faltar', 'Situación']}
+              head={['Estudiante', 'Asistencia', '', 'Inasist.', 'Justif.', 'Susp.', 'Atrasos', d.cerrado ? 'Margen' : 'Puede faltar', 'Situación']}
               rows={lista.map(({ x, r }) => [
                 <a href={`#/libro/asistencia/panel/${encodeURIComponent(x.id)}`}>{nombreLista(x)}</a>,
                 <span className="asis-nowrap">
@@ -146,7 +146,7 @@ function NotaTotal({ anio }: { anio: Anio }) {
 const PuedeFaltar = ({ r }: { r: Resumen }) => (r.puedeFaltar >= 0 ? <>{r.puedeFaltar === 1 ? '1 día' : `${r.puedeFaltar} días`}</> : <span className="muted">Excede en {-r.puedeFaltar}</span>);
 
 /** Detalle de un estudiante; se usa en el panel y como pestaña de su ficha. */
-export function DetalleEstudiante({ registros, anio, meses }: { registros: Rec[]; anio: Anio; meses: string[] }) {
+export function DetalleEstudiante({ registros, anio, meses, cerrado }: { registros: Rec[]; anio: Anio; meses: string[]; cerrado: boolean }) {
   const r = useMemo(() => resumen(registros, anio), [registros, anio]);
   return (
     <>
@@ -161,7 +161,7 @@ export function DetalleEstudiante({ registros, anio, meses }: { registros: Rec[]
         </div>
         <div className="stat">
           <strong>{r.puedeFaltar >= 0 ? r.puedeFaltar : 0}</strong>
-          <span>{r.puedeFaltar >= 0 ? 'Días que aún puede faltar' : `Excede el máximo en ${-r.puedeFaltar} días`}</span>
+          <span>{r.puedeFaltar >= 0 ? (cerrado ? 'Días de margen sobre el mínimo' : 'Días que aún puede faltar') : `Excede el máximo en ${-r.puedeFaltar} días`}</span>
         </div>
         <div className="stat">
           <strong>{r.ausentes}</strong>
@@ -211,6 +211,7 @@ function DiasDelMes({ m }: { m: MesResumen }) {
           {k}: {f([...l])}
         </Fragment>
       ))}
+      {m.excedente.length ? <span className="muted block">La planilla anterior también marcaba el {f(m.excedente.map((d) => ({ d, st: 'A', susp: false, note: '' })))}: no cabe en el total registrado</span> : null}
       {m.sinFecha ? (
         <span className="muted block">
           {m.sinFecha} {m.sinFecha === 1 ? 'inasistencia' : 'inasistencias'} sin fecha
@@ -239,7 +240,7 @@ function PanelEstudiante({ d, id }: { d: Datos; id: string }) {
           </button>
         </span>
       </div>
-      <DetalleEstudiante registros={registros} anio={d.anio} meses={d.meses} />
+      <DetalleEstudiante registros={registros} anio={d.anio} meses={d.meses} cerrado={d.cerrado} />
     </>
   );
 }

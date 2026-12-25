@@ -53,11 +53,13 @@ export function diasSinClases(v: unknown): Map<string, string> {
   return out;
 }
 
-export function anioEscolar(variables: Rec[], year: number): Anio {
-  const n = Number(variable(variables, 'dias_totales_clases'));
+/** `lcf_calendario` (configuración del Libro, la editan dirección y UTP) manda; lo que no traiga sale de `variables`. */
+export function anioEscolar(variables: Rec[], year: number, calendario?: Rec): Anio {
+  const dato = (k: string) => calendario?.[k] ?? variable(variables, k);
+  const n = Number(dato('dias_totales_clases'));
   const definido = Number.isInteger(n) && n > 0 && n <= 260;
   const fecha = (k: string, def: string) => {
-    const v = s(variable(variables, k));
+    const v = s(dato(k));
     return ISO.test(v) && v.startsWith(`${year}-`) ? v : def;
   };
   return {
@@ -66,7 +68,7 @@ export function anioEscolar(variables: Rec[], year: number): Anio {
     definido,
     inicio: fecha('inicio_clases', `${year}-03-01`),
     termino: fecha('termino_clases', `${year}-12-31`),
-    sinClases: diasSinClases(variable(variables, 'dias_sin_clases')),
+    sinClases: diasSinClases(dato('dias_sin_clases')),
   };
 }
 
@@ -143,6 +145,12 @@ export function celda(r: Rec | undefined, d: string): Celda {
   return { st: x?.st ?? '', susp: esSuspension(x), note: s(x?.note), ev: s(x?.just_ev) };
 }
 
+/** Días que la planilla anterior marcaba y no caben en el total registrado del mes (se conserva el total). */
+export function excedente(r: Rec | undefined): string[] {
+  const x = obj(r?.planilla_excedente);
+  return [...new Set(Object.values(x).flatMap((v) => (Array.isArray(v) ? v.map((d) => String(d).padStart(2, '0')) : [])))].sort();
+}
+
 /* ───────── Resumen por estudiante ───────── */
 
 export interface Conteo {
@@ -157,6 +165,8 @@ export interface Conteo {
 export interface MesResumen extends Conteo {
   month: string;
   dias: { d: string; st: AttStatus; susp: boolean; note: string }[];
+  /** Días de la planilla anterior que no caben en el total. */
+  excedente: string[];
 }
 
 export type Situacion = 'cumple' | 'riesgo' | 'con_justificados' | 'bajo';
@@ -189,7 +199,7 @@ export function resumenMes(r: Rec): MesResumen {
     .map(([d, x]) => ({ d, st: x.st, susp: esSuspension(x), note: s(x.note) }));
   const suspension = dias.filter((x) => x.susp).length;
   const justificados = Math.min(t.justificados, t.ausentes);
-  return { month, dias, ausentes: t.ausentes, justificados, suspension, sinJustificar: Math.max(0, t.ausentes - justificados - suspension), atrasos: t.atrasos, sinFecha: sinFecha(r).ausentes };
+  return { month, dias, ausentes: t.ausentes, justificados, suspension, sinJustificar: Math.max(0, t.ausentes - justificados - suspension), atrasos: t.atrasos, sinFecha: sinFecha(r).ausentes, excedente: excedente(r) };
 }
 
 export function resumen(registros: Rec[], anio: Anio): Resumen {
@@ -236,7 +246,7 @@ export function resumenCurso(list: Resumen[], anio: Anio): ResumenCurso {
     aus += r.ausentes;
     jus += r.justificados;
     for (const m of r.meses) {
-      const t = meses.get(m.month) ?? { ...CERO, month: m.month, dias: [] };
+      const t = meses.get(m.month) ?? { ...CERO, month: m.month, dias: [], excedente: [] };
       for (const k of Object.keys(CERO) as (keyof Conteo)[]) t[k] += m[k];
       meses.set(m.month, t);
     }
@@ -492,8 +502,8 @@ export interface Certificado {
   inicio: string;
   termino: string;
   dias: number | null;
-  /** `por_asignar`: sin estudiante · `sin_fechas`: falta el periodo · `por_aplicar`: hay días sin marcar · `listo`. */
-  estado: 'por_asignar' | 'sin_fechas' | 'por_aplicar' | 'listo' | 'reservado';
+  /** `por_asignar`: sin estudiante · `sin_fechas`: falta el periodo · `por_aplicar`: hay días sin marcar · `listo` · `solo_dias`: se registró la cantidad, no las fechas. */
+  estado: 'por_asignar' | 'sin_fechas' | 'solo_dias' | 'por_aplicar' | 'listo' | 'reservado';
   /** Días hábiles del periodo aún sin marca `J` ni asistencia. */
   pendientes: string[];
 }
@@ -510,7 +520,7 @@ export function certificados(evidences: Rec[], attendance: Rec[], anio: Anio, su
       const base = { rec, tipo: tipoRespaldo(rec), studentId, courseId: s(rec.course_id), inicio, termino, dias: typeof cd.dias_habiles === 'number' ? cd.dias_habiles : null, pendientes: [] as string[] };
       if (rec.restricted === true) return { ...base, estado: 'reservado' as const };
       if (!studentId) return { ...base, estado: 'por_asignar' as const };
-      if (!inicio) return { ...base, estado: 'sin_fechas' as const };
+      if (!inicio) return { ...base, estado: base.dias ? ('solo_dias' as const) : ('sin_fechas' as const) };
       const regs = porEst.get(studentId) ?? [];
       const pendientes = rangoDeClases(anio, suspensiones, base.courseId, inicio, termino).habiles.filter((f) => ['', 'A'].includes(celda(findAttendance(regs, studentId, f.slice(0, 7)), f.slice(8)).st));
       return { ...base, pendientes, estado: pendientes.length ? ('por_aplicar' as const) : ('listo' as const) };
@@ -520,11 +530,16 @@ export function certificados(evidences: Rec[], attendance: Rec[], anio: Anio, su
 
 /* ───────── Control: días sin tomar ───────── */
 
+const MIGRADO = new Set(['migracion_prototipo', 'planilla_asistencia']);
+
 export interface ControlCurso {
   courseId: string;
   /** Días con clases, hasta hoy, sin ninguna marca en el curso. */
   sinTomar: string[];
-  /** Meses donde solo existen totales (migrados o cargados por mes): no se les exige el día a día. */
+  /**
+   * Meses donde no se puede exigir el día a día: tienen inasistencias sin fecha o vienen del sistema anterior, que
+   * anotaba solo las inasistencias (un día sin marcas puede ser un día en que nadie faltó).
+   */
   soloTotales: string[];
   diasDeClases: number;
 }
@@ -533,15 +548,13 @@ export function controlCurso(course: Rec, attendance: Rec[], anio: Anio, suspens
   const regs = attendance.filter((r) => r.course_id === course.id);
   const conMarca = new Set<string>();
   const soloTotales = new Set<string>();
-  const conDias = new Set<string>();
   for (const r of regs) {
     const m = normMonth(r.month);
     const dias = Object.keys(diasDe(r));
     for (const d of dias) conMarca.add(`${m}-${d}`);
-    if (dias.length) conDias.add(m);
-    if (sinFecha(r).ausentes > 0) soloTotales.add(m);
+    if (sinFecha(r).ausentes > 0 || MIGRADO.has(s(r.source))) soloTotales.add(m);
   }
-  const solo = [...soloTotales].filter((m) => !conDias.has(m)).sort();
+  const solo = [...soloTotales].sort();
   const dias = diasDeClases(anio, suspensiones, course.id, anio.inicio, today);
   return { courseId: course.id, soloTotales: solo, diasDeClases: dias.length, sinTomar: dias.filter((d) => !conMarca.has(d) && !solo.includes(d.slice(0, 7))) };
 }

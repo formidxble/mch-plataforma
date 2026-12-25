@@ -84,7 +84,7 @@ export function seguroDe(e: Rec): Seguro {
   return {
     hora: s(d.hora_accidente) || s(g.hora),
     lugar: s(d.lugar_accidente) || s(g.lugar),
-    tipo: s(d.tipo_accidente) || s(g.tipo) || 'escolar',
+    tipo: s(d.tipo_accidente) || s(g.tipo),
     circunstancias: s(d.circunstancias) || s(g.circunstancias),
     testigos: (Array.isArray(g.testigos) ? g.testigos : []).map((t) => (typeof t === 'string' ? t : s(obj(t).nombre))).filter(Boolean),
     activado: g.activado === null ? null : g.activado !== false,

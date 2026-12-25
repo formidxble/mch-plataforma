@@ -31,8 +31,10 @@ export function Seguro({ d, id }: { d: DatosEnf; id: string }) {
   const set = (k: string) => (v: string) => setExtra((y) => ({ ...y, [k]: v }));
   const g = e ? seguroDe(e) : null;
   const run = de('run', x?.rut);
-  const dir = de('direccion', x?.direccion);
-  const comuna = de('comuna', x?.comuna);
+  // Declaraciones ya escritas en el sistema anterior.
+  const ant = obj(obj(obj(e?.details).seguro).declaracion);
+  const dir = de('direccion', x?.direccion || [ant.calle, ant.numero, ant.poblacion].map(str).filter(Boolean).join(' '));
+  const comuna = de('comuna', x?.comuna || ant.comuna_residencia);
   const fono = de('fono', titular.telefono);
   const testigos = g?.testigos ?? [];
   return (
@@ -81,7 +83,7 @@ export function Seguro({ d, id }: { d: DatosEnf; id: string }) {
         </header>
         <Seccion titulo="1. Establecimiento">
           <Dato k="Nombre" v="Colegio Marina de Chile" w={3} />
-          <Dato k="Comuna" v="" />
+          <Dato k="Comuna" v={str(ant.comuna)} />
           <Dato k="Curso" v={e ? cursoDe(d, e) : ''} />
           <Dato k="Teléfono" v="" />
         </Seccion>
@@ -90,7 +92,7 @@ export function Seguro({ d, id }: { d: DatosEnf; id: string }) {
           <Dato k="RUN" v={run} />
           <Dato k="Fecha de nacimiento" v={formatDate(x?.fecha_nacimiento)} />
           <Dato k="Edad" v={x && e ? edadEn(str(x.fecha_nacimiento), str(e.date)) : ''} />
-          <Dato k="Sexo" v={str(x?.sexo)} />
+          <Dato k="Sexo" v={str(x?.sexo) || str(ant.sexo)} />
           <Dato k="Domicilio" v={dir} w={2} />
           <Dato k="Comuna" v={comuna} />
           <Dato k="Teléfono de contacto" v={fono} w={2} />
@@ -99,7 +101,7 @@ export function Seguro({ d, id }: { d: DatosEnf; id: string }) {
           <Dato k="Fecha" v={e ? formatDate(e.date) : ''} />
           <Dato k="Día" v={e ? dayName(str(e.date)) : ''} />
           <Dato k="Hora" v={g?.hora ?? ''} />
-          <Dato k="Tipo" v={g ? (g.tipo === 'trayecto' ? 'De trayecto' : 'En el establecimiento') : '☐ En el establecimiento   ☐ De trayecto'} w={2} />
+          <Dato k="Tipo" v={g?.tipo ? (g.tipo === 'trayecto' ? 'De trayecto' : 'En el establecimiento') : '☐ En el establecimiento   ☐ De trayecto'} w={2} />
           <Dato k="Lugar" v={g?.lugar ?? ''} />
           <Dato k="Circunstancias (qué hacía y cómo ocurrió)" v={g?.circunstancias ?? ''} w={3} alto />
           <Dato k="Primera atención en el establecimiento" v={e ? intervencionDe(e) : ''} w={3} alto={!e} />

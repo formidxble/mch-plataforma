@@ -20,7 +20,9 @@ export interface Datos {
   anio: Anio;
   meses: string[];
   suspensiones: Rec[];
-  variables: Rec[];
+  calendario: Rec | undefined;
+  /** El último día de clases ya pasó. */
+  cerrado: boolean;
   today: string;
   editable: boolean;
   loading: boolean;
@@ -31,7 +33,7 @@ export interface Datos {
 /** Cursos del alcance, nómina activa, asistencia del año y calendario de clases. */
 export function useDatos(): Datos {
   const { user, info } = useApp();
-  const core = useTables(['courses', 'variables']);
+  const core = useTables(['courses', 'variables', 'libro_config']);
   const st = useTables(['students']);
   const att = useTables(['attendance']);
   const ges = useTables(['class_suspensions']);
@@ -41,8 +43,8 @@ export function useDatos(): Datos {
     const cursos = (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (mios || user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name)));
     const ids = new Set(cursos.map((c) => c.id));
     const estudiantes = (st.data.students ?? []).filter((x) => estaActivo(x) && ids.has(str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es'));
-    const variables = core.data.variables ?? [];
-    const anio = anioEscolar(variables, info.activeYear);
+    const calendario = (core.data.libro_config ?? []).find((x) => x.id === 'lcf_calendario');
+    const anio = anioEscolar(core.data.variables ?? [], info.activeYear, calendario);
     return {
       cursos,
       estudiantes,
@@ -53,7 +55,8 @@ export function useDatos(): Datos {
       anio,
       meses: mesesDelAnio(anio),
       suspensiones: ges.data.class_suspensions ?? [],
-      variables,
+      calendario,
+      cerrado: today > anio.termino,
       today,
       editable: can(user, 'libro.attendance_edit'),
       loading: att.loading || st.loading,

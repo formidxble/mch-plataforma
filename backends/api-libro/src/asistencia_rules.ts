@@ -55,9 +55,11 @@ export function prepareCertificate(data: Record<string, unknown>): Record<string
   const cd = out.cert_dates;
   if (cd === undefined || cd === null) return out;
   const c = (typeof cd === 'object' ? cd : {}) as Record<string, unknown>;
+  // Los respaldos migrados pueden traer solo la cantidad de días.
+  const soloDias = !c.inicio && !c.termino && c.dias_habiles !== undefined;
   const ini = fecha(c.inicio);
   const fin = fecha(c.termino);
-  if (!(fin >= ini) || fin - ini > 365 * DAY_MS) throw validation('Fechas del certificado inválidas', { field: 'cert_dates' });
+  if (!soloDias && (!(fin >= ini) || fin - ini > 365 * DAY_MS)) throw validation('Fechas del certificado inválidas', { field: 'cert_dates' });
   if (c.dias_habiles !== undefined && c.dias_habiles !== null && !entero(c.dias_habiles, 366)) throw validation('Días hábiles inválidos', { field: 'cert_dates' });
   return out;
 }

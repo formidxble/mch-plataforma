@@ -22,6 +22,7 @@ import { BuscarEstudiante, CursoSelect, type Datos } from './comun';
 const ESTADO: Record<Certificado['estado'], { label: string; tone: 'neutral' | 'ok' | 'warn' | 'info' }> = {
   por_asignar: { label: 'Falta el estudiante', tone: 'warn' },
   sin_fechas: { label: 'Faltan las fechas', tone: 'warn' },
+  solo_dias: { label: 'Solo cantidad de días', tone: 'neutral' },
   por_aplicar: { label: 'Días por marcar', tone: 'info' },
   listo: { label: 'Aplicado', tone: 'ok' },
   reservado: { label: 'Reservado', tone: 'neutral' },
@@ -149,7 +150,7 @@ function useGuardarCert(d: Datos) {
       ...prev,
       kind: f.tipo,
       ...(x ? { scope_type: 'student', scope_id: x.id, student_id: x.id, course_id: curso } : { scope_type: 'por_asignar' }),
-      cert_dates: f.inicio ? { inicio: f.inicio, termino: f.termino || f.inicio, dias_habiles: x ? habiles.length : null } : null,
+      cert_dates: f.inicio ? { inicio: f.inicio, termino: f.termino || f.inicio, dias_habiles: x ? habiles.length : null } : (rec.cert_dates ?? null),
     };
     const marcas = x && f.aplicar && d.editable && can(user, 'libro.attendance_edit') ? opsJustificar(d.asistencia, { id: x.id, courseId: curso }, habiles, { note: RESPALDOS.find((r) => r.value === f.tipo)?.label ?? '', evId: id }).ops : [];
     await sync.mutate([{ table: 'evidences', op: 'upsert', id, expectedRev: rev, data }, ...marcas]);
@@ -274,8 +275,10 @@ function Detalle({ d, c, onClose }: { d: Datos; c: Certificado; onClose: () => v
             <button type="button" className="link" onClick={descargar}>
               Descargar archivo
             </button>
-          ) : (
+          ) : c.rec.external_url ? (
             <ExternalLink href={c.rec.external_url}>Abrir enlace</ExternalLink>
+          ) : (
+            <span className="muted small">Se registró sin archivo.</span>
           )}
         </p>
         {edita ? (

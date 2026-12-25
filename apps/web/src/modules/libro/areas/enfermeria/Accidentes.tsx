@@ -67,7 +67,7 @@ export function Accidentes({ d }: { d: DatosEnf }) {
                 {nombreLista(d.student.get(str(e.student_id))) || 'Estudiante'}
                 <span className="muted small block">{cursoDe(d, e)}</span>
               </span>,
-              g.lugar,
+              g.lugar || <span className="muted">Sin indicar</span>,
               <EstadoSeguroBadge e={e} d={d} />,
               <span>
                 {declaracionesDe(e, d.evidencias)

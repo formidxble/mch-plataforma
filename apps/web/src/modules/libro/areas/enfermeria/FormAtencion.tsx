@@ -67,7 +67,7 @@ export function FormAtencion({ d, area, soloAccidente, prev, onListo }: { d: Dat
               <div className="form">
                 <div className="row wrap">
                   <TextInput label="Hora del accidente" type="time" value={f.seguro.hora} onChange={(hora) => setG({ hora })} />
-                  <Select label="Tipo" value={f.seguro.tipo} onChange={(tipo) => setG({ tipo })} options={[{ value: 'escolar', label: 'En el establecimiento' }, { value: 'trayecto', label: 'De trayecto' }]} />
+                  <Select label="Tipo" value={f.seguro.tipo} onChange={(tipo) => setG({ tipo })} placeholder="Sin indicar" options={[{ value: 'escolar', label: 'En el establecimiento' }, { value: 'trayecto', label: 'De trayecto' }]} />
                   <TextInput label="Lugar" value={f.seguro.lugar} onChange={(lugar) => setG({ lugar })} placeholder="Patio, sala, gimnasio…" />
                 </div>
                 <TextArea label="Circunstancias" value={f.seguro.circunstancias} onChange={(circunstancias) => setG({ circunstancias })} rows={3} />

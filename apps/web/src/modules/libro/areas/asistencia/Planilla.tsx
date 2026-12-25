@@ -9,6 +9,7 @@ import {
   celda,
   choquesDe,
   diasPlanilla,
+  excedente,
   filasPlanilla,
   letraCelda,
   marcar,
@@ -21,6 +22,7 @@ import {
   sinFecha,
   type Borrador,
 } from '../../../../lib/libroAsistencia';
+import { normMonth } from '../../../../../../../backends/shared/attendance';
 import { findAttendance, monthAbsences, type AttStatus } from '../../../../lib/libroDiario';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { chunks } from '../../../../lib/csv';
@@ -44,10 +46,14 @@ const borradores = new Map<string, Borrador>();
 export function Planilla({ d }: { d: Datos }) {
   const { user, sync, run, toast } = useApp();
   const [curso, setCurso] = useCurso(d.cursos);
-  const [mes, setMes] = useState(() => {
-    const m = d.today.slice(0, 7);
-    return d.meses.includes(m) ? m : (d.meses.at(-1) ?? m);
-  });
+  const [mesElegido, setMes] = useState('');
+  // Por defecto, el mes en curso si ya tiene asistencia; si no (año terminado), el último con datos.
+  const mesInicial = useMemo(() => {
+    const hoy = d.today.slice(0, 7);
+    const con = new Set(d.asistencia.map((r) => normMonth(r.month)));
+    return con.has(hoy) ? hoy : (d.meses.filter((m) => m <= hoy && con.has(m)).at(-1) ?? (d.meses.includes(hoy) ? hoy : d.meses.at(-1)!));
+  }, [d.asistencia, d.meses, d.today]);
+  const mes = mesElegido || mesInicial;
   const [pincel, setPincel] = useState<AttStatus | ''>('A');
   const [descontar, setDescontar] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -69,6 +75,7 @@ export function Planilla({ d }: { d: Datos }) {
   const n = cambiosDe(b);
   const choques = choquesDe(b, regs, mes);
   const sinDetalle = students.reduce((t, x) => t + sinFecha(findAttendance(porEst.get(x.id) ?? [], x.id, mes)).ausentes, 0);
+  const conExcedente = students.flatMap((x) => excedente(findAttendance(porEst.get(x.id) ?? [], x.id, mes)).map((dia) => `${nombreLista(x)}, día ${Number(dia)}`));
   const pendientes = [...borradores.entries()].filter(([k]) => k.startsWith(`${user.id}|`) && k !== clave).map(([k]) => k.split('|'));
 
   const valor = (studentId: string, dia: string) => {
@@ -212,6 +219,14 @@ export function Planilla({ d }: { d: Datos }) {
               Este mes tiene {sinDetalle} {sinDetalle === 1 ? 'inasistencia' : 'inasistencias'} sin fecha (vienen como total del mes, columna «s/f»).
               {d.editable ? <Check label="Al marcar una inasistencia, descontarla de ese total para no contarla dos veces" checked={descontar} onChange={setDescontar} /> : null}
             </div>
+          ) : null}
+          {conExcedente.length ? (
+            <details className="alert info asis-np">
+              <summary>
+                La planilla anterior marcaba {conExcedente.length} {conExcedente.length === 1 ? 'día que no cabe' : 'días que no caben'} en el total del mes
+              </summary>
+              Se conserva el total registrado. Si corresponde, márquelos: {conExcedente.join(' · ')}.
+            </details>
           ) : null}
           <div className="asis-scroll">
             <table className="asis-grid" ref={tabla} role="grid" aria-label={`Asistencia de ${str(cursoRec?.name)}, ${nombreMes(mes)}`}>
