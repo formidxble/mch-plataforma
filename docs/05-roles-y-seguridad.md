@@ -40,15 +40,20 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 
 ### Niveles de confidencialidad en `student_events`, `evidences` y `plans`
 
-Los planes PIE y de convivencia son siempre, al menos, `area`. Un acuerdo hereda la reserva del registro del que nace: solo lo recibe quien puede leer ese registro o quien es su responsable (API_LIBRO 0.6.1).
+Los planes PIE y de convivencia son siempre, al menos, `area`. Un PAI o PACI de nivel `area` lo leen (sin editar) quienes ven el curso; con `restricted` queda solo para su equipo. Enfermería atiende a todo el colegio (sin cursos asignados = todos) y ve las atenciones `area` de su área. Un acuerdo hereda la reserva del registro del que nace: solo lo recibe quien puede leer ese registro o quien es su responsable (API_LIBRO 0.6.1).
+
+**Quién escribe los planes** (`plan_rules.ts`): los edita su área; `libro.edit_fichas` y admin, los que pueden leer. PAI y PACI son del área PIE y el Decreto 67, de UTP. El equipo del plan (`shared_with[]`: participantes y responsables de acciones) lo lee aunque sea de área; un responsable o participante solo cambia el avance de sus acciones y su propia valoración. Aprueban `libro.edit_fichas` y admin; si después otra persona cambia el contenido, la aprobación se anula.
+
 1. **`normal`:** visible para todo funcionario autorizado a ver ese estudiante/curso (excepto perfiles `libro.quick_only`).
-2. **`area`:** contenido visible solo para el autor, quienes tienen `libro.protocolos` y funcionarios de la misma área (ej. notas internas de orientación, PIE o salud). El resto con acceso al curso lo ve como **«reservado»** (mismo redactado que `restricted`, con `confidentiality: 'area'`): sabe que existe y de qué área es, pero no ve el contenido ni descarga el archivo. Los perfiles `libro.quick_only` no lo ven.
+2. **`area`:** contenido visible solo para el autor, quienes tienen `libro.protocolos`, funcionarios de la misma área y personas de `shared_with[]` (ej. notas internas de orientación, PIE o salud). El resto con acceso al curso lo ve como **«reservado»** (mismo redactado que `restricted`, con `confidentiality: 'area'`): sabe que existe y de qué área es, pero no ve el contenido ni descarga el archivo. Los perfiles `libro.quick_only` no lo ven.
 3. **`restricted` (Protocolos y casos reservados):**
    - Forzado automáticamente en servidor cuando `kind === 'protocolo'`.
    - Solo el autor, los usuarios explícitamente listados en `shared_with[]` y quienes tengan `libro.protocolos` reciben el contenido.
    - Para el resto de usuarios con acceso al estudiante, el servidor redacta el contenido antes de enviarlo (solo entrega `{ id, date, area, kind, restricted: true }` o lo omite según política).
 
 **Implementación (`backends/api-libro/src/policy.ts`):** el redactado entrega solo `{ id, rev, date, area, kind, student_id, course_id, status, restricted: true }`. Las áreas de cada perfil están en `ROLE_AREAS` (`backends/shared/rbac.ts`). Los perfiles `libro.quick_only` solo ven registros `normal` de su área y los propios, y solo registran `atencion` del área `enfermeria`. Acuerdos, planes y evidencias de un estudiante deben llevar `course_id` para aplicar el alcance.
+
+**Pedir acceso (`backends/api-libro/src/entrevistas_rules.ts`):** quien ve un registro redactado puede pedirlo con un motivo (`event.requestAccess`). Solo su autor o quien tiene `libro.protocolos` lo comparte o deja de compartirlo (`event.setAccess`); ni `admin` ni `libro.edit_fichas` bastan, tampoco por `mutate`. Ambas acciones quedan en la bitácora sin el motivo.
 
 ### Reemplazos docentes (`replaces_user_id`)
 - Cuando un funcionario reemplaza a un titular con licencia médica:

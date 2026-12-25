@@ -17,6 +17,8 @@ interface KindDef {
   requiredFields: string[];
   optionalFlags?: string[];
   dimensions?: string[];
+  /** Se registra en su propia pantalla, no en el formulario general. */
+  ownScreen?: boolean;
 }
 interface FlagDef {
   label: string;
@@ -108,7 +110,7 @@ export function areasFor(u: Pick<SessionUser, 'role' | 'perms'>, scope: Scope): 
 
 export function kindsFor(scope: Scope, area: string): { id: string; label: string }[] {
   return Object.entries(kinds(scope))
-    .filter(([, k]) => k.areas.includes(area))
+    .filter(([, k]) => k.areas.includes(area) && !k.ownScreen)
     .map(([id, k]) => ({ id, label: k.label }));
 }
 

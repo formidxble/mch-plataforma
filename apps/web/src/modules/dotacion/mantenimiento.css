@@ -1588,3 +1588,95 @@
   max-height: 180px;
   overflow: auto;
 }
+
+/* Paso de curso (Año, respaldo y plataforma) */
+.m-paso .m-table td {
+  vertical-align: middle;
+}
+.m-paso > .m-btn {
+  margin-top: 10px;
+}
+.m-paso-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.m-paso-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.m-paso-lista li.on {
+  background: var(--warn-bg);
+}
+.m-paso-lista .m-input {
+  width: auto;
+  max-width: 100%;
+}
+.m-paso-corregir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .m-paso-tabla,
+  .m-paso-tabla > thead,
+  .m-paso-tabla > tbody,
+  .m-paso-tabla > thead > tr,
+  .m-paso-tabla > tbody > tr > td {
+    display: block;
+  }
+  .m-paso-tabla > thead > tr > th:not(:first-child) {
+    display: none;
+  }
+  .m-paso-tabla > tbody > tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+  }
+  .m-paso-tabla > tbody > tr > td {
+    border: 0;
+  }
+  .m-paso-tabla > tbody > tr > td:nth-child(4) {
+    grid-column: 1 / 3;
+  }
+  .m-paso-tabla > tbody > tr > td[colspan] {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+  .m-paso-lista li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+/* «Simular y publicar…» */
+.m-pub-av {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.m-pub-av summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.m-pub-av p {
+  margin: 8px 0 0;
+}
+.m-pub-av ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 220px;
+  overflow: auto;
+}
+.m-pub-cursos .m-field {
+  margin-top: 8px;
+  max-width: 320px;
+}

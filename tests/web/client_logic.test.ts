@@ -48,7 +48,7 @@ describe('navegación por rol', () => {
     expect(navFor(user('admin')).some((i) => i.path === '/admin/sistema')).toBe(true);
     expect(navFor(user('asistente_enfermeria')).map((i) => i.path)).not.toContain('/acuerdos');
     const para = navFor(user('paradocente')).filter((i) => i.app === 'libro').map((i) => i.path);
-    expect(para).toEqual(['/registro']);
+    expect(para).toEqual(['/registro', '/libro/asistencia']);
   });
 
   it('admin no recibe libro.protocolos implícito (igual que el servidor)', () => {

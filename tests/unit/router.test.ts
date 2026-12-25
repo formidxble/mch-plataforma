@@ -131,7 +131,7 @@ describe('router unificado (contrato docs/03)', () => {
 describe('admin.diagnostico', () => {
   it('informa libros y bitácora configurados, sin IDs ni secretos', () => {
     const res = post({ action: 'admin.diagnostico', token: token() }) as ApiSuccess;
-    expect(res).toEqual({ ok: true, data: { service: 'API_LIBRO', version: '0.1.0', activeYear: 2026, books: { DB_LIBRO: true }, audit: true, jwt: true } });
+    expect(res).toEqual({ ok: true, data: { service: 'API_LIBRO', version: '0.1.0', activeYear: 2026, activeYearSet: false, calendarYear: 2026, books: { DB_LIBRO: true }, yearly: { DB_LIBRO: { 2025: 'falta', 2026: 'abierto', 2027: 'falta' } }, audit: true, audits: { 2026: true, 2027: false }, backupFolder: false, closing: null, jwt: true } });
     expect(JSON.stringify(res)).not.toMatch(/spreadsheet|sheet_|TEST_SECRET|_ID/);
     expect((post({ action: 'admin.diagnostico', token: token() }, 'API_CORE') as ApiSuccess).data).toMatchObject({
       books: { DB_CORE: true, DB_GESTION: true },

@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4310;
+// Varias copias del repo pueden correr pruebas a la vez: cada una con su puerto.
+const PORT = Number(process.env.E2E_PORT) || 4310;
 
 export default defineConfig({
   testDir: 'tests/e2e',

@@ -133,6 +133,19 @@ describe('API_LIBRO · lectura y confidencialidad', () => {
     expect(rows(sinProtocolos, 'student_events').find((r) => r.id === 'sev_protocolo')).toMatchObject({ restricted: true });
   });
 
+  it('enfermería ve las atenciones reservadas a su área aunque las registrara otra persona, y nada de otras áreas', () => {
+    seed('student_events', [
+      { id: 'sev_e1', student_id: 'stu_1', course_id: 'crs_1a', date: '2026-04-01', area: 'enfermeria', kind: 'atencion', confidentiality: 'area', status: 'vigente', author_id: '' },
+      { id: 'sev_e2', student_id: 'stu_1', course_id: 'crs_1a', date: '2026-04-01', area: 'enfermeria', kind: 'atencion', confidentiality: 'restricted', status: 'vigente', author_id: 'usr_x' },
+      { id: 'sev_e3', student_id: 'stu_1', course_id: 'crs_1a', date: '2026-04-01', area: 'pie', kind: 'atencion', confidentiality: 'area', status: 'vigente', author_id: 'usr_x' },
+    ]);
+    const vistos = rows(ENF, 'student_events').map((r) => r.id);
+    expect(vistos).toContain('sev_e1');
+    expect(vistos).not.toContain('sev_e2');
+    expect(vistos).not.toContain('sev_e3');
+    expect(rows(DOC, 'student_events').find((r) => r.id === 'sev_e1')).toMatchObject({ restricted: true });
+  });
+
   it('registro rápido (enfermería): solo su área y sin planes ni notas', () => {
     expect(rows(ENF, 'student_events').map((r) => r.id)).toEqual(['sev_enf']);
     expect(code(post(ENF, 'sync', { tables: ['grades'] }))).toBe('FORBIDDEN');
@@ -217,7 +230,9 @@ describe('PIN de asistencia', () => {
 });
 
 describe('archive.read', () => {
-  it('lee un año cerrado con alcance y redacción', () => {
+  it('lee un año cerrado con el alcance que tenía ese año y con redacción', () => {
+    const DOC: SessionInput = { ...session('usr_doc', 'docente', ['crs_3a']), coursesByYear: { 2025: ['crs_1a'] } };
+    const DOC_2: SessionInput = { ...session('usr_doc2', 'docente', ['crs_1a']), coursesByYear: { 2025: ['crs_2a'] } };
     bootstrapService(env, 'API_LIBRO', 2025);
     seed('student_events', [ev('sev_old', {}), ev('sev_old_p', { area: 'convivencia', kind: 'protocolo', author_id: 'usr_conv', confidentiality: 'restricted' })], 2025);
     expect(code(post(DOC, 'archive.read', { year: TEST_YEAR, tables: ['student_events'], scope: { studentId: 'stu_1' } }))).toBe('VALIDATION_ERROR');
@@ -225,6 +240,14 @@ describe('archive.read', () => {
     expect(res.tables.student_events.map((r) => r.id)).toEqual(['sev_old', 'sev_old_p']);
     expect(res.tables.student_events[1]).toMatchObject({ restricted: true });
     expect(data<{ tables: { student_events: HeadlessRecord[] } }>(post(DOC_2, 'archive.read', { year: 2025, tables: ['student_events'], scope: { studentId: 'stu_1' } })).tables.student_events).toEqual([]);
+    // Sin registro de los cursos de ese año no se abre nada: el `crs_1a` de ahora es otro grupo de estudiantes.
+    const NUEVO = session('usr_nuevo', 'docente', ['crs_1a']);
+    expect(data<{ tables: { student_events: HeadlessRecord[] } }>(post(NUEVO, 'archive.read', { year: 2025, tables: ['student_events'], scope: { courseId: 'crs_1a' } })).tables.student_events).toEqual([]);
+    // `sync` con el año indicado aplica el mismo alcance.
+    const synced = (u: SessionInput) => data<{ changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(u, 'sync', { year: 2025, tables: ['student_events'] })).changes.student_events!.upserts.map((r) => r.id);
+    expect(synced(NUEVO)).toEqual([]);
+    expect(synced(DOC)).toEqual(['sev_old', 'sev_old_p']);
+    expect(synced(UTP)).toEqual(['sev_old', 'sev_old_p']);
   });
 });
 
@@ -402,8 +425,114 @@ describe('API_LIBRO · calendario de evaluaciones', () => {
   });
 });
 
+describe('ficha de curso por secciones y resultados', () => {
+  const up = (table: string, id: string, expectedRev: number, d: Record<string, unknown>) => ({ ops: [{ table, op: 'upsert', id, expectedRev, data: d }] });
+  const cse = { course_id: 'crs_1a', ficha: 'traspaso_2026', seccion: 'convivencia', responsible_id: 'usr_doc', status: 'pendiente', texto: '' };
+
+  it('UTP crea y asigna; el responsable solo escribe la suya y no la reasigna', () => {
+    expect(code(post(DOC, 'mutate', up('course_sections', 'cse_1', 0, cse)))).toBe('FORBIDDEN');
+    const rev = (post(UTP, 'mutate', up('course_sections', 'cse_1', 0, cse)) as ApiSuccess).rev!;
+    expect(code(post(DOC_B, 'mutate', up('course_sections', 'cse_1', rev, { ...cse, texto: 'x' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', up('course_sections', 'cse_1', rev, { ...cse, responsible_id: 'usr_docb' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'course_sections', op: 'delete', id: 'cse_1', expectedRev: rev }] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', up('course_sections', 'cse_1', rev, { ...cse, texto: 'Avance', status: 'lista' })))).toBe('OK');
+    expect(rows(DOC_B, 'course_sections')).toHaveLength(1);
+    expect(rows(DOC_2, 'course_sections')).toHaveLength(0);
+    expect(code(post(ENF, 'sync', { tables: ['course_sections'] }))).toBe('FORBIDDEN');
+  });
+
+  it('los resultados respetan el curso y la autoría', () => {
+    const res = { course_id: 'crs_1a', kind: 'dia', asignatura: 'mat', periodo: 'inicial', author_id: 'usr_otro' };
+    expect(code(post(DOC_2, 'mutate', up('results', 'res_1', 0, res)))).toBe('FORBIDDEN');
+    const rev = (post(DOC, 'mutate', up('results', 'res_1', 0, res)) as ApiSuccess).rev!;
+    expect(rows(DOC, 'results')[0]!.author_id).toBe('usr_doc');
+    expect(code(post(DOC_B, 'mutate', up('results', 'res_1', rev, res)))).toBe('FORBIDDEN');
+    expect(rows(DOC_2, 'results')).toHaveLength(0);
+    expect(code(post(ENF, 'sync', { tables: ['results'] }))).toBe('FORBIDDEN');
+  });
+});
+
+describe('planes de apoyo', () => {
+  const plan = (extra: Record<string, unknown> = {}) => ({ scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', area: 'pie', type: 'pai', status: 'borrador', objective: 'Leer con apoyo', strategies: ['Lectura guiada'], actions: [], evaluation: [], ...extra });
+  const op = (data: Record<string, unknown>, id = 'pln_1', expectedRev = 0) => ({ ops: [{ table: 'plans', op: 'upsert', id, expectedRev, data }] });
+  const cur = (id = 'pln_1') => libro().sync({ sinceRev: 0, tables: ['plans'] }).changes.plans!.upserts.find((r) => r.id === id)!;
+  const strip = ({ id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...r }: HeadlessRecord) => r;
+
+  it('cada área escribe los suyos: PIE los PAI/PACI, UTP los de Decreto 67', () => {
+    expect(code(post(DOC, 'mutate', op(plan())))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'mutate', op(plan())))).toBe('OK');
+    expect(cur()).toMatchObject({ author_id: 'usr_pie', area: 'pie' });
+    expect(code(post(PIE, 'mutate', op(plan({ type: 'dec67' }), 'pln_2')))).toBe('VALIDATION_ERROR');
+    expect(code(post(DOC, 'mutate', op(plan({ type: 'dec67', area: 'utp' }), 'pln_2')))).toBe('FORBIDDEN');
+    expect(code(post(UTP, 'mutate', op(plan({ type: 'dec67', area: 'utp' }), 'pln_2')))).toBe('OK');
+    expect(code(post(PIE, 'mutate', op(plan({ status: 'otro' }), 'pln_3')))).toBe('VALIDATION_ERROR');
+  });
+
+  it('otra área no puede apropiarse ni eliminar un plan ajeno cambiando su área', () => {
+    post(PIE, 'mutate', op(plan()));
+    const { rev } = cur();
+    expect(code(post(DOC, 'mutate', op(plan({ area: 'docente', type: 'apoyo' }), 'pln_1', rev)))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: rev }] }))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: rev }] }))).toBe('OK');
+  });
+
+  it('PAI y PACI: los lee quien ve el curso, sin poder editarlos; PIE puede reservarlos', () => {
+    post(PIE, 'mutate', op(plan({ confidentiality: 'area' })));
+    seed('plans', [{ ...plan({ type: 'PAI (Plan de Apoyo Individual)' }), id: 'pln_antiguo' }]);
+    for (const u of [DOC, UTP]) for (const p of rows(u, 'plans')) expect(p).toMatchObject({ objective: 'Leer con apoyo', confidentiality: 'area' });
+    expect(rows(DOC_2, 'plans')).toHaveLength(0);
+    expect(code(post(DOC, 'mutate', op(plan({ objective: 'Otro' }), 'pln_1', cur().rev)))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', { ops: [{ table: 'plans', op: 'delete', id: 'pln_1', expectedRev: cur().rev }] }))).toBe('FORBIDDEN');
+    expect(code(post(PIE, 'mutate', op(plan({ confidentiality: 'restricted' }), 'pln_1', cur().rev)))).toBe('OK');
+    expect(rows(DOC, 'plans').find((r) => r.id === 'pln_1')).toMatchObject({ restricted: true });
+  });
+
+  it('confidencialidad: otro plan reservado al área llega redactado al resto, salvo a quien se le comparte', () => {
+    post(PIE, 'mutate', op(plan({ type: 'apoyo', confidentiality: 'area', shared_with: ['usr_docb'] })));
+    const forDoc = rows(DOC, 'plans')[0]!;
+    expect(forDoc).toMatchObject({ restricted: true, area: 'pie', scope_id: 'stu_1' });
+    for (const f of ['objective', 'strategies', 'type', 'shared_with']) expect(forDoc).not.toHaveProperty(f);
+    expect(rows(DOC_B, 'plans')[0]).toHaveProperty('objective');
+    expect(rows(UTP, 'plans')[0]).toMatchObject({ restricted: true });
+    expect(code(post(UTP, 'mutate', op(plan({ type: 'apoyo' }), 'pln_1', cur().rev)))).toBe('FORBIDDEN');
+  });
+
+  it('quien tiene una acción asignada solo actualiza su avance y su valoración', () => {
+    const actions = [
+      { texto: 'Apoyo en aula', responsable_id: 'usr_doc', plazo: '2026-06-30', estado: 'pendiente' },
+      { texto: 'Taller de lectura', responsable_id: 'usr_pie', plazo: '2026-06-30', estado: 'pendiente' },
+    ];
+    post(PIE, 'mutate', op(plan({ actions, shared_with: ['usr_doc'], evaluation: [{ criterio: 'Avance', valores: { usr_pie: 4 } }] })));
+    const base = strip(cur());
+    const con = (a: Record<string, unknown>, b: Record<string, unknown> = {}, ev: unknown = base.evaluation) => op({ ...base, actions: [{ ...actions[0], ...a }, { ...actions[1], ...b }], evaluation: ev }, 'pln_1', cur().rev);
+    expect(code(post(DOC, 'mutate', con({ texto: 'Otra cosa' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', con({}, { estado: 'cumplida' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', con({}, {}, [{ criterio: 'Avance', valores: { usr_pie: 1, usr_doc: 5 } }])))).toBe('FORBIDDEN');
+    expect(code(post(DOC_B, 'mutate', con({ estado: 'cumplida' })))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'mutate', con({ estado: 'cumplida', bitacora: [{ fecha: '2026-05-02', texto: 'Se aplicó' }] }, {}, [{ criterio: 'Avance', valores: { usr_pie: 4, usr_doc: 5 } }])))).toBe('OK');
+    expect((cur().actions as { estado: string }[])[0]!.estado).toBe('cumplida');
+    // Cargado sin nivel: el cliente lo recibe como `area` y lo devuelve así, sin que cuente como un cambio ajeno.
+    seed('plans', [{ id: 'pln_viejo', ...plan({ actions, shared_with: ['usr_doc'] }) }]);
+    const viejo = rows(DOC, 'plans').find((r) => r.id === 'pln_viejo')!;
+    expect(viejo.confidentiality).toBe('area');
+    expect(code(post(DOC, 'mutate', op({ ...strip(viejo), actions: [{ ...actions[0], estado: 'cumplida' }, actions[1]] }, 'pln_viejo', viejo.rev)))).toBe('OK');
+  });
+
+  it('solo UTP o admin aprueba; un cambio de fondo anula la aprobación y el seguimiento no', () => {
+    const aprobado = { estado: 'aprobado', nombre: 'Ulises Prueba', fecha: '2026-04-01' };
+    post(PIE, 'mutate', op(plan({ approval: aprobado, shared_with: ['usr_utp'] })));
+    expect(cur()).not.toHaveProperty('approval');
+    expect(code(post(UTP, 'mutate', op({ ...strip(cur()), approval: aprobado }, 'pln_1', cur().rev)))).toBe('OK');
+    expect(cur().approval).toMatchObject({ estado: 'aprobado', by: 'usr_utp' });
+    expect(code(post(PIE, 'mutate', op({ ...strip(cur()), socializado_el: '2026-04-05', status: 'vigente' }, 'pln_1', cur().rev)))).toBe('OK');
+    expect(cur()).toHaveProperty('approval');
+    post(PIE, 'mutate', op({ ...strip(cur()), objective: 'Otro objetivo' }, 'pln_1', cur().rev));
+    expect(cur()).not.toHaveProperty('approval');
+  });
+});
+
 describe('planes y acuerdos: no filtran lo reservado', () => {
-  const plan = (id: string, area: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', area, status: 'activo', type: 'PAI', objective: 'Diagnóstico ficticio', ...extra });
+  const plan = (id: string, area: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', area, status: 'activo', type: 'apoyo', objective: 'Diagnóstico ficticio', ...extra });
   const agr = (id: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', status: 'pendiente', text: 'Texto del acuerdo', ...extra });
   const ev = (id: string, confidentiality: string, area: string, extra: Record<string, unknown> = {}) => ({ id, student_id: 'stu_1', course_id: 'crs_1a', date: '2026-05-04', area, kind: 'entrevista', confidentiality, status: 'vigente', author_id: 'usr_x', ...extra });
 
@@ -446,12 +575,31 @@ describe('planes y acuerdos: no filtran lo reservado', () => {
     expect(cumplir(DOC, 'agr_mio')).toBe('OK');
   });
 
+  it('al reservar un registro, sus acuerdos se retiran en la siguiente sincronización de quien ya los tenía', () => {
+    const base = ev('sev_n', 'normal', 'convivencia', { author_id: 'usr_conv' });
+    seed('student_events', [base]);
+    seed('agreements', [agr('agr_n', { event_id: 'sev_n' }), agr('agr_otro')]);
+    const first = data<{ rev: number; changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(DOC, 'sync', { tables: ['agreements'] }));
+    expect(first.changes.agreements!.upserts).toHaveLength(2);
+    const rev = libro().sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events!.upserts[0]!.rev;
+    const res = post(CONV, 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: 'sev_n', expectedRev: rev, data: { ...base, confidentiality: 'restricted' } }] });
+    expect(code(res)).toBe('OK');
+    const next = data<{ changes: Record<string, { upserts: HeadlessRecord[]; deletes: string[] }> }>(post(DOC, 'sync', { sinceRev: first.rev, tables: ['agreements'] }));
+    expect(next.changes.agreements).toEqual({ upserts: [], deletes: ['agr_n'] });
+    // Un cambio que no afecta el acceso no toca los acuerdos.
+    const before = libro().sync({ sinceRev: 0, tables: ['agreements'] }).changes.agreements!.upserts.map((r) => r.rev);
+    const rev2 = libro().sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events!.upserts[0]!.rev;
+    expect(code(post(CONV, 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: 'sev_n', expectedRev: rev2, data: { ...base, confidentiality: 'restricted', summary: 'otro' } }] }))).toBe('OK');
+    expect(libro().sync({ sinceRev: 0, tables: ['agreements'] }).changes.agreements!.upserts.map((r) => r.rev)).toEqual(before);
+  });
+
   it('un año cerrado aplica las mismas reglas aunque solo se pidan los acuerdos', () => {
     bootstrapService(env, 'API_LIBRO', TEST_YEAR - 1);
     seed('student_events', [ev('sev_r', 'restricted', 'convivencia'), ev('sev_n', 'normal', 'docente')], TEST_YEAR - 1);
     seed('agreements', [agr('agr_r', { event_id: 'sev_r' }), agr('agr_n', { event_id: 'sev_n' })], TEST_YEAR - 1);
     seed('plans', [plan('pln_pie', 'pie')], TEST_YEAR - 1);
-    const res = data<{ tables: Record<string, HeadlessRecord[]> }>(post(DOC, 'archive.read', { year: TEST_YEAR - 1, tables: ['agreements', 'plans'], scope: { studentId: 'stu_1' } }));
+    const docente = { ...DOC, coursesByYear: { [TEST_YEAR - 1]: ['crs_1a'] } };
+    const res = data<{ tables: Record<string, HeadlessRecord[]> }>(post(docente, 'archive.read', { year: TEST_YEAR - 1, tables: ['agreements', 'plans'], scope: { studentId: 'stu_1' } }));
     expect(Object.keys(res.tables)).toEqual(['agreements', 'plans']);
     expect(res.tables.agreements!.map((r) => r.id)).toEqual(['agr_n']);
     expect(res.tables.plans![0]).toMatchObject({ restricted: true });

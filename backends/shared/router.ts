@@ -8,7 +8,8 @@
  */
 import { appendAudit, mutationAuditEntries, type AuditEntry } from './audit';
 import { ApiError, isApiError, validation, type ErrorCode } from './errors';
-import { isAdmin, verifyJwt, type SessionClaims } from './jwt_auth';
+import { claimsForYear, isAdmin, verifyJwt, type SessionClaims } from './jwt_auth';
+import { closingInProgress, currentAuditBook, resolveActiveYear, santiagoYear } from './school_year';
 import { bookPropertyKey, findTableBook, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
 import { HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp, type RecordFilter } from './sheets_engine';
 import type { HmacSha256, PropertyStore } from './types';
@@ -31,6 +32,8 @@ export interface AccessContext {
   book: BookDef;
   tables: string[];
   ops?: MutateOp[];
+  /** Año del libro en que se escribe (solo `mutate` sobre libros anuales). */
+  year?: number;
   /**
    * Registros vigentes (no eliminados) de una tabla del libro, leídos una vez por solicitud.
    * Para políticas por dueño de fila: exigir además `op.expectedRev === actual.rev`, así el control
@@ -84,6 +87,9 @@ export interface RouterConfig {
   getActions?: Record<string, (ctx: ActionContext) => ApiSuccess>;
   logger?: { error(...args: unknown[]): void; warn(...args: unknown[]): void };
 }
+
+/** Estado de un libro anual: abierto, congelado (solo consulta), sin configurar o ilegible. */
+export type YearBookState = 'abierto' | 'congelado' | 'falta' | 'error';
 
 /** Cabe un archivo de 10 MiB en base64 (~13,98 M caracteres) más el sobre JSON. */
 const MAX_BODY_CHARS = 14_500_000;
@@ -161,43 +167,84 @@ export function createRouter(cfg: RouterConfig) {
   }
 
   /**
-   * Solo administradores: qué libros y bitácora tiene configurados este backend (solo presencia, nunca IDs ni secretos).
-   * Si el token se verificó, `JWT_SECRET` coincide con el de quien lo firmó.
+   * Solo administradores: qué libros y bitácoras tiene configurados este backend y en qué estado está el cierre de año
+   * (solo presencia, nunca IDs ni secretos). Si el token se verificó, `JWT_SECRET` coincide con el de quien lo firmó.
    */
   function diagnostico(user: SessionClaims): ApiSuccess {
     if (!isAdmin(user)) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
-    const year = resolveYear(undefined);
+    const props = cfg.deps.props;
+    const now = cfg.deps.clock.now();
+    const calendarYear = santiagoYear(now);
+    const { year, fixed } = resolveActiveYear(props, cfg.schema, cfg.servedBooks, now);
     const books: Record<string, boolean> = {};
+    const yearly: Record<string, Record<number, YearBookState>> = {};
     for (const key of cfg.servedBooks) {
       const book = cfg.schema.books[key];
-      if (book) books[key] = cfg.deps.props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined)) !== null;
+      if (!book) continue;
+      books[key] = !!props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined));
+      if (book.sharding === 'yearly') yearly[key] = Object.fromEntries([year - 1, year, year + 1].map((y) => [y, yearBookState(book, y)]));
     }
     const auditBook = cfg.schema.books.DB_AUDIT;
-    const audit = auditBook ? cfg.deps.props.get(bookPropertyKey(auditBook, santiagoYear(cfg.deps.clock.now()))) !== null : false;
-    return { ok: true, data: { service: cfg.service, version: cfg.version, activeYear: year, books, audit, jwt: true } };
+    const audits: Record<number, boolean> = {};
+    if (auditBook) for (const y of [calendarYear, calendarYear + 1, year, year + 1]) audits[y] = !!props.get(bookPropertyKey(auditBook, y));
+    return {
+      ok: true,
+      data: {
+        service: cfg.service,
+        version: cfg.version,
+        activeYear: year,
+        activeYearSet: fixed,
+        calendarYear,
+        books,
+        yearly,
+        audit: audits[calendarYear] === true,
+        audits,
+        backupFolder: !!props.get('BACKUP_FOLDER_ID'),
+        closing: closingInProgress(props, now),
+        jwt: true,
+      },
+    };
   }
 
-  function doSync(user: SessionClaims, payload: Record<string, unknown>): ApiSuccess {
+  function yearBookState(book: BookDef, year: number): YearBookState {
+    const id = cfg.deps.props.get(bookPropertyKey(book, year));
+    if (!id) return 'falta';
+    try {
+      return new HeadlessBook(book, id, cfg.deps, cfg.schema.engine).getMeta().readonly ? 'congelado' : 'abierto';
+    } catch (err) {
+      logger.error(`[${cfg.service}] No se pudo abrir ${book.key} ${year}`, err);
+      return 'error';
+    }
+  }
+
+  /** En un libro anual de un año anterior rige el alcance de cursos que la persona tenía ese año. */
+  function scopedUser(user: SessionClaims, book: BookDef, rawYear: unknown): SessionClaims {
+    return book.sharding === 'yearly' ? claimsForYear(user, resolveYear(rawYear), resolveYear(undefined)) : user;
+  }
+
+  function doSync(session: SessionClaims, payload: Record<string, unknown>): ApiSuccess {
     const tables = payload.tables;
     if (!Array.isArray(tables) || tables.length === 0 || !tables.every((t) => typeof t === 'string')) {
       throw validation('tables debe ser una lista no vacía de nombres de tabla');
     }
     const book = resolveBook(tables as string[]);
     const hb = openBook(book, payload.year);
+    const user = scopedUser(session, book, payload.year);
     guard(user, { action: 'sync', book, tables: tables as string[], current: currentReader(hb) });
     const filter = cfg.recordFilter?.(user, currentReader(hb));
     const res = hb.sync({ sinceRev: (payload.sinceRev as number | undefined) ?? 0, tables: tables as string[], ...(filter ? { filter } : {}) });
     return { ok: true, rev: res.rev, data: res };
   }
 
-  function doMutate(user: SessionClaims, payload: Record<string, unknown>): ApiSuccess {
+  function doMutate(session: SessionClaims, payload: Record<string, unknown>): ApiSuccess {
     const ops = payload.ops;
     if (!Array.isArray(ops) || ops.length === 0) throw validation('ops debe ser una lista no vacía');
     const tables = [...new Set(ops.map((o) => (o && typeof o === 'object' ? (o as MutateOp).table : undefined)))];
     if (!tables.every((t) => typeof t === 'string')) throw validation('Cada operación debe indicar su tabla');
     const book = resolveBook(tables as string[]);
     const hb = openBook(book, payload.year);
-    const access: AccessContext = { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[], current: currentReader(hb) };
+    const user = scopedUser(session, book, payload.year);
+    const access: AccessContext = { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[], current: currentReader(hb), ...(book.sharding === 'yearly' ? { year: resolveYear(payload.year) } : {}) };
     guard(user, access);
     const finalOps = cfg.prepareOps ? cfg.prepareOps(user, access) : (ops as MutateOp[]);
     const result = hb.mutate(finalOps, { userId: user.sub });
@@ -248,8 +295,7 @@ export function createRouter(cfg: RouterConfig) {
       if (!Number.isInteger(raw) || (raw as number) < 2000 || (raw as number) > 2100) throw validation('year inválido');
       return raw as number;
     }
-    const active = Number(cfg.deps.props.get('ACTIVE_YEAR'));
-    return Number.isInteger(active) && active > 2000 ? active : santiagoYear(cfg.deps.clock.now());
+    return resolveActiveYear(cfg.deps.props, cfg.schema, cfg.servedBooks, cfg.deps.clock.now()).year;
   }
 
   /** La bitácora se escribe después de liberar el lock; si falla, se registra en logs sin revertir la mutación. */
@@ -259,15 +305,16 @@ export function createRouter(cfg: RouterConfig) {
 
   function writeAudit(entries: AuditEntry[]): void {
     if (entries.length === 0) return;
-    const auditBook = cfg.schema.books.DB_AUDIT;
-    if (!auditBook) return;
-    const id = cfg.deps.props.get(bookPropertyKey(auditBook, santiagoYear(cfg.deps.clock.now())));
-    if (!id) {
-      logger.warn(`[${cfg.service}] DB_AUDIT del año no configurado: operación sin bitácora`);
+    if (!cfg.schema.books.DB_AUDIT) return;
+    const now = cfg.deps.clock.now();
+    const target = currentAuditBook(cfg.deps.props, cfg.schema, now);
+    if (!target) {
+      logger.warn(`[${cfg.service}] DB_AUDIT no configurado: operación sin bitácora`);
       return;
     }
+    if (target.year !== santiagoYear(now)) logger.warn(`[${cfg.service}] Falta DB_AUDIT_${santiagoYear(now)}_ID: se anota en la bitácora de ${target.year}`);
     try {
-      appendAudit(cfg.deps.sheets, id, cfg.schema, entries);
+      appendAudit(cfg.deps.sheets, target.id, cfg.schema, entries);
     } catch (err) {
       logger.error(`[${cfg.service}] No se pudo escribir la bitácora`, err);
     }
@@ -316,10 +363,4 @@ export const SYSTEM_USER: SessionClaims = {
   exp: 0,
 };
 
-/**
- * Año calendario en America/Santiago. El cambio de año siempre ocurre en horario de verano chileno
- * (UTC-3), así que basta desplazar 3 horas para ubicar exactamente la medianoche del 31-dic.
- */
-export function santiagoYear(nowMs: number): number {
-  return new Date(nowMs - 3 * 60 * 60 * 1000).getUTCFullYear();
-}
+export { santiagoYear } from './school_year';

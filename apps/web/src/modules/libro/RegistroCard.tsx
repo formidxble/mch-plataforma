@@ -11,6 +11,7 @@ import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { personName, str, useApp } from '../../ui/context';
 import { downloadBase64 } from '../../ui/kit';
+import { PedirAcceso } from './areas/entrevistas/Acceso';
 import { useLibro } from './RegistroModal';
 
 export interface CardCtx {
@@ -140,13 +141,19 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
             </ul>
           ) : null}
           {anulacion ? <p className="small error-text">Anulado: {str(anulacion.motivo)}</p> : null}
+          {tipoDeEvento(e) === 'entrevista' && !anulado(e) ? (
+            <a className="small" href={`#/libro/entrevistas/ficha/${encodeURIComponent(e.id)}`}>
+              Ficha para firmar
+            </a>
+          ) : null}
           {tipoDeEvento(e) === 'accidente' ? (
-            <a className="small" href={`#/registro/enfermeria/seguro/${encodeURIComponent(e.id)}`}>
+            <a className="small" href={`#/libro/enfermeria/seguro/${encodeURIComponent(e.id)}`}>
               Declaración del seguro escolar
             </a>
           ) : null}
         </>
       )}
+      {reservado && e.kind === 'entrevista' && !anulado(e) ? <PedirAcceso e={e} /> : null}
       {reservado ? null : (
         <div className="reg-pie">
           <span className="muted small">

@@ -4,19 +4,24 @@
  * «Alertas y agenda» conserva el panel con indicadores, alertas preventivas y la agenda de entrevistas.
  */
 import { CalendarClock, CircleCheck, Circle, ClipboardPlus } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
-import { absenceAlerts, dueSoon, interviewAgenda, interviewAgreement, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
+import { absenceAlerts, dueSoon, interviewAgenda, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
-import { newId, type Rec } from '../../lib/sync';
+import { estaActivo } from '../../lib/pasoCurso';
+import type { Rec } from '../../lib/sync';
 import { displayName } from '../../lib/session';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
 import { adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
+import { CitaModal } from './areas/entrevistas/Cita';
 import { agruparAcuerdos, RegistroCard } from './RegistroCard';
 import { useLibro } from './RegistroModal';
-import { Badge, Card, Empty, Modal, Page, Select, Status, Table, Tabs, TextInput } from './ui';
+import { Badge, Card, Empty, Page, Status, Table, Tabs } from './ui';
 import { Enfermeria } from './Registrar';
+
+/** Secciones de la ficha de traspaso que la persona tiene pendientes. */
+const AvisoTraspaso = lazy(() => import('./areas/traspaso/AvisoTraspaso'));
 
 export function Inicio() {
   const { user } = useApp();
@@ -65,6 +70,9 @@ function Hola() {
       }
     >
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
+      <Suspense fallback={null}>
+        <AvisoTraspaso />
+      </Suspense>
       <div className="lib-kpis">
         <div className="lib-card lib-kpi">
           <span>Pendientes</span>
@@ -189,7 +197,7 @@ export function Alertas() {
         <>
           <div className="stats">
             <div className="stat">
-              <strong>{(studentsT.data.students ?? []).filter((x) => x.status !== 'retirado').length}</strong>
+              <strong>{(studentsT.data.students ?? []).filter(estaActivo).length}</strong>
               <span>Estudiantes</span>
             </div>
             <div className="stat green">
@@ -325,7 +333,7 @@ function Agenda({ agenda, who }: { agenda: { upcoming: Rec[]; unclosed: Rec[] };
       </span>,
       str(a.responsible_name),
       <div className="row">
-        <a className="button-like ghost small" href={`#/estudiantes/${encodeURIComponent(str(a.scope_id))}`}>
+        <a className="button-like ghost small" href={`#/libro/entrevistas/cita/${encodeURIComponent(a.id)}`}>
           Registrar
         </a>
         <button className="ghost small" onClick={() => void close(a, 'cumplido')}>
@@ -351,59 +359,10 @@ function Agenda({ agenda, who }: { agenda: { upcoming: Rec[]; unclosed: Rec[] };
           <Table head={['Fecha', 'Estudiante', 'Motivo', 'Agendó', '']} rows={rows(agenda.unclosed)} />
         </Card>
       ) : null}
-      {open ? <AgendarEntrevista onClose={() => setOpen(false)} /> : null}
+      {open ? <CitaModal onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-/** Agenda una entrevista como acuerdo con fecha y hora (aparece en el panel y en los acuerdos del estudiante). */
-export function AgendarEntrevista({ studentId, onClose }: { studentId?: string; onClose: () => void }) {
-  const { user, sync, run } = useApp();
-  const studentsT = useTables(['students']);
-  const core = useTables(['courses']);
-  const courses = (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (user.courses.includes('*') || user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0));
-  const preset = studentId ? (studentsT.data.students ?? []).find((x) => x.id === studentId) : undefined;
-  const [course, setCourse] = useState('');
-  const [student, setStudent] = useState(studentId ?? '');
-  const [f, setF] = useState({ date: todayIso(), time: '', motivo: '', with: 'Apoderado(a)' });
-  const courseId = str(preset?.course_id) || course;
-  const list = (studentsT.data.students ?? []).filter((x) => x.course_id === courseId).sort((a, b) => studentName(a).localeCompare(studentName(b)));
-  const ok = !!student && !!courseId && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && /^\d{2}:\d{2}$/.test(f.time) && f.motivo.trim() !== '';
-  const save = async () => {
-    const res = await run(
-      () => sync.mutate([{ table: 'agreements', op: 'upsert', id: newId('agr_'), expectedRev: 0, data: interviewAgreement({ studentId: student, courseId, date: f.date, time: f.time, motivo: f.motivo, with: f.with, userId: user.id, userName: displayName(user) }) }]),
-      'Entrevista agendada.',
-    );
-    if (res) onClose();
-  };
-  return (
-    <Modal title="Agendar entrevista" onClose={onClose}>
-      <div className="form">
-        {preset ? (
-          <p>
-            <strong>{studentName(preset)}</strong>
-          </p>
-        ) : (
-          <>
-            <Select label="Curso" value={course} placeholder="Elegir curso…" onChange={(v) => (setCourse(v), setStudent(''))} options={courses.map((c) => ({ value: c.id, label: str(c.name) }))} />
-            <Select label="Estudiante" value={student} placeholder="Elegir estudiante…" onChange={setStudent} options={list.map((x) => ({ value: x.id, label: studentName(x) }))} />
-          </>
-        )}
-        <div className="row wrap">
-          <TextInput label="Fecha" type="date" value={f.date} onChange={(v) => setF((x) => ({ ...x, date: v }))} />
-          <TextInput label="Hora" type="time" value={f.time} onChange={(v) => setF((x) => ({ ...x, time: v }))} />
-        </div>
-        <TextInput label="Con quién" value={f.with} onChange={(v) => setF((x) => ({ ...x, with: v }))} />
-        <TextInput label="Motivo" value={f.motivo} onChange={(v) => setF((x) => ({ ...x, motivo: v }))} />
-        <div className="row end">
-          <button className="ghost" onClick={onClose}>
-            Cancelar
-          </button>
-          <button onClick={save} disabled={!ok}>
-            Agendar
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
+/** Agenda una entrevista (aparece en Alertas y agenda, en Entrevistas y en la ficha del estudiante). */
+export { CitaModal as AgendarEntrevista } from './areas/entrevistas/Cita';

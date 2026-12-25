@@ -125,7 +125,7 @@ function drawParte(subtitle: string, groups: ParteGroup[]): HTMLCanvasElement {
 
 const toBlob = (cv: HTMLCanvasElement) => new Promise<Blob>((ok, fail) => cv.toBlob((b) => (b ? ok(b) : fail(new Error('Sin imagen'))), 'image/png'));
 
-export function ParteDiarioModal({ date, data, weeks, onClose, onAbsence }: { date: string; data: ParteInput; weeks: Rec[]; onClose: () => void; onAbsence: () => void }) {
+export function ParteDiarioModal({ date, data, weeks, onClose, onAbsence }: { date: string; data: ParteInput; weeks: Rec[]; onClose: () => void; onAbsence?: (() => void) | undefined }) {
   const { toast } = useApp();
   const groups = useMemo(() => parteDiario(data, date), [data, date]);
   const week = schoolWeek(weeks, date);
@@ -167,9 +167,11 @@ export function ParteDiarioModal({ date, data, weeks, onClose, onAbsence }: { da
   return (
     <Modal title="Parte diario" onClose={onClose} wide>
       <div className="parte-modal">
-        <button type="button" className="parte-ultimo" onClick={onAbsence}>
-          <Plus size={15} aria-hidden="true" /> Registrar ausencia de último momento
-        </button>
+        {onAbsence ? (
+          <button type="button" className="parte-ultimo" onClick={onAbsence}>
+            <Plus size={15} aria-hidden="true" /> Registrar ausencia de último momento
+          </button>
+        ) : null}
         <p className="parte-ayuda">
           Para el correo: <b>Copiar tabla</b> (o <b>Copiar imagen</b>), luego <b>Abrir Gmail</b> y pega con Ctrl+V en el mensaje.
         </p>

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const backends = ['api-core', 'api-libro', 'api-material'];
-const entrypoints = ['doGet', 'doPost', 'bootstrapSpreadsheets', 'emitirTokenPrueba', 'tareaDiaria', 'instalarTriggers'];
+const entrypoints = ['doGet', 'doPost', 'bootstrapSpreadsheets', 'emitirTokenPrueba', 'reabrirAnio', 'tareaDiaria', 'instalarTriggers'];
 
 const footer = [
   '',
@@ -21,6 +21,7 @@ const footer = [
   'function doPost(e) { return MCH.doPost(e); }',
   'function bootstrapSpreadsheets() { return MCH.bootstrapSpreadsheets(); }',
   'function emitirTokenPrueba() { return MCH.emitirTokenPrueba(); }',
+  'function reabrirAnio() { return MCH.reabrirAnio(); }',
   'function tareaDiaria() { return MCH.tareaDiaria(); }',
   'function instalarTriggers() { return MCH.instalarTriggers(); }',
 ].join('\n');

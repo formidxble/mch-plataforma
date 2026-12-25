@@ -24,6 +24,8 @@ export interface SessionClaims {
   perms: string[];
   /** Cursos asignados (ya incluye los heredados por reemplazo). `'*'` = todo el establecimiento. */
   courses: string[];
+  /** Cursos que tenía en cada año ya cerrado (se guardan al cerrar el año). Solo si su alcance no es todo el colegio. */
+  coursesByYear?: Record<string, string[]>;
   replacesUserId: string | null;
   sessionVer: number;
   iss: string;
@@ -114,6 +116,15 @@ export function canAccessCourse(claims: SessionClaims, courseId: string): boolea
   return isAdmin(claims) || claims.courses.includes('*') || claims.courses.includes(courseId);
 }
 
+/**
+ * Alcance con que se consulta un año anterior: los cursos que la persona tenía ese año, no los de ahora (el id de un
+ * curso se reutiliza cada año, con otros estudiantes). Sin registro de ese año no hay acceso por curso.
+ */
+export function claimsForYear(claims: SessionClaims, year: number, activeYear: number): SessionClaims {
+  if (year >= activeYear || claims.courses.includes('*')) return claims;
+  return { ...claims, courses: claims.coursesByYear?.[String(year)] ?? [] };
+}
+
 // ───────────────────────────── Internos ─────────────────────────────
 
 function signature(data: string, opts: { secret: string; hmac: HmacSha256 }): string {
@@ -147,6 +158,7 @@ function assertClaimsShape(c: SessionClaims): void {
     c.role !== '' &&
     isStrArray(c.perms) &&
     isStrArray(c.courses) &&
+    (c.coursesByYear === undefined || (!!c.coursesByYear && typeof c.coursesByYear === 'object' && !Array.isArray(c.coursesByYear) && Object.values(c.coursesByYear).every(isStrArray))) &&
     (c.replacesUserId === null || typeof c.replacesUserId === 'string') &&
     Number.isInteger(c.sessionVer) &&
     typeof c.iss === 'string' &&

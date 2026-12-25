@@ -28,7 +28,7 @@ test.describe('clases y material: paridad', () => {
     await expect(badge('Todos los ciclos')).toHaveText('2');
     await expect(badge('1° Ciclo')).toHaveText('2');
     await expect(badge('Buscador global')).toHaveText('2');
-    await expect(badge('Resultados DIA')).toHaveText('Pronto');
+    await expect(badge('Resultados DIA')).toHaveCount(0);
     await expect(badge('Enseñanza Media')).toHaveCount(0);
     await expect(nav.getByText('2 recursos · 0 PII')).toBeAttached();
   });
@@ -135,7 +135,7 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('heading', { name: 'Banco docente', level: 1 })).toBeVisible();
     await goTo(page, 'Resultados DIA');
     await expect(page.getByRole('heading', { name: /Resultados DIA/ })).toBeVisible();
-    await expect(page.getByText('Aún no hay resultados DIA cargados en la plataforma.')).toBeVisible();
+    await expect(page.getByText(/Aún no hay resultados cargados en/)).toBeVisible();
     await goTo(page, 'Buscador global');
     await expect(page.getByRole('heading', { name: 'Buscador Rápido (2 recursos)' })).toBeVisible();
     await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' }).click();

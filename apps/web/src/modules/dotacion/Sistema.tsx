@@ -1,6 +1,7 @@
 /**
  * Año, respaldo y plataforma (Mantenimiento): base de la plataforma, año de trabajo, respaldo en archivo, empezar
- * de cero, tabla 65/35 y datos del establecimiento; al final, el estado de los servicios y el cierre del año escolar.
+ * de cero, tabla 65/35 y datos del establecimiento; al final, el estado de los servicios, el cierre del
+ * año escolar (`CierreAnio.tsx`) y el paso de curso (`PasoCurso.tsx`).
  */
 import { ArrowLeftRight, Calendar, Cloud, CloudDownload, Copy, Download, Link2, Percent, Save, Server, Settings, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -15,9 +16,12 @@ import { newId, type MutateOp, type Rec, type SyncClient } from '../../lib/sync'
 import { downloadBytes } from '../../lib/descarga';
 import { str, useApp } from '../../ui/context';
 import { Badge, Modal, TextInput } from '../../ui/kit';
+import type { Diag, Diags } from '../../lib/cierre';
 import { enviarLotes, fileName } from './cargaParts';
+import { CierreAnio } from './CierreAnio';
 import { ImportDialog } from './Importar';
 import { MantPage, Note, numOrNull, PanelTitle } from './parts';
+import { PasoCurso } from './PasoCurso';
 import { LinkUsers } from './Resumen';
 import { useStaffing, type Staffing } from './useStaffing';
 import './mantenimiento.css';
@@ -435,22 +439,21 @@ const SERVICES: Service[] = ['API_CORE', 'API_LIBRO', 'API_MATERIAL'];
 
 /** Estado de los servicios, cuota de Drive, respaldos en Drive y cierre del año escolar (solo administración). */
 function Servicios() {
-  const { call, run, info } = useApp();
-  const [diag, setDiag] = useState<Record<string, Record<string, unknown> | string>>({});
+  const { call, run } = useApp();
+  const [diag, setDiag] = useState<Diags>({});
   const [quota, setQuota] = useState<Record<string, unknown> | null>(null);
-  const [closing, setClosing] = useState(false);
+  const checkOne = async (sv: Service): Promise<Diag | string> => {
+    let out: Diag | string;
+    try {
+      out = await call<Diag>(sv, 'admin.diagnostico');
+    } catch (err) {
+      out = (err as Error).message;
+    }
+    setDiag((d) => ({ ...d, [sv]: out }));
+    return out;
+  };
   const check = async () => {
-    const out: Record<string, Record<string, unknown> | string> = {};
-    await Promise.all(
-      SERVICES.map(async (sv) => {
-        try {
-          out[sv] = await call<Record<string, unknown>>(sv, 'admin.diagnostico');
-        } catch (err) {
-          out[sv] = (err as Error).message;
-        }
-      }),
-    );
-    setDiag(out);
+    await Promise.all(SERVICES.map(checkOne));
     setQuota((await run(() => call<Record<string, unknown>>('API_CORE', 'files.quota'))) ?? null);
   };
   useEffect(() => {
@@ -469,7 +472,7 @@ function Servicios() {
           </button>
         }
       >
-        Plataforma: servicios, Drive y cierre del año escolar
+        Plataforma: servicios, Drive, cierre del año y paso de curso
       </PanelTitle>
       <div className="m-grid-3">
         {SERVICES.map((sv) => {
@@ -490,6 +493,12 @@ function Servicios() {
                 <ul className="plain">
                   <li>
                     Versión {str(d.version)} · año {str(d.activeYear)}
+                    {d.activeYearSet === false ? (
+                      <>
+                        {' '}
+                        <Badge tone="warn">ACTIVE_YEAR sin fijar</Badge>
+                      </>
+                    ) : null}
                   </li>
                   {Object.entries((d.books as Record<string, boolean>) ?? {}).map(([k, v]) => (
                     <li key={k}>
@@ -518,48 +527,8 @@ function Servicios() {
       ) : (
         <p className="m-muted">Sin datos de cuota.</p>
       )}
-      <h3 className="m-h3">Cierre de año escolar</h3>
-      <p className="m-p">
-        Congela el año {info.activeYear} (solo consulta), respalda todo en Drive y abre el año {info.activeYear + 1}. Se ejecuta en API_CORE y luego en API_LIBRO.
-      </p>
-      <button className="m-btn m-btn--danger m-btn--sm" onClick={() => setClosing(true)}>
-        Cerrar año {info.activeYear}
-      </button>
-      {closing ? <CloseYear year={info.activeYear} onClose={() => setClosing(false)} /> : null}
+      <CierreAnio diags={diag} checkOne={checkOne} />
+      <PasoCurso diags={diag} />
     </section>
-  );
-}
-
-function CloseYear({ year, onClose }: { year: number; onClose: () => void }) {
-  const { call, run } = useApp();
-  const [confirm, setConfirm] = useState('');
-  const [log, setLog] = useState<string[]>([]);
-  const expected = `CERRAR ${year}`;
-  const go = async () => {
-    for (const sv of SERVICES) {
-      setLog((l) => [...l, `${sv}: cerrando…`]);
-      const ok = await run(() => call(sv, 'admin.closeYear', { year, confirm }));
-      setLog((l) => [...l, ok ? `${sv}: listo` : `${sv}: falló (revise y reintente)`]);
-      if (!ok) return;
-    }
-    setLog((l) => [...l, 'Cierre completo. Copie DB_AUDIT del nuevo año a API_LIBRO y API_MATERIAL y recargue la página.']);
-  };
-  return (
-    <Modal title={`Cerrar año ${year}`} onClose={onClose}>
-      <div className="form">
-        <p>Esta acción no se puede deshacer desde la plataforma. Escriba «{expected}» para confirmar.</p>
-        <TextInput label="Confirmación" value={confirm} onChange={setConfirm} />
-        <button className="danger" disabled={confirm !== expected} onClick={() => void go()}>
-          Cerrar año
-        </button>
-        {log.length ? (
-          <ul className="plain">
-            {log.map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </Modal>
   );
 }

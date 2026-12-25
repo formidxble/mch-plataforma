@@ -3,18 +3,21 @@
  * - `course.setPin`: el autor de una reunión (o quien edita fichas) genera un PIN de 6 dígitos con vigencia.
  *   Solo se guarda su HMAC; el PIN se muestra una vez.
  * - `course.checkInPin`: el funcionario autenticado marca su asistencia con el PIN (máx. 5 intentos / 10 min).
- * - `archive.read`: consulta de un año cerrado, con los mismos filtros de alcance y confidencialidad.
+ * - `course.close` / `course.reopen`: cierre y reapertura de una reunión (`reuniones_rules.ts`).
+ * - `archive.read`: consulta de un año cerrado, con los mismos filtros de confidencialidad y el alcance de cursos que la
+ *   persona tenía ese año.
  */
 import { base64urlEncode } from '../../shared/base64url';
 import { ApiError, validation } from '../../shared/errors';
-import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
+import { claimsForYear, hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { ActionContext, ActionDef } from '../../shared/router';
 import type { HeadlessRecord } from '../../shared/sheets_engine';
 import { courseOf, libroRecordFilter } from './policy';
+import { assertAbierta, reunionActions } from './reuniones_rules';
 
 export const PIN_TTL_MINUTES_DEFAULT = 90;
 const MAX_PIN_TRIES = 5;
-const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
+const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences', 'course_sections', 'results'];
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -46,6 +49,8 @@ function findEvent(ctx: ActionContext, id: string): HeadlessRecord {
 
 export function libroActions(): Record<string, ActionDef> {
   return {
+    ...reunionActions(findEvent, courseOf),
+
     'course.setPin': {
       handler(ctx) {
         const u = ctx.user as SessionClaims;
@@ -53,6 +58,7 @@ export function libroActions(): Record<string, ActionDef> {
         const canEdit = isAdmin(u) || ev.author_id === u.sub || hasPerm(u, 'libro.edit_fichas');
         const inScope = u.courses.includes('*') || u.courses.includes(courseOf(ev));
         if (!canEdit || !inScope) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
+        assertAbierta(ev);
         const minutes = Number.isInteger(ctx.payload.minutes) ? Math.min(600, Math.max(5, ctx.payload.minutes as number)) : PIN_TTL_MINUTES_DEFAULT;
         const now = ctx.deps.clock.now();
         // PIN derivado de un HMAC (impredecible sin el secreto): 6 dígitos.
@@ -78,6 +84,7 @@ export function libroActions(): Record<string, ActionDef> {
         if (tries >= MAX_PIN_TRIES) throw new ApiError('RATE_LIMIT', 'Demasiados intentos. Espere unos minutos.');
         for (let attempt = 0; attempt < 2; attempt++) {
           const ev = findEvent(ctx, eventId);
+          assertAbierta(ev);
           const valid = typeof ev.pin_hash === 'string' && Number(ev.pin_expires_at) > ctx.deps.clock.now() && constantEq(ev.pin_hash, pinHash(ctx, ev.id, pin));
           if (!valid) {
             ctx.deps.cache.put(triesKey, String(tries + 1), 600);
@@ -118,7 +125,7 @@ export function libroActions(): Record<string, ActionDef> {
         const book = ctx.openBook('DB_LIBRO', year);
         // Un acuerdo hereda la reserva del registro del que nace: hacen falta los registros aunque no se hayan pedido.
         const res = book.sync({ sinceRev: 0, tables: [...new Set([...(tables as string[]), ...(tables.includes('agreements') ? ['student_events'] : [])])] });
-        const filter = libroRecordFilter(u, (t) => new Map((res.changes[t]?.upserts ?? []).map((r) => [r.id, r])));
+        const filter = libroRecordFilter(claimsForYear(u, year as number, ctx.activeYear()), (t) => new Map((res.changes[t]?.upserts ?? []).map((r) => [r.id, r])));
         const data: Record<string, HeadlessRecord[]> = {};
         for (const t of tables as string[]) {
           data[t] = (res.changes[t]?.upserts ?? [])

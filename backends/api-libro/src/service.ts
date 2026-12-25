@@ -3,11 +3,12 @@ import { adminActions } from '../../shared/admin';
 import { aiActions, mailActions } from '../../shared/ai_mail';
 import type { DriveApi, HttpClient, MailSender } from '../../shared/types';
 import { libroActions } from './actions';
+import { accesoActions } from './entrevistas_rules';
 import { libroFileActions } from './files';
 import { legacyCopyActions } from './legacy';
-import { libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
+import { confidentialAccess, libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
 
-export const LIBRO_VERSION = '0.6.1';
+export const LIBRO_VERSION = '0.7.0';
 
 /** Tablas que admite `admin.importBatch` en API_LIBRO (migración y cargas masivas), además de admin. */
 export const LIBRO_IMPORT_TABLES: Record<string, string[]> = {
@@ -18,6 +19,8 @@ export const LIBRO_IMPORT_TABLES: Record<string, string[]> = {
   grades: ['core.imports'],
   plans: ['core.imports'],
   evidences: ['core.imports'],
+  course_sections: ['core.imports'],
+  results: ['core.imports'],
 };
 
 export function libroService(io: { drive: () => DriveApi; http: () => HttpClient; mail: () => MailSender }) {
@@ -29,6 +32,7 @@ export function libroService(io: { drive: () => DriveApi; http: () => HttpClient
     prepareOps: libroPrepareOps,
     actions: {
       ...libroActions(),
+      ...accesoActions(confidentialAccess),
       ...libroFileActions(io.drive),
       ...aiActions({ perms: ['libro.create_events', 'libro.course_events'], http: io.http }),
       ...mailActions({ perms: ['libro.create_events'], mail: io.mail }),

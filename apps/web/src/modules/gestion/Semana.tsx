@@ -6,6 +6,7 @@
  */
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, CopyCheck, FileText, Mail, Pencil, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
+import { isClosedDate, yearOf } from '../../lib/anios';
 import { repeatedPairs } from '../../lib/choques';
 import { addDays, isoWeekday, mondayOf, todayIso } from '../../lib/dates';
 import { SECTION_LABEL } from '../../lib/detalle';
@@ -14,6 +15,7 @@ import { bulletin, MONTHS, overrideOf, SECTION_IDS, sectionOf, shortName, weekMo
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
@@ -37,6 +39,10 @@ export function readChrono(): boolean {
   }
 }
 
+export const WEEK_TABLES = ['calendar_events', 'weekly_matrix', 'absences', 'school_weeks', 'class_suspensions'];
+/** Lunes a viernes de la semana: cada día usa el libro de su año. */
+export const workWeek = (monday: string): string[] => [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
+
 export function useNames(): Names & { users: Map<string, Rec> } {
   const core = useTables(['users', 'courses', 'spaces']);
   return useMemo(() => {
@@ -51,9 +57,14 @@ export function Semana() {
   const [date, setDate] = useSelectedDay();
   const monday = mondayOf(date);
   const core = useTables(['users', 'courses', 'spaces']);
-  const g = useTables(['calendar_events', 'weekly_matrix', 'absences', 'school_weeks']);
+  const g = useBooks(WEEK_TABLES, workWeek(monday));
   const names = useNames();
-  const editable = can(user, 'core.gestion_edit');
+  const canEdit = can(user, 'core.gestion_edit');
+  /** Los días de un año cerrado solo se consultan. */
+  const dayOpen = (d: string) => canEdit && !isClosedDate(d, g.active);
+  /** Lo que se repite cada semana se guarda en el libro activo: solo se ofrece en días de ese año. */
+  const fixedOpen = (d: string) => canEdit && yearOf(d) === g.active;
+  const editable = workWeek(monday).some(dayOpen);
   const canBirthdays = can(user, 'core.users');
   const [editing, setEditing] = useState(false);
   const [chrono, setChrono] = useState(readChrono);
@@ -98,14 +109,14 @@ export function Semana() {
     setUndo(null);
     await run(() => sync.mutate([{ table, op: 'upsert', id: rec.id, expectedRev: rev, data: rec }]), table === 'calendar_events' ? 'Actividad restaurada.' : 'Cambio deshecho.');
   };
-  const onLine = editable ? (date: string) => (m: Rec) => setFija({ m, date }) : undefined;
+  const onLine = (date: string) => (fixedOpen(date) ? (m: Rec) => setFija({ m, date }) : undefined);
   const weekDates = new Set(model.days.map((d) => d.date));
-  const weekPairs = edit ? repeatedPairs(events.filter((e) => weekDates.has(str(e.date)))) : [];
+  const weekPairs = edit ? repeatedPairs(events.filter((e) => weekDates.has(str(e.date)) && dayOpen(str(e.date)))) : [];
   const dropOn = (day: string, band: Band) => (ev: DragEvent) => {
     ev.preventDefault();
     const e = drag ? byEvent.get(drag) : undefined;
     setDrag(null);
-    if (!e) return;
+    if (!e || !dayOpen(day)) return;
     const cur = sectionOf(e);
     const section = band === 'INFO' ? 'INFO' : band === 'ESTUDIANTES' ? 'ESTUDIANTES' : band === 'FUNCIONARIOS' ? (['UTP', 'PIE', 'COLEGIO', 'EXTERNA'].includes(cur) ? cur : 'UTP') : cur;
     if (str(e.date) === day && section === cur) return;
@@ -114,7 +125,7 @@ export function Semana() {
 
   const tools = (e: Rec) => (
     <div className="evt" onClick={(x) => x.stopPropagation()}>
-      <button type="button" aria-label="Mover al día anterior" title="Día anterior" onClick={() => void save(e, { date: stepWorkday(str(e.date), -1) }, 'Actividad movida.')}>
+      <button type="button" aria-label="Mover al día anterior" title="Día anterior" disabled={!dayOpen(stepWorkday(str(e.date), -1))} onClick={() => void save(e, { date: stepWorkday(str(e.date), -1) }, 'Actividad movida.')}>
         <ChevronLeft size={13} aria-hidden="true" />
       </button>
       <button type="button" aria-label="Mover al día siguiente" title="Día siguiente" onClick={() => void save(e, { date: stepWorkday(str(e.date), 1) }, 'Actividad movida.')}>
@@ -142,9 +153,9 @@ export function Semana() {
       fixed={fixed}
       names={names}
       dup={edit && model.duplicates.has(e.id)}
-      tools={edit ? tools(e) : undefined}
-      onOpen={editable ? () => setForm({ record: e, defaults: { date: str(e.date) } }) : undefined}
-      draggable={editable}
+      tools={edit && dayOpen(str(e.date)) ? tools(e) : undefined}
+      onOpen={dayOpen(str(e.date)) ? () => setForm({ record: e, defaults: { date: str(e.date) } }) : undefined}
+      draggable={dayOpen(str(e.date))}
       onDragStart={(x) => {
         x.dataTransfer.effectAllowed = 'move';
         x.dataTransfer.setData('text/plain', e.id);
@@ -162,7 +173,7 @@ export function Semana() {
           {d.info.map((e) => card(e, null))}
           <BirthdayCard list={d.birthdays} onPick={pickBirthday} />
           {d.chrono.map((b, n) => (
-            <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine?.(d.date)} />
+            <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine(d.date)} />
           ))}
         </>
       );
@@ -174,14 +185,14 @@ export function Semana() {
         </>
       );
     else if (band === 'ESTUDIANTES') body = d.students.map((e) => card(e, null));
-    else if (band === 'FUNCIONARIOS') body = d.staff.map((b, n) => <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine?.(d.date)} />);
-    else body = <RoutineCard kind={band === 'REF' ? 'ref' : 'tal'} items={band === 'REF' ? d.ref : d.tal} names={names} onLine={onLine?.(d.date)} />;
+    else if (band === 'FUNCIONARIOS') body = d.staff.map((b, n) => <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine(d.date)} />);
+    else body = <RoutineCard kind={band === 'REF' ? 'ref' : 'tal'} items={band === 'REF' ? d.ref : d.tal} names={names} onLine={onLine(d.date)} />;
     const fixedRow = band === 'REF' || band === 'TAL';
-    const showAdd = editable && (fixedRow ? band === 'TAL' : band !== 'INFO' || edit);
+    const showAdd = fixedRow ? band === 'TAL' && fixedOpen(d.date) : dayOpen(d.date) && (band !== 'INFO' || edit);
     return (
       <div
         key={`${band}-${d.date}`}
-        className={`wk-cell${band === 'INFO' ? ' fila-info' : ''}${fixedRow ? ` fila-tal fila-${band.toLowerCase()}` : ''}${band === 'CRONO' ? ' fila-crono' : ''}${i === 4 ? ' u' : ''}${drag && !fixedRow ? ' drop' : ''}`}
+        className={`wk-cell${band === 'INFO' ? ' fila-info' : ''}${fixedRow ? ` fila-tal fila-${band.toLowerCase()}` : ''}${band === 'CRONO' ? ' fila-crono' : ''}${i === 4 ? ' u' : ''}${drag && !fixedRow && dayOpen(d.date) ? ' drop' : ''}`}
         onDragOver={fixedRow || !drag ? undefined : (x) => x.preventDefault()}
         onDrop={fixedRow ? undefined : dropOn(d.date, band)}
       >
@@ -217,6 +228,7 @@ export function Semana() {
     <section className="page semana-pg">
       <DayBar date={date} onChange={setDate} weeks={g.data.school_weeks ?? []} />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g} />
       <div className="phead">
         <div>
           <h1>{model.title}</h1>
@@ -247,7 +259,7 @@ export function Semana() {
           <button type="button" className="btn" onClick={() => navigate(`/semana/hoja/${monday}`)}>
             <FileText size={15} aria-hidden="true" /> PDF carta
           </button>
-          <button type="button" className="btn dark" onClick={() => setShowBulletin(true)}>
+          <button type="button" className="btn dark" disabled={!g.ready} onClick={() => setShowBulletin(true)}>
             <Mail size={15} aria-hidden="true" /> Boletín del viernes
           </button>
         </div>
@@ -282,7 +294,7 @@ export function Semana() {
           ) : null}
         </div>
       ) : null}
-      <div className={`card nopad semana${edit ? ' editing' : ''}${chrono ? ' crono' : ''}`}>
+      {g.ready ? <div className={`card nopad semana${edit ? ' editing' : ''}${chrono ? ' crono' : ''}`}>
         <div className="wk2">
           {days.map((d, i) => (
             <button
@@ -315,7 +327,7 @@ export function Semana() {
             </>
           )}
         </div>
-      </div>
+      </div> : null}
       <Legend items={LEGEND} />
       {undo ? (
         <div className="undo-bar" role="status">

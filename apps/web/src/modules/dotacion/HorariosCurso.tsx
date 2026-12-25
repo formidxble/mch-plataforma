@@ -1,8 +1,8 @@
 /**
  * Horarios por curso: grilla de la jornada, asignaciones por ubicar (la grilla muestra dónde caben y por qué no),
- * mover, fijar o quitar bloques, bloques sin clases, generación automática y Excel.
+ * mover, fijar o quitar bloques, bloques sin clases, generación automática, Excel y publicación al horario de Actividades.
  */
-import { ChevronLeft, ChevronRight, Eraser, FileSpreadsheet, Lock, Sparkles, SquareSlash, WandSparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eraser, FileSpreadsheet, Lock, Send, Sparkles, SquareSlash, WandSparkles } from 'lucide-react';
 import { useMemo, useState, type CSSProperties } from 'react';
 import type { ImportPlan } from '../../lib/cargas';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
@@ -15,6 +15,7 @@ import { Modal, Status } from '../../ui/kit';
 import { borrarSesionOp, fileName, horarioCtx, sesionOp, useCambiarSesiones } from './cargaParts';
 import { FileButton, ImportDialog, planDeArchivo } from './Importar';
 import { Chip, MantPage, Note } from './parts';
+import { PublicarHorario } from './PublicarHorario';
 import { teacherName, useStaffing, type Staffing } from './useStaffing';
 
 const CURSO_KEY = 'mch.mant.curso';
@@ -39,6 +40,7 @@ export function HorariosCurso() {
   const [editSin, setEditSin] = useState(false);
   const [bloque, setBloque] = useState<Sesion | null>(null);
   const [generar, setGenerar] = useState(false);
+  const [publicar, setPublicar] = useState(false);
   const [plan2, setPlan2] = useState<ImportPlan | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -125,6 +127,9 @@ export function HorariosCurso() {
         </button>
         <button className="m-btn m-btn--primary" onClick={() => excel(true)} disabled={!curso}>
           <FileSpreadsheet size={16} aria-hidden="true" /> Excel Oficial
+        </button>
+        <button className="m-btn" onClick={() => setPublicar(true)} disabled={!curso}>
+          <Send size={16} aria-hidden="true" /> Simular y publicar…
         </button>
       </div>
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
@@ -298,6 +303,7 @@ export function HorariosCurso() {
         />
       ) : null}
       {generar && curso ? <GenerarDialog s={s} curso={curso} onClose={() => setGenerar(false)} /> : null}
+      {publicar ? <PublicarHorario s={s} onClose={() => setPublicar(false)} /> : null}
       {plan2 ? <ImportDialog title="Importar horarios por curso" plan={plan2} onClose={() => setPlan2(null)} /> : null}
     </MantPage>
   );

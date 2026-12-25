@@ -4,6 +4,7 @@
  */
 import { ArrowDown, ArrowUp, ArrowUpRight, Check, LayoutGrid, MapPin, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { isClosedDate } from '../../lib/anios';
 import { BLOQUES, toMin } from '../../lib/cobertura';
 import { formatDate, todayIso } from '../../lib/dates';
 import { buildingLabel, buildingsOf, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, ownFields, type SpaceData, weekOf } from '../../lib/horarios';
@@ -11,6 +12,7 @@ import { can } from '../../lib/nav';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Check as CheckBox, Modal, Select, Status, TextInput } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
@@ -18,11 +20,13 @@ import { PHead, Pill } from './PHead';
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
 
+const TABLES = ['space_bookings', 'schedule_blocks', 'weekly_matrix', 'calendar_events'];
+
 export function Espacios() {
   const { user, sync, run } = useApp();
   const core = useTables(['spaces', 'users', 'courses']);
-  const g = useTables(['space_bookings', 'schedule_blocks', 'weekly_matrix', 'calendar_events']);
   const [date] = useSelectedDay();
+  const g = useBooks(TABLES, weekOf(date));
   const spaces = (core.data.spaces ?? []).filter((x) => !x.deleted_at);
   const buildings = buildingsOf(spaces).filter(([k], i) => i < 4 || spaces.some((x) => str(x.edificio) === k));
   const [building, setBuilding] = useState<string | null>(() => {
@@ -86,6 +90,7 @@ export function Espacios() {
         }
       />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g} />
       <div className="pills scroll" role="group" aria-label="Edificio">
         {buildings.map(([k, label]) => (
           <Pill key={k} on={k === current} onClick={() => pick(k)} count={spaces.filter((x) => str(x.edificio) === k).length}>
@@ -114,7 +119,7 @@ export function Espacios() {
             ))}
           </ol>
         </div>
-      ) : (
+      ) : !g.ready ? null : (
         <div className="esp-grid">
           {list.map((s) => {
             const n = occupancy(s.id, data, monday).size;
@@ -152,7 +157,7 @@ export function Espacios() {
 }
 
 function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec; data: SpaceData; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
-  const { user, sync, run } = useApp();
+  const { user, info, sync, run } = useApp();
   const [booking, setBooking] = useState(false);
   const occ = occupancy(space.id, data, monday);
   const days = weekOf(monday);
@@ -191,7 +196,7 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
                     </b>{' '}
                     {[str(courses.get(str(b.course_id))?.name), str(b.group), str(b.activity)].filter(Boolean).join(' · ')} <span className="muted sm">{shortName(users.get(str(b.user_id)))}</span>
                   </span>
-                  {b.user_id === user.id || gestion ? (
+                  {(b.user_id === user.id || gestion) && !isClosedDate(str(b.date), info.activeYear) ? (
                     <button className="btn sm" onClick={() => cancel(b)}>
                       Cancelar
                     </button>
@@ -246,11 +251,13 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
 }
 
 function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: string; date: string; bookings: Rec[]; courses: Rec[]; onClose: () => void }) {
-  const { user, sync, run } = useApp();
-  const [f, setF] = useState({ date: date < todayIso() ? todayIso() : date, start: '08:00', end: '09:30', course_id: '', activity: '' });
+  const { user, info, sync, run } = useApp();
+  const first = date < todayIso() ? todayIso() : date;
+  const [f, setF] = useState({ date: isClosedDate(first, info.activeYear) ? `${info.activeYear}-01-01` : first, start: '08:00', end: '09:30', course_id: '', activity: '' });
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const clash = bookings.find((b) => b.space_id === spaceId && b.date === f.date && overlaps(f, { start: str(b.start), end: str(b.end) }));
-  const valid = toMin(f.start) < toMin(f.end) && !clash;
+  const closed = isClosedDate(f.date, info.activeYear);
+  const valid = toMin(f.start) < toMin(f.end) && !clash && !closed;
   const save = async () => {
     if (!valid) return;
     const ok = await run(() => sync.mutate([{ table: 'space_bookings', op: 'upsert', id: newId('res_'), expectedRev: 0, data: { ...f, space_id: spaceId, user_id: user.id } }]), 'Reserva registrada.');
@@ -259,7 +266,7 @@ function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: s
   return (
     <Modal title="Reservar espacio" onClose={onClose}>
       <div className="form">
-        <TextInput label="Fecha" type="date" value={f.date} onChange={set('date')} hint={formatDate(f.date, true)} />
+        <TextInput label="Fecha" type="date" value={f.date} onChange={set('date')} hint={formatDate(f.date, true)} error={closed ? `${f.date.slice(0, 4)} ya está cerrado` : undefined} />
         <div className="row">
           <TextInput label="Inicio" type="time" value={f.start} onChange={set('start')} />
           <TextInput label="Término" type="time" value={f.end} onChange={set('end')} error={toMin(f.start) >= toMin(f.end) ? 'Debe ser posterior' : undefined} />

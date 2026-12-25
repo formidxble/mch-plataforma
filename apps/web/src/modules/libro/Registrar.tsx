@@ -4,6 +4,7 @@ import { formatDate, isoWeekday, longDate, todayIso } from '../../lib/dates';
 import { areaLabel, areasFor, kindLabel, kindsFor } from '../../lib/eventForm';
 import { attendanceDayOps, dayStatus, findAttendance, nursingStats, QUICK_KINDS, quickEventOps, registrarTabs, type AttStatus, type QuickKind, type RegistrarTab } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
+import { estaActivo } from '../../lib/pasoCurso';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
 import { match, navigate } from '../../ui/router';
@@ -42,7 +43,7 @@ function useMyCourses(): Rec[] {
 
 function useCourseStudents(courseId: string): { list: Rec[]; loading: boolean } {
   const t = useTables(['students']);
-  const list = (t.data.students ?? []).filter((x) => x.course_id === courseId && x.status !== 'retirado').sort((a, b) => studentName(a).localeCompare(studentName(b)));
+  const list = (t.data.students ?? []).filter((x) => x.course_id === courseId && estaActivo(x)).sort((a, b) => studentName(a).localeCompare(studentName(b)));
   return { list, loading: t.loading };
 }
 

@@ -64,7 +64,7 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
 };
 
 /** Perfiles para los que `assigned_courses` vacío significa todo el establecimiento. */
-const SCHOOL_WIDE: ReadonlySet<Role> = new Set<Role>(['admin', 'directivo_utp', 'convivencia', 'paradocente']);
+const SCHOOL_WIDE: ReadonlySet<Role> = new Set<Role>(['admin', 'directivo_utp', 'convivencia', 'paradocente', 'asistente_enfermeria']);
 
 export function isRole(v: unknown): v is Role {
   return typeof v === 'string' && (ROLES as readonly string[]).includes(v);

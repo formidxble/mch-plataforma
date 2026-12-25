@@ -21,7 +21,7 @@ import { Pme } from '../modules/gestion/Pme';
 import { Semana } from '../modules/gestion/Semana';
 import { SinClases } from '../modules/gestion/SinClases';
 import { useMaterialBadges } from '../modules/material/navBadges';
-import { useApp } from './context';
+import { useApp, useTables } from './context';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal } from './kit';
 import { match, navigate, useRoute } from './router';
@@ -52,7 +52,8 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;
   if (path === '/sin-clases' && allowed('/sin-clases')) return <SinClases />;
   // `/personal` y `/permisos` quedan como alias de las direcciones anteriores.
-  if ((path === '/datos' || path === '/personal') && allowed('/datos')) return <Datos />;
+  if ((path === '/datos' || path === '/personal') && allowed('/datos')) return <Datos key="datos" />;
+  if (path === '/preparar-anio' && allowed('/datos')) return <Datos key="preparar" inicial="preparar" />;
   if (path === '/revision-datos' && allowed('/revision-datos')) return <RevisionDatos />;
   if (path === '/permisos-adm' || path === '/permisos') return profile === 'docente' ? <PermisoDocente /> : <PermisosAdm />;
   if (path === '/licencias' && allowed('/licencias')) return <Licencias />;
@@ -67,6 +68,8 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
   if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;
   if ((path === '/libro/panel' && allowed('/libro/panel')) || (path === '/acuerdos' && allowed('/acuerdos'))) return <Libro path={path} />;
+  // Áreas del Libro: «/libro/<área>» y sus subrutas; el permiso es el del ítem del menú.
+  if (path.startsWith('/libro/') && items.some((i) => i.app === 'libro' && (path === i.path || path.startsWith(`${i.path}/`)) && i.path !== '/libro')) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;
   if ((path === '/estudiantes' && allowed('/estudiantes')) || (match('/estudiantes/:id', path) && (allowed('/estudiantes') || allowed('/cursos')))) return <Libro path={path} />;
   // Clases y Material: cada ítem del menú abre su vista (el permiso lo decide `allowed`).
@@ -268,7 +271,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                     <div className="side-saved">
                       <Cloud size={15} aria-hidden="true" />
                       <span className="side-label">
-                        <strong>Guardado en la plataforma · {info.activeYear + 1}</strong>
+                        <strong>
+                          Guardado en la plataforma · <AnioDotacion />
+                        </strong>
                         <small>Uso interno de UTP. Los datos se guardan en la base de la plataforma, con su sesión.</small>
                       </span>
                     </div>
@@ -386,4 +391,12 @@ function Palette({ items, onClose }: { items: NavItem[]; onClose: () => void }) 
       </ul>
     </Modal>
   );
+}
+
+/** Año de la dotación: el último planificado. Tras el cierre coincide con el año activo hasta que se prepare el siguiente. */
+function AnioDotacion() {
+  const { info } = useApp();
+  const t = useTables(['staffing_config']);
+  const years = (t.data.staffing_config ?? []).map((c) => Number(c.anio)).filter(Number.isInteger);
+  return <>{years.length ? Math.max(...years) : info.activeYear + 1}</>;
 }

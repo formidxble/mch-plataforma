@@ -1,0 +1,169 @@
+.gra {
+  margin: 0;
+}
+.gra figcaption {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gra-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: #475569;
+}
+.gra-leyenda i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.gra-cols {
+  display: flex;
+  gap: 6px;
+  height: 180px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gra-cols li {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  outline: none;
+}
+.gra-n {
+  height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gra-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  gap: 2px;
+  width: min(30px, 100%);
+  border-bottom: 1px solid var(--line-strong);
+}
+.gra-col i {
+  display: block;
+  min-height: 3px;
+  flex: none;
+}
+.gra-col i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.gra-x {
+  height: 18px;
+  padding-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.gra-cols li:hover .gra-col i,
+.gra-cols li:focus .gra-col i {
+  filter: brightness(1.1);
+}
+.gra-cols li:hover::after,
+.gra-cols li:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% - 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 190px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.gra-cols li:first-child::after,
+.gra-cols li:nth-child(2)::after {
+  left: 0;
+  transform: none;
+}
+.gra-cols li:last-child::after,
+.gra-cols li:nth-last-child(2)::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.gra-barras {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.gra-barras li {
+  display: grid;
+  grid-template-columns: minmax(90px, 32%) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.gra-barras strong {
+  min-width: 26px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.gra-riel i {
+  display: block;
+  height: 12px;
+  min-width: 3px;
+  border-radius: 0 4px 4px 0;
+}
+.gra-pct {
+  position: relative;
+  display: flex;
+  height: 9px;
+  min-width: 90px;
+  border-radius: 5px;
+  background: var(--hover);
+}
+.gra-pct i {
+  height: 100%;
+}
+.gra-pct .real {
+  background: var(--navy);
+  border-radius: 5px 0 0 5px;
+}
+.gra-pct .just {
+  background: #9db9d8;
+  box-shadow: inset 2px 0 0 #fff;
+}
+.gra-pct b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+}
+@media print {
+  .gra i,
+  .gra-pct,
+  .gra-pct * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .gra {
+    break-inside: avoid;
+  }
+}

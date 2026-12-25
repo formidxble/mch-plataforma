@@ -1,6 +1,6 @@
 /**
- * Conteos del menú de Clases y Material, como en la plataforma publicada: material por ciclo, «Pronto» en
- * Resultados DIA, documentos con errores en Revisión docente, reubicaciones y materiales en Mi planificación.
+ * Conteos del menú de Clases y Material, como en la plataforma publicada: material por ciclo,
+ * documentos con errores en Revisión docente, reubicaciones y materiales en Mi planificación.
  * Solo sincroniza mientras se mira esa aplicación (las tablas ya están en la caché local).
  */
 import { useMemo } from 'react';
@@ -30,7 +30,7 @@ export function useMaterialBadges(enabled: boolean, user: SessionUser): Record<s
   const reviews = revs.data.material_reviews;
   return useMemo(() => {
     if (!enabled) return {};
-    const out: Record<string, NavBadge | undefined> = { pronto: { text: 'Pronto', tone: 'soon' } };
+    const out: Record<string, NavBadge | undefined> = {};
     if (plan.items.length) out.plan = { text: String(plan.items.length), tone: 'ok' };
     if (viewer && all?.length) {
       const pub = all.filter(isPublished);

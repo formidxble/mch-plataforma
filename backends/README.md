@@ -45,7 +45,7 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
 1. Subir el código: `npm run push:gas` (corre `check` y luego `clasp push -f` en los 3 proyectos).
 2. En cada proyecto, **Configuración del proyecto → Propiedades del script**:
    - `JWT_SECRET`: el mismo valor aleatorio (≥ 32 caracteres) en los 3 backends. Generarlo en el Mac con `openssl rand -base64 48 | pbcopy` y pegarlo; nunca guardarlo en el repo ni en chats.
-   - `ACTIVE_YEAR` (opcional): año escolar activo; por defecto, el año actual en Chile.
+   - `ACTIVE_YEAR`: año escolar activo. Conviene fijarla en los 3 proyectos; el cierre de año la actualiza. Sin ella se usa el último año, no posterior al actual en Chile, cuyos libros existan.
    - `HEADLESS_FOLDER_ID` (opcional): carpeta restringida de Drive donde quedan los libros.
    - `BACKUP_FOLDER_ID`: carpeta restringida de Drive para los respaldos diarios (los 3 backends). `BACKUP_RETENTION_DAYS` (opcional, 30).
    - Solo en `api-core`:
@@ -70,6 +70,14 @@ Permisos (`oauthScopes`): `spreadsheets`, `drive` y `script.external_request` (l
 
 ## Cierre de año
 
-1. Respaldo y cierre en cada backend con libros anuales: `admin.closeYear` con `{ "year": AAAA, "confirm": "CERRAR AAAA" }` en `api-core` (congela `DB_GESTION_AAAA`, crea `DB_GESTION_AAAA+1` y `DB_AUDIT_AAAA+1`) y en `api-libro` (congela `DB_LIBRO_AAAA`, crea `DB_LIBRO_AAAA+1`). En `api-material` solo cambia el año activo.
-2. Copiar la nueva propiedad `DB_AUDIT_<AAAA+1>_ID` de `api-core` a `api-libro` y `api-material`, y fijar `ACTIVE_YEAR` en `api-material`.
-3. Promover estudiantes con `admin.promoteStudents` en `api-core` (repetir hasta `remaining: 0`).
+Se hace en la plataforma, en **Mantenimiento → Año, respaldo y plataforma**, desde diciembre. Los 3 backends deben tener publicada la misma versión.
+
+1. **Antes:** presionar «Revisar de nuevo». Cada servicio debe responder, sin avisos de `BACKUP_FOLDER_ID` ni de `ACTIVE_YEAR` sin fijar. Avisar que nadie registre mientras dura.
+2. **«Cerrar año AAAA»** y escribir `CERRAR AAAA`. Se cierra API_LIBRO, luego API_MATERIAL y al final API_CORE, que es el año que ve la plataforma.
+3. **Bitácora:** copiar en Apps Script el valor de `DB_AUDIT_<AAAA+1>_ID` de `api-core` a `api-libro` y `api-material`, antes del 1 de enero. No hay que publicar. «Revisar de nuevo» debe mostrarla «configurada». Mientras falte, la bitácora sigue en la del año anterior.
+4. **Recargar** la plataforma. Todas las personas deben salir y volver a ingresar.
+5. **Paso de curso:** en la misma pantalla, cuando estén las decisiones. Se puede hacer por cursos y en días distintos.
+
+**Si se corta:** volver a la pantalla y presionar «Completar cierre de AAAA» (o «Reanudar»). Se hace solo lo que falta. Si un servicio aparece «cerrándose ahora», esperar hasta 7 minutos y volver a revisar.
+
+**Volver atrás (último recurso, el mismo día):** con la cuenta institucional, ejecutar `reabrirAnio` desde el editor de Apps Script en los 3 proyectos. Reabre el año cerrado y vuelve `ACTIVE_YEAR` atrás; no borra nada, y los libros nuevos se reutilizan al cerrar otra vez. Se niega, sin cambiar nada, si ya hay registros en el año nuevo o estudiantes con el paso de curso hecho. No editar `_meta` a mano: su caché dura 6 horas y el cambio no se aplicaría.

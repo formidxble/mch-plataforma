@@ -3,18 +3,19 @@
  * - `admin.audit`: lectura paginada de `DB_AUDIT_<AAAA>.audit_log`, de lo más reciente a lo más antiguo.
  * - `admin.accessSummary`: tabla `user_access_summary` (último ingreso, conteo, último rechazo).
  * - `files.quota` y `files.quotaCheck`: nivel de cuota de Drive; la verificación diaria avisa por correo a los admins.
- * - `admin.promoteStudents`: promoción de estudiantes al nuevo año según un mapa de cursos explícito.
+ * - `admin.promoteStudents` y `admin.correctPromotion`: paso de curso al año nuevo (`promotion.ts`).
  */
 import { columnLetter, quoteSheet } from '../../shared/a1';
 import { quotaStatus, DEFAULT_THRESHOLDS, type StorageThresholds } from '../../shared/drive_v3';
 import { ApiError, validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { ActionContext, ActionDef } from '../../shared/router';
-import { santiagoYear } from '../../shared/router';
+import { currentAuditBook, santiagoYear } from '../../shared/school_year';
 import { bookPropertyKey } from '../../shared/schema';
-import { ENGINE_LIMITS, type MutateOp } from '../../shared/sheets_engine';
+import { ENGINE_LIMITS } from '../../shared/sheets_engine';
 import type { CellValue, DriveApi, MailSender } from '../../shared/types';
 import { readVariables } from './gestion';
+import { promotionActions } from './promotion';
 
 const MAX_PAGE = 500;
 
@@ -26,7 +27,7 @@ function requireAny(u: SessionClaims | null, perms: string[]): SessionClaims {
 function auditBookId(ctx: Pick<ActionContext, 'deps' | 'schema'>, year?: number): string | null {
   const book = ctx.schema.books.DB_AUDIT;
   if (!book) return null;
-  return ctx.deps.props.get(bookPropertyKey(book, year ?? santiagoYear(ctx.deps.clock.now())));
+  return year === undefined ? (currentAuditBook(ctx.deps.props, ctx.schema, ctx.deps.clock.now())?.id ?? null) : ctx.deps.props.get(bookPropertyKey(book, year));
 }
 
 function rowsToObjects(columns: string[], rows: CellValue[][]): Record<string, CellValue>[] {
@@ -87,7 +88,8 @@ export function coreAdminActions(deps: { drive: () => DriveApi; mail: () => Mail
     'admin.audit': {
       handler(ctx) {
         requireAny(ctx.user, ['core.audit']);
-        const year = ctx.payload.year === undefined ? santiagoYear(ctx.deps.clock.now()) : ctx.payload.year;
+        const now = ctx.deps.clock.now();
+        const year = ctx.payload.year ?? currentAuditBook(ctx.deps.props, ctx.schema, now)?.year ?? santiagoYear(now);
         if (!Number.isInteger(year)) throw validation('year inválido');
         const id = auditBookId(ctx, year as number);
         if (!id) throw validation(`No existe la bitácora del año ${String(year)}`);
@@ -151,44 +153,6 @@ export function coreAdminActions(deps: { drive: () => DriveApi; mail: () => Mail
       },
     },
 
-    'admin.promoteStudents': {
-      handler(ctx) {
-        const u = requireAny(ctx.user, ['core.year_close', 'core.imports']);
-        const mapping = ctx.payload.mapping;
-        const toYear = ctx.payload.toYear;
-        if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) throw validation('mapping debe ser un objeto curso → curso | "egresado"');
-        if (!Number.isInteger(toYear)) throw validation('toYear es obligatorio');
-        const map = mapping as Record<string, unknown>;
-        for (const [from, to] of Object.entries(map)) {
-          if (!/^crs_/.test(from) || typeof to !== 'string' || !(to === 'egresado' || /^crs_/.test(to))) throw validation(`Mapa inválido en ${from}`);
-        }
-        const book = ctx.openBook('DB_CORE');
-        const students = book.sync({ sinceRev: 0, tables: ['students'] }).changes.students?.upserts ?? [];
-        // `promoted_year` evita promover dos veces (y cascadas 1°→2°→3° al repetir la llamada).
-        const pending = students.filter((s) => typeof s.course_id === 'string' && map[s.course_id] !== undefined && s.promoted_year !== toYear && s.status !== 'egresado');
-        const batch = pending.slice(0, ENGINE_LIMITS.maxOpsPerBatch);
-        if (batch.length === 0) return { ok: true, data: { promoted: 0, remaining: 0 } };
-        const ops: MutateOp[] = batch.map((s) => {
-          const to = map[s.course_id as string] as string;
-          const history = Array.isArray(s.historial_cursos) ? s.historial_cursos : [];
-          return {
-            table: 'students',
-            op: 'upsert',
-            id: s.id,
-            expectedRev: s.rev,
-            data: {
-              ...s,
-              course_id: to === 'egresado' ? s.course_id : to,
-              status: to === 'egresado' ? 'egresado' : s.status,
-              promoted_year: toYear,
-              historial_cursos: [...history, { anio: (toYear as number) - 1, curso: s.course_id, situacion: to === 'egresado' ? 'egresado' : 'promovido' }],
-            },
-          };
-        });
-        const res = book.mutate(ops, { userId: u.sub });
-        ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.promoteStudents', table: 'students', record_id: '', summary: `promovidos=${ops.length} año=${String(toYear)}` }]);
-        return { ok: true, rev: res.rev, data: { promoted: ops.length, remaining: pending.length - batch.length } };
-      },
-    },
+    ...promotionActions((u) => requireAny(u, ['core.year_close', 'core.imports'])),
   };
 }

@@ -30,6 +30,7 @@ import {
   type TipoId,
 } from '../../lib/libroRegistro';
 import { can } from '../../lib/nav';
+import { estaActivo } from '../../lib/pasoCurso';
 import { onPrimaryAction } from '../../lib/primaryAction';
 import { displayName } from '../../lib/session';
 import { newId, type Rec } from '../../lib/sync';
@@ -103,7 +104,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
   const att = useTables(['attendance'], { enabled: can(user, 'libro.attendance_edit') });
   const evid = useTables(['evidences'], { enabled: editando });
   const adjuntosPrevios = useMemo(() => (registro ? (evid.data.evidences ?? []).filter((x) => x.event_id === registro.id) : []), [evid.data.evidences, registro]);
-  const students = useMemo(() => (studentsT.data.students ?? []).filter((x) => x.status !== 'retirado' && (user.courses.includes('*') || user.courses.includes(str(x.course_id)))), [studentsT.data.students, user.courses]);
+  const students = useMemo(() => (studentsT.data.students ?? []).filter((x) => estaActivo(x) && (user.courses.includes('*') || user.courses.includes(str(x.course_id)))), [studentsT.data.students, user.courses]);
   const porId = useMemo(() => byId(studentsT.data.students ?? []), [studentsT.data.students]);
   const courses = useMemo(
     () => (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (user.courses.includes('*') || user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name))),

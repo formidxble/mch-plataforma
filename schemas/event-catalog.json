@@ -123,6 +123,13 @@
         "requiredFields": ["title", "resoluciones"],
         "optionalFlags": ["asistencia_pin", "tiene_acuerdos", "adjuntar_archivo", "sintesis_ia"]
       },
+      "repitencia": {
+        "label": "Estudiantes que repiten",
+        "areas": ["utp", "direccion"],
+        "requiredFields": [],
+        "optionalFlags": [],
+        "ownScreen": true
+      },
       "acta_curso": {
         "label": "Acta de curso",
         "areas": ["docente", "utp", "convivencia", "inspectoria", "direccion"],

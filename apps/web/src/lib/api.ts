@@ -81,7 +81,7 @@ export function friendlyError(err: unknown): string {
     case 'FORBIDDEN':
       return 'No tiene permiso para esta acción.';
     case 'READONLY_ARCHIVE':
-      return 'Este año escolar está cerrado y es solo de consulta.';
+      return 'Este año escolar está cerrado y es solo de consulta. Si ya empezó el año nuevo, recargue la página para trabajar en él.';
     case 'QUOTA_BLOCKED':
       return 'Las subidas de archivos están pausadas por falta de espacio en Drive. Los registros de texto siguen funcionando.';
     case 'RATE_LIMIT':

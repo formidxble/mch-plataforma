@@ -1,0 +1,371 @@
+.asis-solo-impresion {
+  display: none;
+}
+.asis-nowrap {
+  white-space: nowrap;
+}
+a.lib-btn {
+  text-decoration: none;
+}
+.asis-titulo {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.row:has(> .asis-titulo) {
+  margin-bottom: 0.85rem;
+}
+.asis-pie-barra {
+  margin: 8px 0 18px;
+}
+.asis-elegido {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--h-input);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--soft);
+}
+.asis-buscar {
+  position: relative;
+}
+.asis-buscar input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+.asis-archivo {
+  position: relative;
+  cursor: pointer;
+}
+.asis-archivo input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.asis-archivo:focus-within {
+  box-shadow: var(--focus);
+}
+.asis-cert {
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.asis-cert legend {
+  max-width: 100%;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.asis-plegable {
+  margin-bottom: 1rem;
+  padding: 12px 18px;
+}
+.asis-plegable summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy);
+}
+.asis-plegable[open] summary {
+  margin-bottom: 12px;
+}
+.asis-dias {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  max-height: 300px;
+  overflow: auto;
+}
+.asis-declarar {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.asis-carga .form {
+  margin-top: 14px;
+}
+
+/* Planilla */
+.asis-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.asis-pinceles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.asis-pincel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.asis-pincel.on {
+  border-color: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--navy);
+}
+.asis-guardar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.asis-m {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.asis-m.m-P {
+  color: #166534;
+}
+.asis-m.m-A {
+  background: #fde4e2;
+  color: #9b2c26;
+}
+.asis-m.m-T {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.asis-m.m-J {
+  background: #dce8f5;
+  color: #27527f;
+}
+.asis-m.m-S {
+  background: #fbeecb;
+  color: #7a5605;
+}
+.asis-m.m-x {
+  background: var(--soft);
+  color: var(--muted);
+}
+.asis-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem;
+}
+.asis-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.asis-grid th,
+.asis-grid td {
+  height: 32px;
+  min-width: 26px;
+  padding: 0 1px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  background: #fff;
+}
+.asis-grid thead th {
+  height: 40px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  background: var(--soft);
+}
+.asis-grid thead small {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+}
+.asis-grid thead button {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+.asis-grid thead button:hover {
+  background: var(--hover);
+}
+.asis-grid .nom {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 172px;
+  max-width: 230px;
+  padding: 0 10px 0 0;
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.asis-grid tbody .nom a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.asis-grid tbody .nom a:hover {
+  text-decoration: underline;
+}
+.asis-grid thead .nom {
+  padding-left: 8px;
+}
+.asis-grid .sin {
+  background: #f3f5f8;
+  color: #94a3b8;
+}
+.asis-grid .lunes {
+  border-left: 1px solid var(--line-strong);
+}
+.asis-grid .hoy {
+  color: var(--navy);
+  box-shadow: inset 0 -2px 0 var(--navy);
+}
+.asis-grid td.act {
+  cursor: pointer;
+}
+.asis-grid td.act:hover {
+  background: var(--soft);
+}
+.asis-grid td:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: -2px;
+}
+.asis-grid td.sucio {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.asis-grid .tot {
+  min-width: 32px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.asis-grid tbody td.tot:nth-last-of-type(1) {
+  color: #475569;
+}
+
+@media (max-width: 760px) {
+  .asis-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .asis-stats .stat {
+    padding: 0.7rem 0.8rem;
+  }
+  .asis-stats .stat strong {
+    font-size: 1.45rem;
+  }
+  .asis-grid td {
+    height: 40px;
+    min-width: 38px;
+  }
+  .asis-grid .nom {
+    min-width: 128px;
+    max-width: 128px;
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .asis-pincel {
+    min-height: 40px;
+  }
+  .asis-guardar {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@page asistencia-mes {
+  size: letter landscape;
+  margin: 10mm;
+}
+@media print {
+  .asis-np,
+  .asis-plegable,
+  .asis-carga {
+    display: none !important;
+  }
+  .asis-solo-impresion {
+    display: block;
+  }
+  .page:has(.asis-planilla-hoja) > .page-head {
+    display: none;
+  }
+  .asis-planilla-hoja {
+    page: asistencia-mes;
+  }
+  .asis-card {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    break-inside: auto;
+  }
+  .asis-scroll {
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+  .asis-grid {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7.5pt;
+  }
+  .asis-grid thead {
+    display: table-header-group;
+  }
+  .asis-grid thead button {
+    display: inline !important;
+    min-height: 0;
+  }
+  .asis-grid th,
+  .asis-grid td,
+  .asis-grid .tot {
+    position: static;
+    height: 13pt;
+    min-width: 0;
+    padding: 0 1pt;
+    border: 0.5pt solid #94a3b8;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .asis-grid .nom {
+    min-width: 0;
+    max-width: none;
+    font-size: 7.5pt;
+  }
+  .asis-grid a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .asis-grid tr {
+    break-inside: avoid;
+  }
+  .asis-m {
+    width: auto;
+    height: auto;
+    font-size: 7.5pt;
+    background: none !important;
+  }
+}
