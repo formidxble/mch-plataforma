@@ -17,7 +17,7 @@ import { navigate } from '../../../../ui/router';
 import { Check, Empty, Page, Select, Status, TextInput } from '../../ui';
 import { Pestanas } from '../cartas/comun';
 import { Anios } from '../reuniones';
-import { cursosDe, ElegirCursos } from './alcance';
+import { cursosDe, ElegirCursos, puedeAbrir } from './alcance';
 import { useFuentes } from './datos';
 import { Hoja } from './Hoja';
 import { Presentaciones } from './Presentaciones';
@@ -253,11 +253,12 @@ const OTROS: [string, string][] = [
   ['/libro/sin-reportes', 'Estudiantes sin registros'],
 ];
 function Otros() {
+  const { user } = useApp();
   return (
     <section className="lib-card inf-np" style={{ marginTop: 16 }}>
       <h2 className="lib-h2">Otros documentos que se imprimen en su propia área</h2>
       <div className="inf-otros">
-        {OTROS.map(([p, t]) => (
+        {OTROS.filter(([p]) => puedeAbrir(user, p)).map(([p, t]) => (
           <a key={p} href={`#${p}`}>
             {t}
           </a>

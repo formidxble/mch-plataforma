@@ -1,4 +1,6 @@
 import type { Alcance } from '../../../../lib/libroInformes';
+import { navFor } from '../../../../lib/nav';
+import type { SessionUser } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { str } from '../../../../ui/context';
 import { Select } from '../../ui';
@@ -16,4 +18,10 @@ export function ElegirCursos({ courses, alcance, ciclo, curso, onCiclo, onCurso 
   if (alcance === 'ciclo') return <Select label="Ciclo" value={ciclo} onChange={onCiclo} options={[...new Set(courses.map((c) => str(c.ciclo)).filter(Boolean))].map((x) => ({ value: x, label: x }))} />;
   if (alcance === 'curso') return <Select label="Curso" value={curso} onChange={onCurso} options={courses.map((c) => ({ value: c.id, label: str(c.name) }))} />;
   return null;
+}
+
+/** ¿El perfil tiene en su menú el área de esta ruta? Así no se ofrecen enlaces que no podría abrir. */
+export function puedeAbrir(u: SessionUser, ruta: string): boolean {
+  if (ruta.startsWith('/estudiantes/') || ruta.startsWith('/cursos/')) return true;
+  return navFor(u).some((i) => i.path !== '/libro' && (ruta === i.path || ruta.startsWith(`${i.path}/`)));
 }

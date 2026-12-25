@@ -14,7 +14,8 @@ export function useFuentes(year: number) {
   const fichas = can(user, 'libro.view_fichas');
   const rapido = !fichas && user.perms.includes('libro.quick_only');
   const tablas = fichas ? ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences', 'results', 'course_sections'] : rapido ? ['student_events', 'attendance', 'evidences'] : ['course_events', 'course_sections'];
-  const core = useTables(['courses', 'users', 'variables', 'libro_config', 'class_suspensions']);
+  const core = useTables(['courses', 'users', 'variables', 'libro_config']);
+  const ges = useTables(['class_suspensions']);
   const st = useTables(['students'], { enabled: fichas || rapido });
   const libro = useTables(tablas, { year });
   const hoy = todayIso();
@@ -44,16 +45,19 @@ export function useFuentes(year: number) {
       evidences: t('evidences'),
       results: t('results').map((r) => normalizar(r, cat)),
       sections: t('course_sections'),
-      suspensiones: c('class_suspensions'),
+      suspensiones: ges.data.class_suspensions ?? [],
       config,
       anio: anioEscolar(variables, year, config.find((x) => x.id === 'lcf_calendario')),
       dias: { n: diasDeClases(variables, config) },
     };
-  }, [core.data, st.data, libro.data, year, info.activeYear, hoy, user]);
+  }, [core.data, ges.data, st.data, libro.data, year, info.activeYear, hoy, user]);
+  const cursos = useMemo(() => (core.data.courses ?? []).filter((x) => x.status !== 'inactivo').sort(ordenCurso), [core.data.courses]);
   return {
     f: fuentes,
-    loading: core.loading || st.loading || libro.loading,
-    error: core.error ?? st.error ?? libro.error,
-    refresh: () => void Promise.all([core.refresh(), st.refresh(), libro.refresh()]),
+    /** Todos los cursos vigentes, también fuera del alcance: se puede tener a cargo una sección de otro curso. */
+    cursos,
+    loading: core.loading || ges.loading || st.loading || libro.loading,
+    error: core.error ?? ges.error ?? st.error ?? libro.error,
+    refresh: () => void Promise.all([core.refresh(), ges.refresh(), st.refresh(), libro.refresh()]),
   };
 }

@@ -11,7 +11,7 @@ import { avanceMeta, conteosPapel, entrevistadorDe, esCita, ESTADO_ACUERDO, esta
 import { firmantesDe, FUNCIONES_FIRMA } from './libroFirmantes';
 import { avance, ESTADOS_PLAN, filasPie, leerPlan, nombrePlan } from './libroPlanes';
 import { anulado, etiquetaEvento, filasEvento, nombreLista, tipoDeEvento } from './libroRegistro';
-import { nivelReserva, separar, TEMA_LABEL, temaDe, type Origen, type Tabla, type Tema } from './libroReserva';
+import { nivelReserva, origenDe, separar, TEMA_LABEL, temaDe, type Origen, type Tabla, type Tema } from './libroReserva';
 import { apoyoDia, filasDe, lecturaDe, periodoLabel, porPeriodo, TIPOS as TIPOS_RESULTADO } from './libroResultados';
 import { COLUMNAS, resumenCursos } from './libroSinReportes';
 import { estudiantesDe } from './libroTraspaso';
@@ -182,7 +182,7 @@ const corto = (t: string, max = 180) => {
 export function textoRegistro(e: Rec, detalle: 'resumen' | 'completo'): string {
   if (e.restricted === true) return '';
   const filas = filasEvento(e);
-  if (detalle === 'completo') return filas.map((f) => `${f.label}: ${f.value}`).join('\n');
+  if (detalle === 'completo') return filas.length === 1 ? filas[0]!.value : filas.map((f) => `${f.label}: ${f.value}`).join('\n');
   const motivo = s(obj(e.details).motivo).trim();
   const texto = s(e.summary).trim();
   return corto([motivo, texto && texto !== motivo ? texto : ''].filter(Boolean).join('. ') || filas.map((f) => f.value).join(' · '));
@@ -221,13 +221,14 @@ function preparar(f: Fuentes, o: Opciones) {
 type Ctx = ReturnType<typeof preparar>;
 
 const NOTA_TEMAS = 'No se nombra a estudiantes en convivencia, salud ni PIE: esos registros van solo en cifras.';
+const cuantos = (n: number, que: string) => `${n} ${n === 1 ? que.replace(/(plan|acuerdo|registro|documento)e?s$/, '$1') : que}`;
 /** Aviso de lo que quedó fuera (pantalla) y, en lo interno, la nota del documento. En lo que va a la familia no se deja huella. */
 function reserva(o: Opciones, x: { sensibles: number; reservados: number }, que = 'registros'): { avisos: string[]; notas: string[] } {
   const avisos: string[] = [];
   const notas: string[] = [];
-  if (x.sensibles) avisos.push(`Quedaron fuera ${x.sensibles} ${que} sensibles que usted puede ver${o.destino === 'familia' ? ': este documento se entrega a otras personas' : ''}.`);
-  if (x.reservados) avisos.push(`Hay ${x.reservados} ${que} reservados de los que no se muestra contenido.`);
-  if (o.destino === 'interno' && x.sensibles + x.reservados) notas.push(`Reservado: ${x.sensibles + x.reservados} ${que} no se incluyen en este informe.`);
+  if (x.sensibles) avisos.push(`${x.sensibles === 1 ? 'Quedó' : 'Quedaron'} fuera ${cuantos(x.sensibles, que)} ${x.sensibles === 1 ? 'sensible' : 'sensibles'} que usted puede ver${o.destino === 'familia' ? ': este documento se entrega a otras personas' : ''}.`);
+  if (x.reservados) avisos.push(`Hay ${cuantos(x.reservados, que)} ${x.reservados === 1 ? 'reservado' : 'reservados'}: no se muestra su contenido.`);
+  if (o.destino === 'interno' && x.sensibles + x.reservados) notas.push(`Reservado: ${cuantos(x.sensibles + x.reservados, que)} ${x.sensibles + x.reservados === 1 ? 'no se incluye' : 'no se incluyen'} en este informe.`);
   return { avisos, notas };
 }
 const junta = (l: { sensibles: number; reservados: number }[]) => l.reduce((a, x) => ({ sensibles: a.sensibles + x.sensibles, reservados: a.reservados + x.reservados }), { sensibles: 0, reservados: 0 });
@@ -805,6 +806,28 @@ function logro(c: Ctx): Informe {
 }
 
 /* ───────── Entrada única ───────── */
+
+/** Un solo registro, para imprimirlo desde «Mis acciones» si su área no tiene impresión propia. */
+export function informeRegistro(f: Fuentes, e: Rec, emisor: Opciones['emisor']): Informe {
+  const reservado = e.restricted === true;
+  const sensible = !reservado && nivelReserva('student_events', e, origenDe(f.events, f.courseEvents)) !== 'normal';
+  const acuerdos = reservado ? [] : f.agreements.filter((a) => a.event_id === e.id && a.kind !== 'entrevista');
+  return {
+    titulo: reservado ? 'Registro reservado' : etiquetaEvento(e).label,
+    subtitulo: [nombreLista(f.todos.get(s(e.student_id))), s(f.courses.find((c) => c.id === e.course_id)?.name)].filter(Boolean).join(' · '),
+    derecha: formatDate(s(e.date)),
+    cifras: [],
+    secciones: [
+      { id: 'registro', titulo: 'Registro', head: ['Campo', 'Detalle'], rows: reservado ? [] : filasEvento(e).map((x) => [x.label, x.value]), vacio: reservado ? 'Su contenido es reservado.' : 'Sin detalle.' },
+      ...(acuerdos.length ? [{ id: 'acuerdos', titulo: 'Acuerdos', head: ['Plazo', 'Acuerdo', 'Responsable'], rows: acuerdos.map((a) => [s(a.due_date) ? formatDate(s(a.due_date)) : '', s(a.text), persona(f.users.get(s(a.responsible_id)))]) }] : []),
+    ],
+    notas: sensible ? ['Registro sensible: solo para quienes participan del caso.'] : [],
+    avisos: sensible ? ['Es un registro sensible. No lo entregue a la familia ni a terceros sin confirmarlo con convivencia escolar o UTP.'] : [],
+    firmas: [{ cargo: s(f.users.get(s(e.author_id))?.cargo) || 'Funcionario(a)', nombre: persona(f.users.get(s(e.author_id))) }],
+    apaisado: false,
+    interno: true,
+  };
+}
 
 /** Uno o más documentos (uno por página) con las opciones elegidas. */
 export function armarInforme(f: Fuentes, o: Opciones): Informe[] {

@@ -129,6 +129,10 @@
   font-size: 14px;
   color: var(--navy);
 }
+.inf-seccion > p {
+  margin: 0;
+  font-size: 13px;
+}
 .inf-pares {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
@@ -164,6 +168,9 @@
   border-bottom-color: var(--line-strong);
   font-weight: 600;
   white-space: normal;
+}
+.inf-tabla .fecha {
+  white-space: nowrap;
 }
 .inf-tabla .num {
   text-align: right;
@@ -299,8 +306,12 @@
   .inf-cifras {
     break-inside: avoid;
   }
-  .inf-seccion h3 {
+  .inf-seccion h3,
+  .inf-pie {
     break-after: avoid;
+  }
+  .inf-seccion {
+    margin-bottom: 11px;
   }
   .inf-pares {
     grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
@@ -357,24 +368,24 @@
 .pre-in > footer span:last-child {
   white-space: nowrap;
 }
-.pre-portada {
+.lam-portada {
   background: var(--navy);
   border-color: var(--navy);
 }
-.pre-portada .pre-in {
+.lam-portada .pre-in {
   padding: 13cqw 8cqw 3cqw;
   color: #fff;
 }
-.pre-portada h3 {
+.lam-portada h3 {
   color: #fff;
   font-size: 5.4cqw;
 }
-.pre-portada header p {
+.lam-portada header p {
   margin-top: 1cqw;
   color: var(--gold);
   font-size: 2.6cqw;
 }
-.pre-portada footer {
+.lam-portada footer {
   color: #cbd5e1;
 }
 .pre-lineas p {

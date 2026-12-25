@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anioEscolar } from '../../apps/web/src/lib/libroAsistencia';
-import { armarInforme, defInforme, hojasInforme, INFORMES, nombreArchivo, PARTES_FICHA, veFuncionarios, type Fuentes, type Informe, type Opciones, type TipoInforme } from '../../apps/web/src/lib/libroInformes';
+import { armarInforme, defInforme, hojasInforme, informeRegistro, INFORMES, nombreArchivo, PARTES_FICHA, veFuncionarios, type Fuentes, type Informe, type Opciones, type TipoInforme } from '../../apps/web/src/lib/libroInformes';
 import { armarPresentacion, MAX_BARRAS, MAX_FILAS, partirTexto, PRESENTACIONES, type OpcionesPresentacion } from '../../apps/web/src/lib/libroPresentaciones';
 import { nivelReserva, origenDe, separar, temaDe } from '../../apps/web/src/lib/libroReserva';
 import type { Rec } from '../../apps/web/src/lib/sync';
@@ -205,6 +205,17 @@ describe('presentaciones', () => {
       if (x.tipo === 'tabla') expect(x.rows.length).toBeLessThanOrEqual(MAX_FILAS);
     }
     expect(l.filter((x) => x.titulo.startsWith('Asistencia por curso'))).toHaveLength(3);
+  });
+});
+
+describe('un registro suelto', () => {
+  const emisor = { id: 'usr_d', nombre: 'Daniela Prueba', cargo: '' };
+  it('lo reservado no muestra contenido y lo sensible lo advierte', () => {
+    const uno = (id: string) => informeRegistro(F, events.find((e) => e.id === id)!, emisor);
+    expect(JSON.stringify(uno('res'))).not.toContain('SECRETO');
+    expect(uno('sens').avisos).toHaveLength(1);
+    expect(uno('obs').avisos).toHaveLength(0);
+    expect(JSON.stringify(uno('ent'))).toContain('acuerdo abierto');
   });
 });
 

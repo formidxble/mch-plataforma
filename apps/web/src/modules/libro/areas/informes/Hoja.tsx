@@ -29,7 +29,7 @@ function Tabla({ x }: { x: Seccion }) {
           {x.rows.map((r, i) => (
             <tr key={i}>
               {r.map((v, j) => (
-                <td key={j} className={num[j] ? 'num' : ''}>
+                <td key={j} className={num[j] ? 'num' : /^\d\d-\d\d-\d{4}$/.test(String(v)) ? 'fecha' : ''}>
                   {v}
                 </td>
               ))}

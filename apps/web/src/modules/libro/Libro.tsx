@@ -438,6 +438,11 @@ function Estudiante({ id }: { id: string }) {
               Agendar entrevista
             </button>
           ) : null}
+          {can(user, 'libro.reports') ? (
+            <a className="lib-btn" href={`#/libro/informes/ficha/estudiante/${id}`}>
+              Imprimir ficha
+            </a>
+          ) : null}
           <NuevoBtn opts={{ studentIds: [id] }} />
         </>
       }

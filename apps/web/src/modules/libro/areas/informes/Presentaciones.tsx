@@ -10,7 +10,7 @@ import { cursosDe, ElegirCursos } from './alcance';
 
 export function Diapositiva({ x, n, total }: { x: Lamina; n: number; total: number }) {
   return (
-    <section className={`pre-lam pre-${x.tipo}`} aria-label={`Lámina ${n} de ${total}: ${x.titulo}`}>
+    <section className={`pre-lam lam-${x.tipo}`} aria-label={`Lámina ${n} de ${total}: ${x.titulo}`}>
       <div className="pre-in">
         <header>
           <h3>{x.titulo}</h3>
