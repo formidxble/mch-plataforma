@@ -172,8 +172,8 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     await expect(page.getByRole('button', { name: /Unir repetidos/ })).toHaveCount(0);
 
     await goTo(page, 'Calendario');
-    await page.getByRole('button', { name: 'Revisar y unir repetidos' }).click();
-    await expect(page.getByText('No hay hitos del mensual repetidos en la semana.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^[A-Z][a-z]+ \d{4}$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Revisar y unir repetidos/ })).toHaveCount(0);
   });
 
   test('cambia una reunión fija o un taller solo ese día o desde una fecha', async ({ page, login, backend }) => {

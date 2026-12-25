@@ -1,6 +1,6 @@
 /** Componentes de interfaz mínimos y accesibles (solo íconos de lucide). */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Page({ title, actions, children, subtitle, prev, next }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; prev?: { label: string; onClick: () => void }; next?: { label: string; onClick: () => void } }) {
   return (
@@ -125,9 +125,12 @@ export function Check({ label, checked, onChange, disabled }: { label: string; c
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // El contenido se monta con el diálogo ya abierto: en uno cerrado (`display: none`) `autoFocus` no tiene efecto.
+  const [opened, setOpened] = useState(false);
+  useLayoutEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal?.();
+    setOpened(true);
     return () => d?.close?.();
   }, []);
   return (
@@ -138,7 +141,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
           ×
         </button>
       </div>
-      <div className="modal-body">{children}</div>
+      <div className="modal-body">{opened ? children : null}</div>
     </dialog>
   );
 }

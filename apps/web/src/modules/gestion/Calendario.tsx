@@ -25,7 +25,7 @@ const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábad
 const BASE_LEGEND: [string, string][] = SECTION_IDS.map((id) => [SECTION_CLASS[id]!, SECTION_LABEL[id]!]);
 
 export function Calendario() {
-  const { user, sync, run, toast } = useApp();
+  const { user, sync, run } = useApp();
   const [selected] = useSelectedDay();
   const g = useTables(['calendar_events', 'weekly_matrix', 'school_weeks']);
   const editable = can(user, 'core.gestion_edit');
@@ -39,11 +39,8 @@ export function Calendario() {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
-  const reviewRepeated = () => {
-    const list = repeatedPairs(events);
-    if (list.length) setPairs(list);
-    else toast('No hay hitos del mensual repetidos en la semana.', 'ok');
-  };
+  // Como en la plataforma anterior, el botón solo aparece cuando hay hitos del mensual repetidos en la semana.
+  const repeated = useMemo(() => repeatedPairs(events), [events]);
 
   const counts = useMemo(() => monthCounts(events), [events]);
   const grid = useMemo(() => monthGrid(ym), [ym]);
@@ -82,9 +79,11 @@ export function Calendario() {
         </div>
         {editable ? (
           <div className="pacts">
-            <button type="button" className="btn" onClick={reviewRepeated} title="Hitos del mensual que también están como actividad de la semana">
-              <CopyCheck size={15} aria-hidden="true" /> Revisar y unir repetidos
-            </button>
+            {repeated.length ? (
+              <button type="button" className="btn" onClick={() => setPairs(repeated)} title="Hitos del mensual que también están como actividad de la semana">
+                <CopyCheck size={15} aria-hidden="true" /> Revisar y unir repetidos ({repeated.length})
+              </button>
+            ) : null}
             <button type="button" className="btn dark" onClick={() => setForm({ record: null, defaults: { date: ym === today.slice(0, 7) ? today : `${ym}-01`, monthly: true } })}>
               <Plus size={15} aria-hidden="true" /> Evento
             </button>

@@ -27,28 +27,23 @@ import {
   visibleCandidates,
   weekDays,
 } from '../../lib/cobertura';
-import { formatDate, sameWeekday } from '../../lib/dates';
+import { dayName, formatDate, sameWeekday } from '../../lib/dates';
 import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
+import { courseShort } from '../../lib/parteDiario';
 import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
-import { navigate } from '../../ui/router';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm } from './ActividadForm';
 import { AbsenceEditor } from './Coberturas';
 import { DayBar } from './DayBar';
+import './hoy.css';
+import { ParteDiarioModal } from './ParteDiarioModal';
 
 export { shortName };
 
-const COURSE_SHORT = (name: string) => {
-  const m = /^(\d)\s*[°º]\s*(medio|b[aá]sico)\s*([a-d])?$/i.exec(name.trim());
-  if (m) return `${m[1]}º${/medio/i.test(m[2]!) ? 'M' : ''}${(m[3] ?? '').toUpperCase()}`;
-  const p = /^(pre\s*k[ií]nder|k[ií]nder)\s*([a-d])?$/i.exec(name.trim());
-  if (p) return `${/^pre/i.test(p[1]!) ? 'PK' : 'K'}${(p[2] ?? '').toUpperCase()}`;
-  return name;
-};
 
 export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const core = useTables(['users', 'courses', 'spaces']);
@@ -69,6 +64,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
     [core.data, g.data],
   );
   const [editAbs, setEditAbs] = useState<Rec | 'new' | null>(null);
+  const [parte, setParte] = useState(false);
   const summary = daySummary(data, date);
   const pendingRequests = (g.data.leave_requests ?? []).filter((r) => r.status === 'pendiente');
 
@@ -137,12 +133,24 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
               <h3>Parte diario</h3>
               <p className="muted sm">Listo para Gmail o WhatsApp.</p>
             </div>
-            <button className="btn sm dark" onClick={() => navigate('/parte-diario')}>
+            <button className="btn sm dark" onClick={() => setParte(true)}>
               <Mail size={15} aria-hidden="true" /> Generar 08:00
             </button>
           </div>
         </div>
       </div>
+      {parte ? (
+        <ParteDiarioModal
+          date={date}
+          data={{ ...data, events: g.data.calendar_events ?? [] }}
+          weeks={g.data.school_weeks ?? []}
+          onClose={() => setParte(false)}
+          onAbsence={() => {
+            setParte(false);
+            setEditAbs('new');
+          }}
+        />
+      ) : null}
       {editAbs ? <AbsenceEditor record={editAbs === 'new' ? null : editAbs} users={core.data.users ?? []} defaultDate={date} onClose={() => setEditAbs(null)} /> : null}
     </section>
   );
@@ -337,15 +345,29 @@ function TramoRow({ a, t, date, data, users, courses, spaces }: Omit<CardProps, 
         </button>
       </div>
       {more ? (
-        <Modal title={`Quién puede cubrir · ${t.start}–${t.end}`} onClose={() => setMore(false)} wide>
+        <Modal title="¿Quién puede cubrir?" onClose={() => setMore(false)}>
+          <p className="modal-intro">
+            {str(course?.name) || unit || str(t.block.subject)} · {t.start}–{t.end} · en cada grupo, primero quien tiene menos reemplazos en el mes ·{' '}
+            <button
+              type="button"
+              className="lnk"
+              onClick={() => {
+                setMore(false);
+                setCiclo(true);
+              }}
+            >
+              ver el ciclo
+            </button>
+          </p>
           {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((k) => {
             const items = all.filter((c) => c.group === k);
             return items.length ? (
-              <div key={k}>
+              <div key={k} className="cob-grupo">
                 <h4 className={`cob-g ${GROUPS[k].cls}`}>{GROUPS[k].label}</h4>
-                <div className="chips">
+                <p>{GROUPS[k].hint}</p>
+                <div className="cob-lista">
                   {items.map((c) => (
-                    <CandidateChip
+                    <CandidateRow
                       key={c.id}
                       c={c}
                       users={users}
@@ -394,28 +416,45 @@ function CandidateChip({ c, users, onPick }: { c: Candidate; users: Map<string, 
   );
 }
 
+/** Fila de «¿Quién puede cubrir?»: etiquetas y nombre a la izquierda; grupo y reemplazos del mes a la derecha. */
+function CandidateRow({ c, users, onPick }: { c: Candidate; users: Map<string, Rec>; onPick: () => void }) {
+  const g = GROUPS[c.group];
+  const titular = users.get(c.replaces);
+  return (
+    <button type="button" className={`cob-fila ${g.cls}`} onClick={onPick}>
+      {c.teaches ? <span className="dot-ens" aria-label="Le hace clases al curso" /> : null}
+      {c.profPie ? <small className="prof-pie">Prof. PIE</small> : null}
+      {c.freed ? <small>curso sin clases</small> : null}
+      {c.pieOfCourse ? <small>PIE del curso · {c.where}</small> : null}
+      <span className="cob-n">
+        {shortName(users.get(c.id))}
+        {titular ? <small> x {shortName(titular)}</small> : null}
+      </span>
+      <span className="cob-g">{g.label}</span>
+      <i>{c.count}</i>
+    </button>
+  );
+}
+
 function OtherName({ users, onClose, onPick }: { users: Rec[]; onClose: () => void; onPick: (c: Cover) => void }) {
   const [v, setV] = useState('');
   const active = users.filter((u) => u.status !== 'inactive');
   const match = active.find((u) => shortName(u).toLowerCase() === v.trim().toLowerCase() || `${str(u.nombres)} ${str(u.apellidos)}`.toLowerCase() === v.trim().toLowerCase());
   return (
-    <Modal title="Otro nombre" onClose={onClose}>
+    <Modal title="Asignar reemplazo" onClose={onClose}>
       <div className="form">
-        <label className="field">
-          <span>Quién cubre</span>
-          <input autoFocus list="dl-func" value={v} onChange={(e) => setV(e.target.value)} placeholder="Nombre de un funcionario o de una persona externa" />
+        <label className="field-lbl">
+          <span>Nombre de quien cubre</span>
+          <input autoFocus list="dl-func" value={v} onChange={(e) => setV(e.target.value)} placeholder="Cualquier funcionario o reemplazante externo" />
         </label>
         <datalist id="dl-func">
           {active.map((u) => (
             <option key={u.id} value={shortName(u)} />
           ))}
         </datalist>
-        <p className="muted sm">{match ? 'Funcionario de la nómina.' : v.trim() ? 'Persona externa a la nómina (se guarda con su nombre).' : ''}</p>
-        <div className="row end">
-          <button className="ghost" onClick={onClose}>
-            Cancelar
-          </button>
-          <button disabled={!v.trim()} onClick={() => onPick(match ? { user_id: match.id } : { name: v.trim() })}>
+        {v.trim() ? <p className="muted sm">{match ? 'Funcionario de la nómina.' : 'No está en la nómina: queda como texto libre.'}</p> : null}
+        <div className="modal-foot">
+          <button className="btn dark" disabled={!v.trim()} onClick={() => onPick(match ? { user_id: match.id } : { name: v.trim() })}>
             Asignar
           </button>
         </div>
@@ -429,15 +468,18 @@ function NoteEditor({ value, onClose, onSave }: { value: string; onClose: () => 
   return (
     <Modal title="Nota del reemplazo" onClose={onClose}>
       <div className="form">
-        <label className="field">
-          <span>Nota (visible para todos)</span>
-          <textarea autoFocus rows={3} value={v} onChange={(e) => setV(e.target.value)} placeholder="Ej.: deja guía en UTP" />
+        <p className="modal-intro">Una línea que verán quienes revisen este reemplazo (y quien reemplaza, en su vista). Ej.: «deja guía en UTP», «llevar notebook».</p>
+        <label className="field-lbl">
+          <span>Nota</span>
+          <input autoFocus value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => (e.key === 'Enter' ? onSave(v) : undefined)} />
         </label>
-        <div className="row end">
-          <button className="ghost" onClick={onClose}>
+        <div className="modal-foot">
+          <button className="btn" onClick={onClose}>
             Cancelar
           </button>
-          <button onClick={() => onSave(v)}>Guardar</button>
+          <button className="btn dark" onClick={() => onSave(v)}>
+            Guardar
+          </button>
         </div>
       </div>
     </Modal>
@@ -451,31 +493,34 @@ function CicloModal({ block, date, start, end, data, users, courses, onClose }: 
   const B = toMin(end);
   const list = data.courses.filter((c) => cicloKey(c.ciclo) === ciclo).sort((x, y) => Number(x.orden ?? 0) - Number(y.orden ?? 0));
   const at = (c: Rec) => data.blocks.filter((b) => b.course_id === c.id && sameWeekday(b.day, date) && toMin(b.start) < B && toMin(b.end) > A);
+  const day = dayName(date);
   return (
-    <Modal title={`${str(courses.get(str(block.course_id))?.ciclo) || 'Ciclo'} · ${start}–${end}`} onClose={onClose} wide>
-      <table className="tbl ciclo-tbl">
-        <thead>
-          <tr>
-            <th>Curso</th>
-            <th>Clase</th>
-            <th>PIE</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((c) => {
-            const bs = at(c);
-            const classes = bs.filter((b) => b.type === 'clase');
-            const pie = bs.filter((b) => b.type === 'codocencia');
-            return (
-              <tr key={c.id} className={c.id === block.course_id ? 'sel' : ''}>
-                <td>{str(c.name)}</td>
-                <td>{classes.length ? classes.map((b) => `${str(b.subject)} · ${shortName(users.get(str(b.user_id)))}`).join(' / ') : <span className="muted">—</span>}</td>
-                <td>{pie.length ? [...new Set(pie.map((b) => shortName(users.get(str(b.user_id)))))].join(', ') : <span className="muted">—</span>}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <Modal title={`${str(courses.get(str(block.course_id))?.ciclo) || 'Ciclo'} · ${day.charAt(0).toUpperCase()}${day.slice(1)} ${start}–${end}`} onClose={onClose} wide>
+      <p className="modal-intro">Qué clases tiene cada curso del ciclo en este bloque y con quién están.</p>
+      <div className="ciclo-lista">
+        {list.map((c) => {
+          const bs = at(c);
+          const classes = [...new Map(bs.filter((b) => b.type === 'clase').map((b) => [`${str(b.subject)}|${str(b.user_id)}`, b])).values()];
+          const pie = [...new Set(bs.filter((b) => b.type === 'codocencia').map((b) => shortName(users.get(str(b.user_id)))))].filter(Boolean);
+          return (
+            <div key={c.id} className={c.id === block.course_id ? 'ciclo-fila sel' : 'ciclo-fila'}>
+              <b>{str(c.name)}</b>
+              <div>
+                {classes.length ? (
+                  classes.map((b) => (
+                    <div key={b.id}>
+                      <b>{str(b.subject) || 'Clase'}</b> · {shortName(users.get(str(b.user_id))) || <small>sin docente</small>}
+                    </div>
+                  ))
+                ) : (
+                  <span className="muted">Sin clases en este bloque</span>
+                )}
+                {pie.length ? <small>PIE: {pie.join(', ')}</small> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </Modal>
   );
 }
@@ -507,7 +552,7 @@ function DayActivities({ date, events, suspensions, withoutClasses, users, cours
               const jt = jornadaText(x.jornada);
               return (
                 <a key={x.id} className="chip susp" href="#/sin-clases" title={str(x.reason)}>
-                  {ids.map((id) => COURSE_SHORT(str(courses.get(id)?.name) || id)).join(', ')}
+                  {ids.map((id) => courseShort(str(courses.get(id)?.name) || id)).join(', ')}
                   {jt ? ` · ${jt}` : ''} <small>{str(x.reason)}</small>
                 </a>
               );

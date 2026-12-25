@@ -229,11 +229,13 @@ test.describe('gestión', () => {
 
     await goTo(page, 'Hoy');
     await page.getByRole('button', { name: 'Generar 08:00' }).click();
-    const report = page.locator('.report-table');
+    const report = page.getByRole('dialog', { name: 'Parte diario' }).getByRole('table');
     await expect(report).toContainText('Cursos sin clases');
     await expect(report).toContainText('1° Básico A');
     await expect(report).toContainText('Jornada de reflexión');
     await expect(report).toContainText('Ulises Prueba');
+    await page.keyboard.press('Escape');
+    await expect(report).toHaveCount(0);
 
     await goTo(page, 'Semana');
     await page.getByRole('button', { name: 'PDF carta' }).click();
@@ -264,7 +266,7 @@ test.describe('gestión', () => {
     await second.getByRole('button', { name: 'No requiere' }).click();
     await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('2/2 cubiertos');
     await first.getByRole('button', { name: '+ Nota' }).click();
-    await page.getByLabel('Nota (visible para todos)').fill('Deja guía en UTP');
+    await page.getByLabel('Nota', { exact: true }).fill('Deja guía en UTP');
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
     await first.getByRole('button', { name: 'Quitar reemplazo' }).click();
