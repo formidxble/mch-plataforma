@@ -4,6 +4,7 @@ import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, search
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
+import { SideStatus } from '../modules/gestion/AccionesPendientes';
 import { Calendario } from '../modules/gestion/Calendario';
 import { Coberturas } from '../modules/gestion/Coberturas';
 import { Espacios } from '../modules/gestion/Espacios';
@@ -13,8 +14,9 @@ import { InicioDocente, MiSemana, PedirEspacio, PermisoDocente } from '../module
 import { HojaSemanal } from '../modules/gestion/HojaSemanal';
 import { Hoy } from '../modules/gestion/Hoy';
 import { ParteDiario } from '../modules/gestion/ParteDiario';
-import { Permisos } from '../modules/gestion/Permisos';
-import { Personal } from '../modules/gestion/Personal';
+import { Datos } from '../modules/gestion/Datos';
+import { RevisionDatos } from '../modules/gestion/RevisionDatos';
+import { Licencias, PermisosAdm } from '../modules/gestion/Tramites';
 import { Pme } from '../modules/gestion/Pme';
 import { Semana } from '../modules/gestion/Semana';
 import { SinClases } from '../modules/gestion/SinClases';
@@ -48,8 +50,11 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (hoja) return <HojaSemanal lunes={hoja.lunes!} />;
   if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;
   if (path === '/sin-clases' && allowed('/sin-clases')) return <SinClases />;
-  if (path === '/personal' && allowed('/personal')) return <Personal />;
-  if (path === '/permisos') return profile === 'docente' ? <PermisoDocente /> : <Permisos />;
+  // `/personal` y `/permisos` quedan como alias de las direcciones anteriores.
+  if ((path === '/datos' || path === '/personal') && allowed('/datos')) return <Datos />;
+  if (path === '/revision-datos' && allowed('/revision-datos')) return <RevisionDatos />;
+  if (path === '/permisos-adm' || path === '/permisos') return profile === 'docente' ? <PermisoDocente /> : <PermisosAdm />;
+  if (path === '/licencias' && allowed('/licencias')) return <Licencias />;
   if (path === '/espacios') return <Espacios />;
   if (path === '/horarios') return <Horarios />;
   if (path === '/permanentes') return <Permanentes />;
@@ -248,12 +253,16 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   </span>
                 </div>
               ) : null}
-              <div className="side-status">
-                <span className="side-sync" title="Datos al día">
-                  <span className="dot" aria-hidden="true" />
-                  <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
-                </span>
-              </div>
+              {shownApp === 'actividades' ? (
+                <SideStatus showPending={canUtp} />
+              ) : (
+                <div className="side-status">
+                  <span className="side-sync" title="Datos al día">
+                    <span className="dot" aria-hidden="true" />
+                    <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
+                  </span>
+                </div>
+              )}
               {shownApp === 'actividades' && canUtp ? null : <span className="side-role side-label">{roleLabel}</span>}
               {shownApp === 'actividades' && canUtp ? (
                 <div className="side-profile" role="group" aria-label="Perfil de vista">

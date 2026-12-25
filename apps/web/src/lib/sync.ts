@@ -120,6 +120,11 @@ export class SyncClient {
   private readonly inflight = new Map<string, Promise<void>>();
   private readonly listeners = new Set<Listener>();
   private version = 0;
+  /** Solicitudes en curso (sincronizaciones y cambios) y la última que terminó bien, para el pie del menú. */
+  private busy = 0;
+  private lastOk = 0;
+  private readonly activity = new Set<Listener>();
+  private activityVersion = 0;
 
   constructor(
     private readonly api: ApiClient,
@@ -162,6 +167,45 @@ export class SyncClient {
     return () => this.listeners.delete(fn);
   }
 
+  private track<T>(p: Promise<T>): Promise<T> {
+    const bump = () => {
+      this.activityVersion++;
+      for (const l of this.activity) l();
+    };
+    this.busy++;
+    bump();
+    return p
+      .then((v) => {
+        this.lastOk = Date.now();
+        return v;
+      })
+      .finally(() => {
+        this.busy--;
+        bump();
+      });
+  }
+
+  /** Avisa cuando empieza o termina una solicitud al servidor. */
+  subscribeActivity(fn: Listener): () => void {
+    this.activity.add(fn);
+    return () => this.activity.delete(fn);
+  }
+
+  /** Cambia con cada inicio o término de una solicitud (para `useSyncExternalStore`). */
+  getActivityVersion(): number {
+    return this.activityVersion;
+  }
+
+  /** Solicitudes al servidor en curso. */
+  pendingRequests(): number {
+    return this.busy;
+  }
+
+  /** Hora (ms) de la última solicitud que terminó bien; 0 si aún no hay. */
+  lastSyncAt(): number {
+    return this.lastOk;
+  }
+
   /** Cambia con cada actualización (para `useSyncExternalStore`). */
   getVersion(): number {
     return this.version;
@@ -189,7 +233,7 @@ export class SyncClient {
       const state = this.states.get(key) ?? emptyState();
       if (this.states.get(key) === undefined) this.commit(key, state);
       const sinceRev = sinceRevFor(state, tables);
-      const { data } = await this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) });
+      const { data } = await this.track(this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) }));
       this.commit(key, applySync(this.states.get(key) ?? emptyState(), tables, data));
     })().finally(() => this.inflight.delete(flightKey));
     this.inflight.set(flightKey, p);
@@ -209,7 +253,7 @@ export class SyncClient {
     const { loc, key, year } = this.resolve(tables, opts.year);
     await this.ensureLoaded(key);
     try {
-      const { data } = await this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) });
+      const { data } = await this.track(this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) }));
       this.commit(key, applyMutation(this.states.get(key) ?? emptyState(), data.results));
       return data.results;
     } catch (err) {
