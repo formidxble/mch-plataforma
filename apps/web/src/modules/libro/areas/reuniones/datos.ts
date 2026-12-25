@@ -16,14 +16,14 @@ export const tablasDe = (u: Parameters<typeof can>[0]) => (can(u, 'libro.view_fi
 
 export function useBase() {
   const { user } = useApp();
-  const core = useTables(['courses', 'users', 'variables']);
+  const core = useTables(['courses', 'users', 'variables', 'libro_config']);
   const st = useTables(['students'], { enabled: can(user, 'libro.view_fichas') });
   const courses = useMemo(() => (core.data.courses ?? []).filter((c) => enAlcance(user.courses, c.id)).sort(ordenCurso), [core.data.courses, user.courses]);
   const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
   const cursos = useMemo(() => byId(core.data.courses ?? []), [core.data.courses]);
   const students = st.data.students ?? [];
   const estudiantes = useMemo(() => byId(students), [students]);
-  return { courses, cursos, users, students, estudiantes, dias: diasDeClases(core.data.variables ?? []), loading: core.loading || st.loading, error: core.error ?? st.error };
+  return { courses, cursos, users, students, estudiantes, dias: diasDeClases(core.data.variables ?? [], core.data.libro_config), loading: core.loading || st.loading, error: core.error ?? st.error };
 }
 export type Base = ReturnType<typeof useBase>;
 

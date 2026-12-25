@@ -42,9 +42,11 @@ export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [
   { id: 'planes', label: 'Planes', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./pie/PlanesCurso')) },
   { id: 'traspaso', label: 'Traspaso', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./traspaso/PestanaTraspaso')) },
   { id: 'riesgos', label: 'Riesgos', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./riesgos/PestanaRiesgos')) },
+  { id: 'resultados', label: 'Resultados', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./resultados/pestanas').then((m) => ({ default: m.ResultadosCurso }))) },
 ];
 
 export const PESTANAS_ESTUDIANTE: Pestana<{ student: Rec }>[] = [
   { id: 'entrevistas', label: 'Entrevistas', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./entrevistas/Ficha')) },
   { id: 'reuniones', label: 'Reuniones y consejo', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./consejo/PestanaEstudiante')) },
+  { id: 'resultados', label: 'Resultados', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./resultados/pestanas').then((m) => ({ default: m.ResultadosEstudiante }))) },
 ];

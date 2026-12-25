@@ -3,6 +3,7 @@
  * notas y asistencia, brecha con el curso, resoluciones y plan de acompañamiento. Es una ayuda: decide el consejo.
  */
 import { storedTotals } from '../../../../backends/shared/attendance';
+import { diasTotales } from './libroConfig';
 import { cursoOrigen, estaActivo, nivelDe, yaPaso, type Decision } from './pasoCurso';
 import type { MutateOp, Rec } from './sync';
 
@@ -27,15 +28,8 @@ export const D67 = {
   url: 'https://www.bcn.cl/leychile/navegar?idNorma=1127255',
 } as const;
 
-/** Días de clases del año si el colegio no los definió (`variables.dias_totales_clases`). */
-export const DIAS_CLASES = 180;
-
 /** Días de clases definidos por el colegio, o la cifra habitual. */
-export function diasDeClases(variables: Rec[]): number {
-  const v = variables.find((x) => x.id === 'var_dias_totales_clases');
-  const n = Number(v?.value ?? v?.valor);
-  return Number.isInteger(n) && n >= 100 && n <= 250 ? n : DIAS_CLASES;
-}
+export const diasDeClases = (variables: Rec[], config: Rec[] = []): number => diasTotales(config, variables).n;
 
 /** Nota 1,0–7,0 con punto o coma; vacío, «--» o fuera de escala → null. */
 export function nota(v: unknown): number | null {

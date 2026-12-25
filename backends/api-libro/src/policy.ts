@@ -17,7 +17,8 @@
  * ficha (traspaso, curso nuevo, riesgos) en `traspaso_rules.ts`.
  *
  * Resultados de evaluaciones externas (`results`: DIA, dominio lector, prebásica…): los ve `libro.view_fichas` en sus
- * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos.
+ * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos. Las conclusiones y la lista de
+ * atención las edita cualquiera de ellos en su curso (`results_rules.ts`).
  *
  * Reuniones de curso y consejo de promoción: quién dirige, qué escriben los participantes y el cierre están en
  * `reuniones_rules.ts`.
@@ -44,6 +45,7 @@ import { prepareEvaluation } from './evaluation_rules';
 import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
 import { planAuthorize, preparePlan } from './plan_rules';
 import { esLectorDeNuevo, esNuevo, nuevoVisible, prepareSeccion, seccionPermitida } from './traspaso_rules';
+import { prepareResult, soloNotasDeResultado } from './results_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -220,7 +222,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (op.expectedRev > 0 && !cur) return false;
     if (cur && !isAdmin(u) && !inScope(u, courseOf(cur)) && !porAsignar(u, op.table, cur)) return false;
     const authorField = AUTHOR_FIELD[op.table];
-    if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
+    if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !(op.table === 'results' && op.op !== 'delete' && soloNotasDeResultado(cur, op.data ?? {}))) return false;
     if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !seccionPermitida(u.sub, op, cur)) return false;
     if (cur && CONFIDENTIAL_TABLES.has(op.table) && (op.table === 'plans' ? planAccess(u, cur) : confidentialAccess(u, cur)) !== 'full') return false;
     if (op.table === 'plans' && !planAuthorize(u, cur && { ...cur, confidentiality: planLevel(cur) }, op.op, op.data ?? {})) return false;
@@ -268,6 +270,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       if (ctx.year && !str(att.month).startsWith(`${ctx.year}-`)) throw validation(`El libro de ${ctx.year} solo recibe asistencia de ${ctx.year}`, { field: 'month' });
       return { ...op, data: att };
     }
+    if (op.table === 'results') return { ...op, data: prepareResult(u, data, cur, new Date().toISOString()) };
     if (op.table === 'evaluations') return { ...op, data: prepareEvaluation(data) };
     if (op.table === 'course_sections') return { ...op, data: prepareSeccion(data) };
     if (op.table === 'course_events') {

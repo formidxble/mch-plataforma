@@ -16,6 +16,20 @@ export function opConfig(list: Rec[], clave: ClaveConfig, data: Record<string, u
   return { table: 'libro_config', op: 'upsert', id: `lcf_${clave}`, expectedRev: configDe(list, clave)?.rev ?? 0, data: { ...data, clave } };
 }
 
+// ---------- Días de clases del año ----------
+
+export const DIAS_CLASES = 180;
+
+/**
+ * Días de clases del año, para todo el Libro: los de `lcf_calendario` (Asistencia → Control); si faltan, los de
+ * `variables`; si tampoco están, 180. Es la única fuente: asistencia, cartas y consejo deben dar el mismo porcentaje.
+ */
+export function diasTotales(config: Rec[] | undefined, variables: Rec[] = []): { n: number; definido: boolean } {
+  const n = Number(configDe(config, 'calendario')?.dias_totales_clases ?? variables.find((v) => v.id === 'var_dias_totales_clases')?.value);
+  const definido = Number.isInteger(n) && n > 0 && n <= 260;
+  return { n: definido ? n : DIAS_CLASES, definido };
+}
+
 // ---------- Variables del Libro ----------
 
 export interface TipoDocumento {
@@ -24,7 +38,7 @@ export interface TipoDocumento {
 }
 
 export interface VariablesLibro {
-  /** Días de clases del año, para estimar el porcentaje de asistencia cuando solo hay inasistencias. */
+  /** Días de clases del año (`diasTotales`): no se edita aquí. */
   dias_clases: number;
   asistencia_minima: number;
   /** Bajo esta nota una asignatura se considera en riesgo (reprobada: bajo 4,0). */
@@ -35,14 +49,13 @@ export interface VariablesLibro {
   tipos_documento: TipoDocumento[];
 }
 
-export const VARIABLES_BASE: VariablesLibro = { dias_clases: 180, asistencia_minima: 85, nota_riesgo: 5, dias_aviso: 30, tipos_documento: [] };
+export const VARIABLES_BASE: VariablesLibro = { dias_clases: DIAS_CLASES, asistencia_minima: 85, nota_riesgo: 5, dias_aviso: 30, tipos_documento: [] };
 
 export function variablesDe(list: Rec[] | undefined): VariablesLibro {
   const c = configDe(list, 'variables');
   const num = (v: unknown, base: number, min: number, max: number) => (typeof v === 'number' && v >= min && v <= max ? v : base);
   return {
-    // Sin valor propio, los días del calendario escolar cargado.
-    dias_clases: num(c?.dias_clases, num(configDe(list, 'calendario')?.dias_totales_clases, VARIABLES_BASE.dias_clases, 1, 260), 1, 260),
+    dias_clases: diasTotales(list).n,
     asistencia_minima: num(c?.asistencia_minima, VARIABLES_BASE.asistencia_minima, 1, 100),
     nota_riesgo: num(c?.nota_riesgo, VARIABLES_BASE.nota_riesgo, 4, 7),
     dias_aviso: num(c?.dias_aviso, VARIABLES_BASE.dias_aviso, 0, 180),

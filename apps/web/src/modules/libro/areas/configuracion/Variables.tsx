@@ -8,7 +8,6 @@ import { TextInput } from '../../../../ui/kit';
 import type { Base } from '../cartas/comun';
 
 const CAMPOS = [
-  { k: 'dias_clases', label: 'Días de clases del año', hint: 'Para estimar el porcentaje de asistencia cuando solo se registran inasistencias.', min: 1, max: 260 },
   { k: 'asistencia_minima', label: 'Asistencia mínima (%)', hint: 'Bajo este porcentaje se sugiere la carta de asistencia.', min: 1, max: 100 },
   { k: 'nota_riesgo', label: 'Nota de riesgo', hint: 'Bajo esta nota una asignatura necesita apoyo.', min: 4, max: 7 },
   { k: 'dias_aviso', label: 'Avisar vencimientos con (días)', hint: 'Planes y documentos por vencer.', min: 0, max: 180 },
@@ -33,6 +32,9 @@ export function Variables({ base }: { base: Base }) {
           <TextInput key={c.k} label={c.label} value={f[c.k] ?? ''} onChange={(x) => setF((y) => ({ ...y, [c.k]: x }))} hint={c.hint} error={mal(c) ? `Entre ${c.min} y ${c.max}.` : undefined} />
         ))}
       </div>
+      <p className="muted small">
+        El porcentaje de asistencia se calcula sobre {v.dias_clases} días de clases. Se cambian en <a href="#/libro/asistencia/control">Asistencia → Control</a>.
+      </p>
       <h2 className="lib-h2">Tipos de documento</h2>
       <p className="muted small">Además de los predeterminados: {TIPOS_DOCUMENTO.map((t) => t.label.toLowerCase()).join(', ')}.</p>
       {tipos.map((t, i) => (

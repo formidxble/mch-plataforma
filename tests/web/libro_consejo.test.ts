@@ -66,6 +66,8 @@ describe('requisitos del art. 10', () => {
     expect(diasDeClases([])).toBe(180);
     expect(diasDeClases([rec('var_dias_totales_clases', { value: '175' })])).toBe(175);
     expect(diasDeClases([rec('var_dias_totales_clases', { value: 'x' })])).toBe(180);
+    // El calendario del Libro (Asistencia → Control) manda sobre las variables.
+    expect(diasDeClases([rec('var_dias_totales_clases', { value: '175' })], [rec('lcf_calendario', { dias_totales_clases: 182 })])).toBe(182);
   });
   it('en prebásica no se repite', () => {
     expect(['Pre-Kínder', 'Kínder', '1° Básico A', '4° Medio C'].map((name) => aplicaDecreto(rec('c', { name })))).toEqual([false, false, true, true]);

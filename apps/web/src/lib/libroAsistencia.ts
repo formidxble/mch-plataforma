@@ -10,6 +10,7 @@
  */
 import { attendanceId, normMonth, storedTotals, type AttDay, type AttStatus } from '../../../../backends/shared/attendance';
 import { addDays, isoWeekday } from './dates';
+import { DIAS_CLASES, diasTotales } from './libroConfig';
 import { findAttendance } from './libroDiario';
 import type { MutateOp, Rec } from './sync';
 
@@ -18,7 +19,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export const MINIMO = 85;
-export const DIAS_POR_DEFECTO = 180;
+export const DIAS_POR_DEFECTO = DIAS_CLASES;
 export const NOTA_SUSPENSION = 'Suspensión';
 export const MESES_NOMBRE = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export const nombreMes = (month: string) => MESES_NOMBRE[Number(month.slice(5, 7)) - 1] ?? month;
@@ -56,15 +57,14 @@ export function diasSinClases(v: unknown): Map<string, string> {
 /** `lcf_calendario` (configuración del Libro, la editan dirección y UTP) manda; lo que no traiga sale de `variables`. */
 export function anioEscolar(variables: Rec[], year: number, calendario?: Rec): Anio {
   const dato = (k: string) => calendario?.[k] ?? variable(variables, k);
-  const n = Number(dato('dias_totales_clases'));
-  const definido = Number.isInteger(n) && n > 0 && n <= 260;
+  const { n, definido } = diasTotales(calendario ? [calendario] : [], variables);
   const fecha = (k: string, def: string) => {
     const v = s(dato(k));
     return ISO.test(v) && v.startsWith(`${year}-`) ? v : def;
   };
   return {
     year,
-    total: definido ? n : DIAS_POR_DEFECTO,
+    total: n,
     definido,
     inicio: fecha('inicio_clases', `${year}-03-01`),
     termino: fecha('termino_clases', `${year}-12-31`),

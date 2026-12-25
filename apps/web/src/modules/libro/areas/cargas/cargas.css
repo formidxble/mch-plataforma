@@ -1,0 +1,173 @@
+/* Cargas masivas: catálogo y pasos de cada carga. */
+.car-tengo {
+  max-width: 560px;
+  margin-bottom: 20px;
+}
+.car-seccion {
+  margin-bottom: 24px;
+}
+.car-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.car-tarjeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+}
+.car-tarjeta.elegida {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.car-tarjeta h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--navy);
+}
+.car-tarjeta p,
+.car-tarjeta dl {
+  margin: 0;
+}
+.car-tarjeta dl {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 5px 10px;
+  margin-bottom: auto;
+  font-size: 13px;
+}
+.car-tarjeta dt {
+  color: var(--muted);
+}
+.car-tarjeta dd {
+  margin: 0;
+}
+.car-tarjeta .lib-btn {
+  margin-top: 4px;
+}
+.car-pasos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.car-pasos .alert,
+.car-pasos .lib-ch {
+  margin: 0;
+}
+.car-resumen,
+.car-hecho,
+.car-grupo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 14px;
+}
+.car-lista,
+.car-campo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.car-lista {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.car-lista > li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.car-lista > li:last-child {
+  border-bottom: 0;
+}
+.car-lista label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.car-lista label > input {
+  flex: none;
+  margin-top: 3px;
+}
+.car-lista label > span,
+.car-lista li > span,
+.car-destino > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.car-lista label > span > small,
+.car-lista li > span > small {
+  display: block;
+  color: #475569;
+  font-size: 12.5px;
+}
+.car-campo {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.car-campo label {
+  font-size: 13px;
+}
+.car-campo label.no {
+  color: var(--muted);
+}
+.car-campos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+}
+.car-campos legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.car-destino {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.car-destino select {
+  width: auto;
+  max-width: 100%;
+}
+.car-pasos > .res-pie {
+  background: var(--bg);
+  box-shadow: none;
+}
+.car-func {
+  display: grid;
+  grid-template-columns: 20px repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+  align-items: center;
+}
+.car-func small {
+  grid-column: 2 / -1;
+  color: #475569;
+}
+.car-pasos th select {
+  display: block;
+  margin-top: 4px;
+  min-width: 130px;
+  min-height: 32px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+}
+.car-pasos td select {
+  min-width: 180px;
+}
+@media (max-width: 640px) {
+  .car-func {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .car-func > :nth-child(n + 3) {
+    grid-column: 2;
+  }
+}
