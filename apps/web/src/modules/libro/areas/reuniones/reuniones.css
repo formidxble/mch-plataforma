@@ -579,3 +579,31 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.con-repiten {
+  margin-bottom: 14px;
+}
+.con-repiten .con-lista {
+  margin: 8px 0 0;
+}
+.con-repite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.con-repite > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.con-repite .lib-btn {
+  flex: none;
+}
+.con-fundamento {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.con-fundamento input {
+  flex: 1;
+  min-width: 0;
+}

@@ -45,7 +45,7 @@ function EventItem({ scope, e, users }: { scope: Scope; e: Rec; users: Map<strin
   const color = AREAS.find((a) => a.id === e.area)?.color ?? '#64748b';
   const reunion = scope === 'course' && esReunion(e);
   // En una reunión, los bloques y los casos se leen en su propia página.
-  const details = Object.fromEntries(Object.entries(e.details && typeof e.details === 'object' ? (e.details as Record<string, unknown>) : {}).filter(([, v]) => !reunion || typeof v !== 'object'));
+  const details = Object.fromEntries(Object.entries(e.details && typeof e.details === 'object' ? (e.details as Record<string, unknown>) : {}).filter(([, v]) => !(reunion || e.kind === 'repitencia') || typeof v !== 'object'));
   const flags = e.flags && typeof e.flags === 'object' ? Object.keys(e.flags as object) : [];
   return (
     <li className="event" style={{ borderLeftColor: color }}>
@@ -79,6 +79,7 @@ function EventItem({ scope, e, users }: { scope: Scope; e: Rec; users: Map<strin
         </>
       )}
       {reunion ? <a href={`#${rutaReunion(e)}`}>{e.kind === 'consejo_evaluacion' ? 'Abrir consejo' : 'Abrir reunión'}</a> : null}
+      {scope === 'course' && e.kind === 'repitencia' ? <a href="#/libro/consejo">Ver la lista de repitentes</a> : null}
       {scope === 'course' && !cerrada(e) ? <CourseEventActions e={e} /> : null}
     </li>
   );

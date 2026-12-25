@@ -378,7 +378,7 @@ export const filtrar = (events: Rec[], f: FiltroLista): Rec[] =>
 /** Reuniones y consejos donde se trató a un estudiante, con su resolución si la hubo. */
 export const reunionesDeEstudiante = (events: Rec[], studentId: string): { e: Rec; caso: Obj }[] =>
   events
-    .filter((e) => esReunion(e) && !anulado(e))
+    .filter((e) => (esReunion(e) || e.kind === 'repitencia') && !anulado(e))
     .flatMap((e) => {
       const caso = (Array.isArray(obj(e.details).casos) ? (obj(e.details).casos as unknown[]) : []).map(obj).find((c) => c.student_id === studentId);
       return caso ? [{ e, caso }] : [];

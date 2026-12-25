@@ -8,6 +8,7 @@
  * - Una versión atrasada responde `CONFLICT` (409), para que el cliente una o recupere lo escrito.
  * - Cerrada (`closed_at`) no admite cambios, PIN ni asistencia; sus acuerdos solo cambian de cumplimiento. El cierre y la
  *   reapertura son acciones (`course.close`, `course.reopen`) con la hora del servidor; reabre solo `libro.edit_fichas`.
+ * - `repitencia`: marcas directas de quién repite, sin consejo. Las escriben admin y UTP; el servidor sella quién y cuándo.
  */
 import { ApiError, validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
@@ -17,6 +18,7 @@ import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 type Data = Record<string, unknown>;
 
 export const REUNION_KINDS = new Set(['reunion_lineal', 'reunion_apoderados', 'consejo_evaluacion']);
+const REPITENCIA = 'repitencia';
 const MAX_PARTICIPANTS = 80;
 /** Lo único que cambia en un acuerdo cuando su reunión ya se cerró. */
 const CUMPLIMIENTO = new Set(['status', 'history', 'outcome', 'due_date', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v']);
@@ -46,7 +48,9 @@ function conflicto(op: MutateOp, cur: HeadlessRecord): ApiError {
  * El permiso `libro.course_events` ya se comprobó.
  */
 export function authorizeReunion(u: SessionClaims, op: MutateOp, cur: HeadlessRecord | undefined, inScope: boolean): boolean | undefined {
-  if (op.table !== 'course_events' || !cur || !esReunion(cur)) return undefined;
+  if (op.table !== 'course_events') return undefined;
+  if (op.op === 'upsert' && (cur ?? op.data)?.kind === REPITENCIA && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas')) return false;
+  if (!cur || !(esReunion(cur) || cur.kind === REPITENCIA)) return undefined;
   if (!isAdmin(u) && !inScope) return false;
   const manda = dirige(u, cur);
   if (!manda && !(op.op === 'upsert' && participa(u, cur))) return false;
@@ -96,8 +100,26 @@ function sellarBloques(u: SessionClaims, data: Data, cur: Data | undefined, now:
   return { ...details, bloques_por: por };
 }
 
+/** Marcas de repitencia: valida cada una y sella quién y cuándo la puso o la cambió. */
+function prepareRepitencia(u: SessionClaims, data: Data, cur: HeadlessRecord | undefined, now: number): Data {
+  const antes = new Map((Array.isArray(obj(cur?.details).casos) ? (obj(cur?.details).casos as unknown[]) : []).map((c) => [str(obj(c).student_id), obj(c)]));
+  const casos = obj(data.details).casos;
+  if (!Array.isArray(casos)) throw validation('Falta la lista de estudiantes', { field: 'details.casos' });
+  const next = new Map<string, Data>();
+  for (const raw of casos) {
+    const c = { student_id: str(obj(raw).student_id), resolucion: str(obj(raw).resolucion), texto: str(obj(raw).texto).trim().slice(0, 2000) };
+    if (!c.student_id || PENDIENTE(c)) throw validation('Marca de repitencia inválida', { field: 'details.casos' });
+    const a = antes.get(c.student_id);
+    const igual = a && a.resolucion === c.resolucion && str(a.texto) === c.texto;
+    next.set(c.student_id, { ...c, by: igual ? a.by : u.sub, at: igual ? a.at : now });
+  }
+  const fijos = cur ? Object.fromEntries(['kind', 'area', 'course_id', 'anio'].map((f) => [f, cur[f]])) : {};
+  return { ...data, ...fijos, details: { casos: [...next.values()] } };
+}
+
 /** Datos definitivos de una reunión (alta o cambio ya autorizado). Devuelve `data` igual si no es una reunión. */
 export function prepareReunion(u: SessionClaims, data: Data, cur: HeadlessRecord | undefined, now: number = Date.now()): Data {
+  if ((cur ?? data).kind === REPITENCIA) return prepareRepitencia(u, data, cur, now);
   if (!esReunion(cur ?? data)) return data;
   let out: Data = { ...data };
   if (cur) {

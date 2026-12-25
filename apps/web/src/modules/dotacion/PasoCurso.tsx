@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight, GraduationCap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { closePlan, isDiag, type Diags } from '../../lib/cierre';
 import { todayIso } from '../../lib/dates';
-import { propuestaRepite, repitenciasAcordadas } from '../../lib/libroConsejo';
+import { propuestaRepite, repitenciasAcordadas, repitenYaPasaron } from '../../lib/libroConsejo';
 import { nombreLista } from '../../lib/libroRegistro';
 import { ACCION_LABEL, armarPedido, cursoOrigen, decisionInicial, decode, destinosCercanos, EGRESADO, encode, estaActivo, POR_ESTUDIANTE, proponerDestino, yaPaso, type Accion, type Decision, type Pedido, type VistaPrevia } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
@@ -31,7 +31,7 @@ export function PasoCurso({ diags }: { diags: Diags }) {
         <Editor toYear={toYear} />
       ) : (
         <p className="m-muted">
-          {closed && info.activeYear !== toYear ? `Recargue la plataforma en ${toYear} para hacer el paso de curso.` : plan.started ? `Complete primero el cierre de ${plan.year}.` : `Se habilita después de cerrar el año ${toYear}: cada estudiante pasa al curso siguiente, repite, egresa o se retira.`}
+          {closed && info.activeYear !== toYear ? `Recargue la plataforma en ${toYear} para hacer el paso de curso.` : plan.started ? `Complete primero el cierre de ${plan.year}.` : `Se habilita después de cerrar el año ${toYear}: cada estudiante pasa al curso siguiente, repite, egresa o se retira. Desde ya puede marcar a quienes repiten en Libro de Clases → Consejo de promoción.`}
         </p>
       )}
     </>
@@ -52,12 +52,13 @@ function Editor({ toYear }: { toYear: number }) {
   const [included, setIncluded] = useState<string[]>([]);
   const [open, setOpen] = useState('');
   const [preview, setPreview] = useState<Pedido | null>(null);
-  // Repitencias acordadas en consejos de promoción cerrados: se proponen, y la persona las aplica y puede cambiarlas.
+  // Repitentes según los consejos cerrados y las marcas directas: se proponen, y la persona las aplica y puede cambiarlas.
   const cerrado = useTables(['course_events'], { year: from });
   const activo = useTables(['course_events']);
   const acordadas = useMemo(() => repitenciasAcordadas([...(cerrado.data.course_events ?? []), ...(activo.data.course_events ?? [])], from), [cerrado.data, activo.data, from]);
   const propuesta = propuestaRepite(acordadas, students, toYear, exceptions);
   const nPropuesta = Object.keys(propuesta).length;
+  const pasaron = repitenYaPasaron(acordadas, students, toYear);
   const mapa = useMemo(() => Object.fromEntries(courses.map((c) => [c.id, mapEdits[c.id] ?? proponerDestino(c, courses)])), [courses, mapEdits]);
   const byOrigin = useMemo(() => {
     const m = new Map<string, Rec[]>();
@@ -88,10 +89,15 @@ function Editor({ toYear }: { toYear: number }) {
       </p>
       {nPropuesta ? (
         <div className="alert" role="status">
-          El consejo de promoción acordó que {nPropuesta === 1 ? '1 estudiante repita' : `${nPropuesta} estudiantes repitan`}: {students.filter((s) => propuesta[s.id]).map((s) => `${nombreLista(s)} (${names.get(str(s.course_id))})`).join('; ')}.{' '}
+          En la <a href="#/libro/consejo">lista de repitentes</a> {nPropuesta === 1 ? 'hay 1 estudiante por marcar' : `hay ${nPropuesta} estudiantes por marcar`}: {students.filter((s) => propuesta[s.id]).map((s) => `${nombreLista(s)} (${names.get(str(s.course_id))})`).join('; ')}.{' '}
           <button className="m-btn m-btn--sm" onClick={() => setExceptions((x) => ({ ...x, ...propuesta }))}>
             Marcar como «repite»
           </button>
+        </div>
+      ) : null}
+      {pasaron.length ? (
+        <div className="alert warn" role="status">
+          Figuran como repitentes, pero ya pasaron de otra forma: {pasaron.map((s) => `${nombreLista(s)} (${names.get(cursoOrigen(s, toYear) ?? '')})`).join('; ')}. Ábralos en la lista de su curso y use «Corregir».
         </div>
       ) : null}
       <div className="m-table-wrap">
@@ -222,7 +228,7 @@ function Lista({ course, students, toYear, names, near, mapa, mapaId, exceptions
           <li key={s.id} className={d ? 'on' : ''}>
             <span>
               {name}
-              {acordadas.has(s.id) ? <small className="m-muted"> · el consejo acordó que repita</small> : null}
+              {acordadas.has(s.id) ? <small className="m-muted"> · está en la lista de repitentes</small> : null}
               {retiro ? <small className="m-muted"> · en la matrícula figura como retirado</small> : null}
             </span>
             <select className="m-input" aria-label={`Situación de ${name}`} value={encode(d)} onChange={(e) => onChange(s.id, decode(e.target.value))}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicaDecreto, asistenciaAnual, brechas, casoNuevo, decimal, diasDeClases, estudiantesDelCurso, incide, nota, opPlanDec67, pendientesDeCierre, propuestaRepite, rendimiento, repitenciasAcordadas, situacion, situaciones, textoBrecha } from '../../apps/web/src/lib/libroConsejo';
+import { aplicaDecreto, asistenciaAnual, brechas, casoNuevo, decimal, diasDeClases, estudiantesDelCurso, incide, nota, opPlanDec67, opRepitencia, pendientesDeCierre, propuestaRepite, rendimiento, repitenciasAcordadas, repitenYaPasaron, situacion, situaciones, textoBrecha } from '../../apps/web/src/lib/libroConsejo';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const rec = (id: string, d: Record<string, unknown>): Rec => ({ id, rev: 1, ...d });
@@ -98,6 +98,22 @@ describe('informe y resolución', () => {
       { ...consejo('cev_4', 40, [{ student_id: 'z', resolucion: 'repite' }]), anio: 2025 },
     ], 2026);
     expect([...l.keys()]).toEqual(['a']);
+  });
+
+  it('marca directa: cuenta sin cierre y manda la decisión más reciente', () => {
+    const directa = (at: number, resolucion: string) => rec('cev_d', { kind: 'repitencia', anio: 2026, course_id: 'crs_1', details: { casos: [{ student_id: 'a', resolucion, at, by: 'usr_utp', texto: 'F' }] } });
+    const cerrado = (at: number, resolucion: string) => consejo('cev_1', at, [{ student_id: 'a', resolucion }]);
+    expect(repitenciasAcordadas([directa(5, 'repite')], 2026).get('a')).toMatchObject({ directa: true, by: 'usr_utp', texto: 'F' });
+    expect(repitenciasAcordadas([directa(20, 'promueve'), cerrado(10, 'repite')], 2026).size).toBe(0);
+    expect(repitenciasAcordadas([directa(5, 'repite'), cerrado(10, 'promueve')], 2026).size).toBe(0);
+    const op = opRepitencia(directa(5, 'repite'), { studentId: 'b', courseId: 'crs_1', year: 2026, hoy: '2026-12-26', area: 'utp', resolucion: 'repite', texto: '' }, 'cev_n');
+    expect(op).toMatchObject({ id: 'cev_d', expectedRev: 1, data: { details: { casos: [{ student_id: 'a' }, { student_id: 'b', resolucion: 'repite' }] } } });
+  });
+
+  it('avisa de quienes repiten y ya pasaron de otra forma', () => {
+    const a = repitenciasAcordadas([consejo('cev_1', 10, ['a', 'b'].map((student_id) => ({ student_id, resolucion: 'repite' })))], 2026);
+    const paso = (accion: string) => ({ course_id: 'crs_2', promoted_year: 2027, status: 'activo', paso_curso: { accion } });
+    expect(repitenYaPasaron(a, [rec('a', paso('promueve')), rec('b', paso('repite'))], 2027).map((x) => x.id)).toEqual(['a']);
   });
 
   it('propone «repite» en el curso de origen, sin pisar decisiones ni a quien ya pasó', () => {

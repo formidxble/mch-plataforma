@@ -25,6 +25,7 @@ import {
   opPlanDec67,
   pendientesDeCierre,
   planDelConsejo,
+  repitenciasAcordadas,
   RESOLUCION_LABEL,
   resumenCurso,
   situaciones,
@@ -49,6 +50,7 @@ import { useContenido, type Contenido } from '../reuniones/contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from '../reuniones/datos';
 import { AccionesReunion, Acuerdos, Asistencia, AvisoCierre, BarraGuardado, BloqueTexto, BorradorIA, CamposReunion, ElegirParticipantes, EstadoReunion, MarcarAsistencia, subtituloDe, Texto, usuariosActivos } from '../reuniones/piezas';
 import { CasoActa, MarcoActa } from './ActaCasos';
+import { Repitentes, useMarcar } from './Repitentes';
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
@@ -86,7 +88,8 @@ const TONO = { requiere: 'danger', atencion: 'warn', cumple: 'ok', sin_datos: 'n
 function Lista() {
   const { user, info } = useApp();
   const base = useBase();
-  const [year, setYear] = useState(info.activeYear);
+  // Recién abierto el libro nuevo, lo que se decide es la promoción del año que terminó.
+  const [year, setYear] = useState(() => (todayIso() < `${info.activeYear}-03-01` && (info.archivedYears ?? []).includes(info.activeYear - 1) ? info.activeYear - 1 : info.activeYear));
   const t = useTables(tablasDe(user), { year });
   const otro = useTables(['course_events'], { enabled: year !== info.activeYear });
   const [dias, setDias] = useState('');
@@ -106,8 +109,13 @@ function Lista() {
     [cursos, base.students, t.data.grades, t.data.attendance, nDias, forzar, year, info.activeYear],
   );
   // Un consejo del año que terminó puede haberse hecho con el libro nuevo ya abierto.
-  const consejos = [...(t.data.course_events ?? []), ...(otro.data.course_events ?? [])].filter((e) => e.kind === 'consejo_evaluacion' && anioDe(e) === year);
-  const puede = !!areaParaCrear(user, 'consejo_evaluacion') && (year === info.activeYear || year === info.activeYear - 1);
+  const eventos = [...(t.data.course_events ?? []), ...(otro.data.course_events ?? [])];
+  const consejos = eventos.filter((e) => e.kind === 'consejo_evaluacion' && anioDe(e) === year);
+  const vigente = year === info.activeYear || year === info.activeYear - 1;
+  const puede = !!areaParaCrear(user, 'consejo_evaluacion') && vigente;
+  const acordadas = repitenciasAcordadas(eventos, year);
+  const marca = vigente && can(user, 'libro.edit_fichas');
+  const marcar = useMarcar(year);
   const total = (f: (r: (typeof filas)[number]['r']) => number) => filas.reduce((n, x) => n + f(x.r), 0);
   const parciales = filas.reduce((n, x) => n + [...x.sit.values()].filter((y) => y.base === 'primer_semestre' || y.base === 'segundo_semestre').length, 0);
   const cargando = t.loading && !(t.data.grades ?? []).length;
@@ -116,7 +124,8 @@ function Lista() {
     .filter((x) => (!solo && !q.trim()) || x.lista.length);
   const excel = () => {
     const rows = filas.flatMap((x) => x.students.filter((s) => x.sit.get(s.id)!.motivos.length).map((s) => [str(x.course.name), nombreLista(s), ESTADO_LABEL[x.sit.get(s.id)!.estado], x.sit.get(s.id)!.promedio, x.sit.get(s.id)!.asistencia?.pct ?? '', x.sit.get(s.id)!.motivos.join(' | '), BASE_NOTAS[x.sit.get(s.id)!.base]]));
-    downloadBytes(`consejo-promocion-${year}.xlsx`, buildXlsx([{ name: 'Requieren análisis', rows: [['Curso', 'Estudiante', 'Situación', 'Promedio', 'Asistencia %', 'Motivos', 'Notas usadas'], ...rows] }]), XLSX_MIME);
+    const repiten = filas.flatMap((x) => x.students.filter((s) => acordadas.has(s.id)).map((s) => [str(x.course.name), nombreLista(s), acordadas.get(s.id)!.directa ? 'Marcado directamente' : `Consejo del ${formatDate(acordadas.get(s.id)!.date)}`, acordadas.get(s.id)!.texto]));
+    downloadBytes(`consejo-promocion-${year}.xlsx`, buildXlsx([{ name: 'Repiten', rows: [['Curso', 'Estudiante', 'Origen', 'Fundamento'], ...repiten] }, { name: 'Requieren análisis', rows: [['Curso', 'Estudiante', 'Situación', 'Promedio', 'Asistencia %', 'Motivos', 'Notas usadas'], ...rows] }]), XLSX_MIME);
   };
   return (
     <Page
@@ -130,6 +139,7 @@ function Lista() {
     >
       <Status loading={t.loading || base.loading} error={t.error ?? base.error} onRetry={() => void t.refresh()} />
       <MarcarHoy events={consejos} base={base} />
+      <Repitentes year={year} filas={filas} acordadas={acordadas} users={base.users} puede={marca} marcar={marcar} />
       <Decreto />
       <section className="lib-card" style={{ marginBottom: 14 }}>
         <div className="lib-filtros" style={{ marginBottom: 0 }}>
@@ -177,13 +187,18 @@ function Lista() {
                         const y = x.sit.get(s.id)!;
                         return (
                           <li key={s.id}>
-                            <a href={`#/estudiantes/${encodeURIComponent(s.id)}`}>{nombreLista(s)}</a> <Badge tone={TONO[y.estado]}>{ESTADO_LABEL[y.estado]}</Badge>
+                            <a href={`#/estudiantes/${encodeURIComponent(s.id)}`}>{nombreLista(s)}</a> <Badge tone={TONO[y.estado]}>{ESTADO_LABEL[y.estado]}</Badge> {acordadas.has(s.id) ? <Badge tone="danger">Repite</Badge> : null}
                             {y.motivos.map((m) => (
                               <small key={m} className="muted">
                                 {m}
                               </small>
                             ))}
                             <small className="muted">Calculado con {BASE_NOTAS[y.base]}.</small>
+                            {marca && !acordadas.has(s.id) ? (
+                              <button className="lib-btn sm" onClick={() => void marcar(s, x.course.id, 'repite')}>
+                                Marcar que repite
+                              </button>
+                            ) : null}
                           </li>
                         );
                       })}

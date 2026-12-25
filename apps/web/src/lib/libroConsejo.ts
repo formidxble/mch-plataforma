@@ -265,6 +265,9 @@ export interface Caso {
   texto?: string;
   medidas?: string[];
   medidas_texto?: string;
+  /** Solo en las marcas directas: las sella el servidor. */
+  by?: string;
+  at?: number;
 }
 
 export const RESOLUCION_LABEL: Record<string, string> = { promueve: 'Se promueve', repite: 'Repite curso', '': 'Pendiente' };
@@ -312,22 +315,38 @@ export interface RepitenciaAcordada {
   courseId: string;
   eventId: string;
   date: string;
+  /** Marcada en la lista de repitentes, sin consejo. */
+  directa: boolean;
+  texto: string;
+  by: string;
 }
 
 /**
- * Repitencias acordadas en consejos **cerrados** de `year` (`course_events` del libro de ese año y del activo). Si un estudiante se vio en más de un
- * consejo, vale la resolución del último en cerrarse.
+ * Quién repite según los consejos **cerrados** de `year` y las marcas directas (`repitencia`), del libro de ese año y del activo. Si un
+ * estudiante tiene más de una decisión, vale la última: la hora la pone el servidor.
  */
 export function repitenciasAcordadas(events: Rec[], year: number): Map<string, RepitenciaAcordada> {
   const out = new Map<string, RepitenciaAcordada>();
-  const consejos = events.filter((e) => e.kind === 'consejo_evaluacion' && anioDe(e) === year && Number(e.closed_at) > 0 && e.status !== 'anulado').sort((a, b) => Number(a.closed_at) - Number(b.closed_at));
-  for (const e of consejos)
-    for (const c of casosDe(e)) {
-      if (c.resolucion === 'repite') out.set(c.student_id, { studentId: c.student_id, courseId: s(e.course_id), eventId: e.id, date: s(e.date) });
-      else if (c.resolucion === 'promueve') out.delete(c.student_id);
-    }
+  const decisiones = events
+    .filter((e) => anioDe(e) === year && e.status !== 'anulado' && (e.kind === 'repitencia' || (e.kind === 'consejo_evaluacion' && Number(e.closed_at) > 0)))
+    .flatMap((e) => casosDe(e).map((c) => ({ e, c, directa: e.kind === 'repitencia', at: Number(e.kind === 'repitencia' ? c.at : e.closed_at) || 0 })))
+    .sort((a, b) => a.at - b.at);
+  for (const { e, c, directa } of decisiones) {
+    if (c.resolucion === 'repite') out.set(c.student_id, { studentId: c.student_id, courseId: s(e.course_id), eventId: e.id, date: s(e.date), directa, texto: s(c.texto), by: directa ? s(c.by) : s(e.closed_by) });
+    else if (c.resolucion === 'promueve') out.delete(c.student_id);
+  }
   return out;
 }
+
+/** Marca (o quita, con `promueve`) a un estudiante en la lista directa de su curso; `cur` es la lista del libro activo, si existe. */
+export function opRepitencia(cur: Rec | undefined, x: { studentId: string; courseId: string; year: number; hoy: string; area: string; resolucion: 'promueve' | 'repite'; texto: string }, id: string): MutateOp {
+  const casos = [...casosDe(cur).filter((c) => c.student_id !== x.studentId), { student_id: x.studentId, resolucion: x.resolucion, texto: x.texto }];
+  const base = cur ?? { course_id: x.courseId, kind: 'repitencia', area: x.area, date: x.hoy, anio: x.year, status: 'registrado', title: `Estudiantes que repiten ${x.year}`, summary: '' };
+  return { table: 'course_events', op: 'upsert', id: cur?.id ?? id, expectedRev: cur?.rev ?? 0, data: { ...base, details: { casos } } };
+}
+
+/** Quienes repiten pero ya hicieron el paso de curso de otra forma: hay que corregirlos uno a uno. */
+export const repitenYaPasaron = (acordadas: Map<string, RepitenciaAcordada>, students: Rec[], toYear: number): Rec[] => students.filter((x) => acordadas.has(x.id) && estaActivo(x) && yaPaso(x, toYear) && obj(x.paso_curso).accion !== 'repite');
 
 /** Excepciones «repite» que se proponen al paso de curso: solo de quien falta por pasar y aún no tiene una decisión distinta. */
 export function propuestaRepite(acordadas: Map<string, RepitenciaAcordada>, students: Rec[], toYear: number, excepciones: Record<string, Decision | null>): Record<string, Decision> {

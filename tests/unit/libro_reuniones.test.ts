@@ -161,6 +161,21 @@ describe('Reuniones · cierre', () => {
     expect(code(escribir(PIE, 'ahora sí'))).toBe('OK');
   });
 
+  it('marcas de repitencia: solo UTP y administración, selladas por el servidor y con control de versión', () => {
+    const marca = (casos: unknown, extra = {}) => ({ course_id: 'crs_1a', date: '2026-12-26', area: 'utp', kind: 'repitencia', anio: 2026, status: 'registrado', details: { casos }, ...extra });
+    const a = { student_id: 'stu_1', resolucion: 'repite', texto: '', by: 'usr_falso', at: 1 };
+    for (const u of [DOC, PIE, CONV]) expect(code(save(u, marca([a]), 0, 'cev_r'))).toBe('FORBIDDEN');
+    expect(code(save(UTP, marca([{ student_id: 'stu_1', resolucion: '' }]), 0, 'cev_r'))).toBe('VALIDATION_ERROR');
+    expect(code(save(UTP, marca([a]), 0, 'cev_r'))).toBe('OK');
+    const v1 = cev('cev_r');
+    expect(v1.details).toMatchObject({ casos: [{ student_id: 'stu_1', by: 'usr_utp' }] });
+    expect((v1.details as { casos: { at: number }[] }).casos[0]!.at).toBeGreaterThan(1);
+    expect(code(save(UTP, marca([a, { student_id: 'stu_2', resolucion: 'repite' }], { course_id: 'crs_2a' }), v1.rev, 'cev_r'))).toBe('OK');
+    expect(cev('cev_r').course_id).toBe('crs_1a');
+    expect(code(save(UTP, marca([]), v1.rev, 'cev_r'))).toBe('CONFLICT');
+    expect(code(save(DOC, marca([]), cev('cev_r').rev, 'cev_r'))).toBe('FORBIDDEN');
+  });
+
   it('un consejo no se cierra con resoluciones pendientes', () => {
     const consejo = (resolucion: string) => ({ ...REUNION, kind: 'consejo_evaluacion', area: 'utp', details: { casos: [{ student_id: 'stu_1', resolucion }] } });
     save(UTP, consejo(''), 0, 'cev_c');

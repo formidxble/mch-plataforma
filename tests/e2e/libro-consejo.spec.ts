@@ -72,6 +72,29 @@ test('UTP: de la lista al consejo cerrado, con acta, plan y resolución en la fi
   await expect(page.getByText('Repite curso')).toBeVisible();
 });
 
+test('UTP marca directamente quién repite, sin consejo, y puede quitarlo', async ({ page, login, backend }) => {
+  sembrar(backend);
+  await login('utp');
+  await page.goto('/#/libro/consejo');
+  await page.getByLabel('Agregar estudiante que repite').fill('bruno');
+  await page.getByRole('button', { name: 'Marcar que repite Ficticio Dos Bruno' }).click();
+  const lista = page.getByRole('list', { name: 'Estudiantes que repiten' });
+  await expect(lista).toContainText('Marcado directamente por Ulises Prueba');
+  await page.getByLabel('Fundamento de Ficticio Dos Bruno').fill('Acordado con la familia.');
+  await lista.getByRole('button', { name: 'Guardar' }).click();
+  await expect(lista.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+  expect(backend.rows('DB_LIBRO', 'course_events')).toMatchObject([{ kind: 'repitencia', course_id: 'crs_1a', anio: backend.year, details: { casos: [{ student_id: 'stu_2', resolucion: 'repite', texto: 'Acordado con la familia.', by: 'usr_utp' }] } }]);
+  await sinDesborde(page);
+
+  await page.goto('/#/estudiantes/stu_2');
+  await page.getByRole('tab', { name: 'Reuniones y consejo' }).click();
+  await expect(page.getByText('Repite curso')).toBeVisible();
+
+  await page.goto('/#/libro/consejo');
+  await page.getByRole('button', { name: 'Quitar de la lista a Ficticio Dos Bruno' }).click();
+  await expect(page.getByText('Todavía no hay estudiantes en la lista.')).toBeVisible();
+});
+
 test('el docente ve solo sus cursos y no inicia el consejo', async ({ page, login, backend }) => {
   sembrar(backend);
   await login('docente');
@@ -80,6 +103,7 @@ test('el docente ve solo sus cursos y no inicia el consejo', async ({ page, logi
   await expect(page.getByText('2° Básico A', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Iniciar consejo' })).toHaveCount(0);
   await expect(page.getByText('El consejo lo inicia UTP')).toBeVisible();
+  await expect(page.getByLabel('Agregar estudiante que repite')).toHaveCount(0);
 });
 
 test('el acta trae solo lo escrito por el consejo', async ({ page, login, backend }) => {
@@ -106,12 +130,21 @@ test.describe('después del cambio de año', () => {
     for (const s of ['API_LIBRO', 'API_MATERIAL', 'API_CORE'] as const) expect(backend.handle(s, JSON.stringify({ action: 'admin.closeYear', token, payload: { year: 2026, confirm: 'CERRAR 2026' } }))).toMatchObject({ ok: true });
     await page.reload();
     await goTo(page, 'Año, respaldo y plataforma');
-    await expect(page.getByRole('status').filter({ hasText: 'El consejo de promoción acordó que 1 estudiante repita' })).toContainText('Ficticio Dos Bruno (1° Básico A)');
+    await expect(page.getByRole('status').filter({ hasText: 'hay 1 estudiante por marcar' })).toContainText('Ficticio Dos Bruno (1° Básico A)');
     await page.getByRole('button', { name: 'Lista de 1° Básico A' }).click();
     const situacion = page.getByLabel(/^Situación de Ficticio Dos/);
     await expect(situacion).toHaveValue(''); // nada se marca solo
     await page.getByRole('button', { name: 'Marcar como «repite»' }).click();
     await expect(situacion).toHaveValue('repite:crs_1a');
+
+    // Con el libro 2027 abierto todavía se puede marcar a quien repitió en 2026.
+    await page.goto('/#/libro/consejo');
+    await expect(page.getByRole('heading', { name: 'Repiten en 2026' })).toBeVisible(); // parte en el año que terminó
+    await page.getByLabel('Agregar estudiante que repite').fill('ana');
+    await page.getByRole('button', { name: /^Marcar que repite .*Ana/ }).click();
+    await expect(page.getByRole('list', { name: 'Estudiantes que repiten' })).toContainText('Ana');
+    await goTo(page, 'Año, respaldo y plataforma');
+    await expect(page.getByRole('status').filter({ hasText: 'lista de repitentes' })).toContainText('Ana');
 
     // El consejo de 2026 se consulta y se imprime, sin cambios.
     await page.goto('/#/libro/consejo/cev_c');

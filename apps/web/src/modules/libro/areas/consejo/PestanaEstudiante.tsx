@@ -17,8 +17,8 @@ export default function PestanaEstudiante({ student }: { student: Rec }) {
       {list.map(({ e, caso }) => (
         <div key={e.id} style={{ marginBottom: 16 }}>
           <p style={{ margin: 0 }}>
-            <a href={`#${rutaReunion(e)}`}>{str(e.title) || KIND_LABEL[str(e.kind)]}</a> <span className="muted small">{formatDate(e.date)}</span>{' '}
-            {e.kind === 'consejo_evaluacion' ? <Badge tone={caso.resolucion === 'promueve' ? 'ok' : caso.resolucion === 'repite' ? 'danger' : 'neutral'}>{RESOLUCION_LABEL[str(caso.resolucion)] + (cerrada(e) || !caso.resolucion ? '' : ' (sin cerrar)')}</Badge> : null}
+            <a href={e.kind === 'repitencia' ? '#/libro/consejo' : `#${rutaReunion(e)}`}>{str(e.title) || KIND_LABEL[str(e.kind)]}</a> <span className="muted small">{formatDate(e.date)}</span>{' '}
+            {e.kind === 'consejo_evaluacion' || e.kind === 'repitencia' ? <Badge tone={caso.resolucion === 'promueve' ? 'ok' : caso.resolucion === 'repite' ? 'danger' : 'neutral'}>{RESOLUCION_LABEL[str(caso.resolucion)] + (cerrada(e) || e.kind === 'repitencia' || !caso.resolucion ? '' : ' (sin cerrar)')}</Badge> : null}
           </p>
           {str(caso.texto) ? <p className="pre">{str(caso.texto)}</p> : null}
           {Array.isArray(caso.medidas) && caso.medidas.length ? <p className="muted small">Medidas: {caso.medidas.map((m) => medidaLabel(str(m))).join(', ')}</p> : null}
