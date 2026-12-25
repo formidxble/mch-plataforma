@@ -36,6 +36,12 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
 - **Ficha de curso:** `course_sections`, una fila por sección. `ficha: 'traspaso_AAAA' | 'riesgos_AAAA' | 'plan_AAAA'`, `seccion`, `status: 'pendiente' | 'en_proceso' | 'lista'`, `due_date`, `texto`, `items: [{ texto, student_id? }]`, `data`. La conclusión final sigue siendo un `course_events` `cierre_traspaso`.
 - **Curso nuevo:** `course_sections` con `ficha: 'traspaso_AAAA'`, `seccion: 'curso_nuevo'` y `data: { nombre, course_id, student_ids[] }`.
 - **Resultados:** `results` con `kind: 'dia' | 'condiciones' | 'lector' | 'prebasica' | 'otro'`, `asignatura`, `periodo: 'inicial' | 'intermedia' | 'final' | 's1' | 's2'`, `fecha`, `ejes: [{ nombre, logro }]`, `filas: [{ student_id, nivel, valores }]`, `evidence_ids[]`, `external_url`, `conclusiones`. Las condiciones van solo agregadas, nunca por estudiante.
+  - DIA: `columnas: [{ nombre, eje }]` (preguntas o indicadores), `filas[].valores: ['L' | 'NL' | '']` en ese orden y `preguntas: [{ n, eje, logro }]` si el informe las trae.
+  - Condiciones: `preguntas: [{ n, texto, favorable, no_favorable, nulo }]` y `n_estudiantes`. El servidor rechaza `filas`.
+  - Dominio lector: `filas[].valores: { calidad, velocidad, dificultad, ppm, obs }` y `atencion: [{ student_id, motivo, por, fecha }]` (quienes el equipo indica además de los que muestra el resultado).
+  - Prebásica: `catalogo` es la clave de la pauta en `lcf_catalogo_prebasica.catalogos[clave]: [{ ambito, nucleo, oa, indicador }]`, que se guarda una sola vez; `filas[].valores: ['L' | 'ML' | 'PL' | 'NE']` en el orden de la pauta y `filas[].comentario` para la familia.
+  - Conclusiones: `conclusiones_detalle: { reforzar, enfatizar, diversidad, acuerdos }` y el mismo contenido como texto en `conclusiones`. El servidor anota `conclusiones_por` y `conclusiones_at`. Quien ve el curso y tiene `libro.course_events` puede escribir conclusiones y `atencion` en un resultado ajeno, nada más.
+  - Al cargar una planilla, quien no tiene ficha queda como fila con `student_id: ''` y `nombre`, para vincularlo después desde «Corregir datos».
 - **Reunión y consejo:** `course_events` `reunion_lineal` y `consejo_evaluacion` con `details.bloques: { [clave]: texto }`, `details.casos: [{ student_id, texto, resolucion, medidas }]`, `participants[]`, `closed_at`. PIN con `course.setPin` / `course.checkInPin`.
 - **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos` y `calendario`.
 
@@ -52,7 +58,7 @@ La etapa 6 completa lo cargado con los campos que siguen. Las pantallas deben to
 - **`attendance`:** `source: 'planilla_asistencia'` marca los meses que solo estaban en la planilla; `planilla_excedente`, los días que no caben en el total mensual registrado (se conserva el total).
 - **`students`:** `matricula.historial[]`, `matricula.fecha_reincorporacion`, `contacto.otros[]`, `foto_drive_id`. `ficha_matricula` (salud, familia, retiro) solo la reciben admin, UTP y quien importa.
 - **`plans`:** `type` con el código de arriba y el nombre original en `type_label`; `responsible_id`; en `actions[]`, además, `responsable`, `ambito` y `estrategia`; en `signatures[]`, `incluir`.
-- **`results`:** además `columnas`, `preguntas`, `n_estudiantes`, `sin_vincular` (filas sin estudiante reconocido; no se guarda el nombre) y `conclusiones_detalle`.
+- **`results`:** además `columnas` (como textos, con `filas[].valores` por nombre de columna), `preguntas`, `n_estudiantes`, `conclusiones_autor`, `conclusiones_fecha`, `sin_vincular` (filas sin estudiante reconocido; no se guarda el nombre) y `conclusiones_detalle`.
 
 Para agregar campos a registros ya cargados se usa `admin.completeBatch` (`docs/03 §2.7`), nunca `admin.importBatch`.
 

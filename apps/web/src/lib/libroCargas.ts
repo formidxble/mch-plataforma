@@ -168,7 +168,7 @@ function nombrePartes(paterno: string, materno: string, apellidos: string, nombr
   return { apellido_paterno: s.apellido_paterno, apellido_materno: s.nombres === 'x' ? s.apellido_materno : '', nombres };
 }
 
-/** «3 12.345.678-5 SOTO PEREZ ANA 10 05/03/2026 PENCO RET. 02/06/2026» (lista de curso copiada de un PDF). */
+/** Una línea de la lista de curso copiada de un PDF: número, RUN, apellidos y nombres, y a veces edad, fecha, comuna y «RET. fecha». */
 function lineasNomina(h: HojaLeida, courses: Rec[]): { filas: FilaMatricula[]; anio: number } {
   const filas: FilaMatricula[] = [];
   let curso = { id: cursoDeTexto(h.name, courses), texto: h.name };

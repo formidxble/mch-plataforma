@@ -42,7 +42,7 @@ describe('reglas de `results`', () => {
     const r = fila();
     expect(r).toMatchObject({ author_id: 'usr_a' });
     expect(r.conclusiones_por).toBeUndefined();
-    const nota = { ...datos(r), conclusiones: { fortalezas: 'Buen nivel' }, atencion: [{ student_id: 'stu_1', motivo: 'Lee con dificultad', por: 'usr_falso' }] };
+    const nota = { ...datos(r), conclusiones: 'Reforzar: vocabulario', conclusiones_detalle: { reforzar: 'vocabulario' }, atencion: [{ student_id: 'stu_1', motivo: 'Lee con dificultad', por: 'usr_falso' }] };
     expect(code(up(OTRO, r.rev, nota))).toBe('FORBIDDEN');
     expect(code(up(B, r.rev, { ...nota, ejes: [] }))).toBe('FORBIDDEN');
     expect(code(up(B, r.rev, datos(r)))).toBe('FORBIDDEN');

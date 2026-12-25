@@ -17,6 +17,7 @@ export interface Carga {
 
 const fichas = (u: SessionUser) => canAny(u, ['core.imports', 'libro.edit_fichas']);
 const resultados = (u: SessionUser) => can(u, 'libro.view_fichas') && can(u, 'libro.course_events');
+const seguimiento = (u: SessionUser) => can(u, 'libro.view_fichas') && can(u, 'libro.student_events');
 const ADMIN = 'Administración o quien tenga «Importar datos»';
 
 export const CARGAS: Carga[] = [
@@ -30,6 +31,9 @@ export const CARGAS: Carga[] = [
   { id: 'condiciones', grupo: 'Aprendizajes', titulo: 'Condiciones para la formación integral', sirve: 'Guarda las dimensiones del cuestionario, siempre como resultado del curso completo.', archivo: 'Excel, CSV o texto copiado del informe.', queda: 'Resultados del curso', quien: 'Docentes, PIE, Convivencia y UTP en sus cursos', puede: resultados, ruta: '/libro/resultados/condiciones', boton: 'Ir a Condiciones' },
   { id: 'lector', grupo: 'Aprendizajes', titulo: 'Dominio lector', sirve: 'Guarda calidad, velocidad, dificultad y palabras por minuto de 1° a 8° básico.', archivo: 'Excel de dominio lector, con una hoja por curso.', queda: 'Resultados del curso y del estudiante', quien: 'Docentes, PIE, Convivencia y UTP en sus cursos', puede: resultados, ruta: '/libro/resultados/lector', boton: 'Ir a Dominio lector' },
   { id: 'prebasica', grupo: 'Aprendizajes', titulo: 'Evaluación de Prebásica', sirve: 'Guarda los niveles por objetivo de Pre-Kínder y Kínder en cada semestre.', archivo: 'Excel de la pauta, con un niño o niña por columna.', queda: 'Resultados del curso y del estudiante', quien: 'Docentes y UTP; la primera pauta la carga UTP', puede: resultados, ruta: '/libro/resultados/prebasica', boton: 'Ir a Prebásica' },
+  { id: 'firmadas', grupo: 'Documentos firmados', titulo: 'Entrevistas firmadas', sirve: 'Guarda la copia firmada junto al estudiante y su entrevista.', archivo: 'PDF o foto de cada entrevista.', queda: 'Archivos del estudiante', quien: 'Quienes registran entrevistas', puede: seguimiento, ruta: '/libro/entrevistas', boton: 'Ir a Entrevistas' },
+  { id: 'actas', grupo: 'Documentos firmados', titulo: 'Cartas y actas firmadas', sirve: 'Guarda las actas y las asocia a uno o varios estudiantes y a sus cartas.', archivo: 'PDF o foto, uno o varios.', queda: 'Archivos del estudiante', quien: 'Quienes registran cartas', puede: seguimiento, ruta: '/libro/cartas', boton: 'Ir a Cartas y actas' },
+  { id: 'pie', grupo: 'Documentos firmados', titulo: 'Documentos PIE', sirve: 'Guarda informes, PAI y PACI de cada estudiante.', archivo: 'PDF, Word o foto.', queda: 'PIE y planes', quien: 'PIE y UTP', puede: seguimiento, ruta: '/libro/pie', boton: 'Ir a PIE y planes' },
   { id: 'funcionarios', grupo: 'Colegio', titulo: 'Funcionarios', sirve: 'Corrige correos, nombres y cargos, y crea el acceso de quienes faltan. No cambia el perfil de nadie.', archivo: 'Excel o CSV con nombre y correo institucional.', queda: 'Usuarios y permisos', quien: 'Quien administra usuarios', puede: (u) => can(u, 'core.users'), ruta: '/libro/cargas/funcionarios', boton: 'Cargar funcionarios' },
   { id: 'exportar', grupo: 'Colegio', titulo: 'Exportar nómina y asistencia', sirve: 'Descarga los datos en CSV o Excel para trabajarlos o subirlos al SIGE.', archivo: 'Ninguno.', queda: 'En su computador', quien: 'UTP y Administración', puede: fichas, ruta: '/libro/cargas/exportar', boton: 'Exportar' },
   { id: 'respaldo', grupo: 'Colegio', titulo: 'Respaldo completo', sirve: 'Crea o descarga una copia de todos los datos.', archivo: 'Ninguno.', queda: 'Mantenimiento', quien: 'Administración', puede: (u) => u.role === 'admin', ruta: '/admin/sistema', boton: 'Ir a Mantenimiento' },
@@ -46,5 +50,8 @@ export const TENGO: [string, string][] = [
   ['condiciones', 'Cuestionario de condiciones para la formación integral'],
   ['lector', 'Excel de dominio lector'],
   ['prebasica', 'Pauta de evaluación de Pre-Kínder o Kínder'],
+  ['firmadas', 'Entrevista firmada o escaneada'],
+  ['actas', 'Carta o acta firmada'],
+  ['pie', 'Informe, PAI o PACI'],
   ['funcionarios', 'Lista de funcionarios con sus correos'],
 ];

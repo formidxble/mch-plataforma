@@ -39,8 +39,8 @@ test.describe('resultados del curso', () => {
     await expect(page.getByRole('region', { name: 'Requieren apoyo' })).toContainText('Sin ficha');
     await page.getByRole('button', { name: 'Proponer con IA' }).click();
     await expect(page.getByText(/Revísela y corríjala antes de guardar/)).toBeVisible();
-    await expect(page.getByLabel('Fortalezas')).toHaveValue(/Síntesis de prueba/);
-    await page.getByLabel('Acciones y responsables').fill('Lectura guiada tres veces por semana');
+    await expect(page.getByRole('textbox', { name: 'Reforzar' })).toHaveValue(/Síntesis de prueba/);
+    await page.getByRole('textbox', { name: 'Acuerdos' }).fill('Lectura guiada tres veces por semana');
     await page.getByRole('button', { name: 'Guardar conclusiones' }).click();
     await expect(page.getByText('Conclusiones guardadas.')).toBeVisible();
     await page.getByRole('button', { name: 'Pegar enlace' }).click();
@@ -56,7 +56,7 @@ test.describe('resultados del curso', () => {
     await expect(modal).toHaveCount(0);
     expect(backend.rows('DB_LIBRO', 'results')).toHaveLength(1);
     [r] = backend.rows('DB_LIBRO', 'results');
-    expect(r).toMatchObject({ ejes: [{ logro: 33.3 }, { nombre: 'Reflexionar', logro: 100 }], conclusiones: { acciones: 'Lectura guiada tres veces por semana' }, conclusiones_por: 'usr_utp', external_url: 'https://example.cl/informe' });
+    expect(r).toMatchObject({ ejes: [{ logro: 33.3 }, { nombre: 'Reflexionar', logro: 100 }], conclusiones_detalle: { acuerdos: 'Lectura guiada tres veces por semana' }, conclusiones_por: 'usr_utp', external_url: 'https://example.cl/informe' });
     expect((r!.evidence_ids as string[]).length).toBe(1);
     expect(await sinDesborde(page)).toBe(true);
 
@@ -88,9 +88,9 @@ test.describe('resultados del curso', () => {
     await expect(page.getByRole('button', { name: 'Corregir datos' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Eliminar' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Escribir conclusiones' }).click();
-    await page.getByLabel('Desafíos').fill('Reforzar números hasta 100');
+    await page.getByRole('textbox', { name: 'Reforzar' }).fill('Practicar números hasta 100');
     await page.getByRole('button', { name: 'Guardar conclusiones' }).click();
-    await expect(page.getByText('Reforzar números hasta 100')).toBeVisible();
+    await expect(page.getByText('Practicar números hasta 100')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'results').find((r) => r.id === 'res_dia')).toMatchObject({ author_id: 'usr_utp', conclusiones_por: 'usr_docente' });
   });
 
@@ -137,7 +137,7 @@ test.describe('resultados del curso', () => {
     await modal.getByRole('button', { name: 'Guardar 2 resultados' }).click();
     await expect(page.getByText('2 resultados guardados.')).toBeVisible();
     const [config] = backend.rows('DB_CORE', 'libro_config');
-    expect(Object.values(config!.catalogos as object)).toHaveLength(1);
+    expect(Object.values(config!.catalogos as object)).toEqual([[{ ambito: 'Comunicación integral', nucleo: 'Lenguaje verbal', oa: 'OA 1', indicador: 'Expresa ideas' }, expect.objectContaining({ oa: 'OA 2' })]]);
 
     await page.getByRole('link', { name: 'Kínder' }).click();
     await expect(page.getByRole('row', { name: /Elisa/ })).toContainText('1 avanzan');
@@ -148,7 +148,7 @@ test.describe('resultados del curso', () => {
     await modal.getByRole('button', { name: 'Guardar evaluación' }).click();
     await expect(page.getByText('Evaluación guardada.')).toBeVisible();
     const s2 = backend.rows('DB_LIBRO', 'results').find((r) => r.periodo === 's2')!;
-    expect(s2.filas).toEqual(expect.arrayContaining([expect.objectContaining({ student_id: 'stu_k1', valores: 'LL', comentario: 'Participa con entusiasmo' })]));
+    expect(s2.filas).toEqual(expect.arrayContaining([expect.objectContaining({ student_id: 'stu_k1', valores: ['L', 'L'], comentario: 'Participa con entusiasmo' })]));
     await page.evaluate(() => ((window as unknown as { impresiones: string[] }).impresiones = []));
     await modal.getByRole('button', { name: 'Imprimir informe' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { impresiones: string[] }).impresiones.join())).toContain('Elisa Inventada Seis');
@@ -157,5 +157,31 @@ test.describe('resultados del curso', () => {
     await page.goto('/#/estudiantes/stu_k1');
     await page.getByRole('tab', { name: 'Resultados' }).click();
     await expect(page.getByRole('region', { name: 'Prebásica' })).toContainText('Comprende relatos');
+  });
+
+  test('lo migrado del sistema anterior se lee, se reemplaza sin duplicar y conserva sus datos', async ({ page, login, backend }) => {
+    const base = { course_id: 'crs_1a', periodo: 'intermedia', author_id: 'usr_admin', anio: String(backend.year) };
+    backend.seed('DB_LIBRO', 'results', [
+      { ...base, id: 'res_m1', kind: 'dia', asignatura: 'Lectura', n_estudiantes: 3, sin_vincular: 1, ejes: [{ nombre: 'Localizar', logro: 41, indicadores: [{ nombre: 'Ubica información', logro: 41 }] }], preguntas: [{ n: 1, eje: 'Localizar', logro: 80 }, { n: 2, eje: 'Localizar', logro: 22 }], columnas: ['Ubica información'], filas: [{ student_id: 'stu_1', valores: { 'Ubica información': 'L' } }, { student_id: 'stu_2', valores: { 'Ubica información': 'NL' } }], conclusiones: 'Reforzar: vocabulario', conclusiones_detalle: { reforzar: 'vocabulario' }, conclusiones_fecha: `${backend.year}-08-01` },
+      { ...base, id: 'res_m2', kind: 'lector', periodo: 'final', filas: [{ student_id: 'stu_1', nivel: 'Lectura silábica', valores: { calidad: 'Lectura silábica', ppm: 20, pie: true } }, { student_id: 'stu_2' }] },
+    ]);
+    await login('utp');
+    await page.goto('/#/libro/resultados/dia/crs_1a');
+    await expect(page.getByText('vocabulario')).toBeVisible();
+    await expect(page.getByText(/1 estudiante del archivo original no tiene ficha/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Requieren apoyo' })).toContainText('Bruno Ficticio Dos');
+    await expect(page.getByRole('region', { name: 'Preguntas con menor logro' }).getByRole('listitem').first()).toContainText('Pregunta 2');
+
+    await page.goto('/#/libro/resultados/lector/crs_1a');
+    await page.getByRole('button', { name: 'Cargar planilla' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Pegar texto').fill('EVALUACIÓN FINAL\nNOMBRE\tVELOCIDAD\tCALIDAD\tDIFICULTAD\tPPM\nFicticia Uno Ana\tMedia\tLectura fluida\t\t70');
+    await modal.getByRole('button', { name: 'Leer texto' }).click();
+    await expect(modal.getByText(/Reemplaza lo guardado/)).toBeVisible();
+    await modal.getByRole('button', { name: 'Guardar resultado' }).click();
+    await expect(modal).toHaveCount(0);
+    const lector = backend.rows('DB_LIBRO', 'results').filter((r) => r.kind === 'lector');
+    expect(lector).toHaveLength(1);
+    expect(lector[0]).toMatchObject({ id: 'res_m2', anio: String(backend.year) });
   });
 });

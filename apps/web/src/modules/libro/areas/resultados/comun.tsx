@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { formatDate } from '../../../../lib/dates';
 import { ordenCurso } from '../../../../lib/libroPlanillas';
 import { documentoData } from '../../../../lib/libroRegistro';
-import { catalogosDe, CONCLUSIONES, conclusionesDe, evolucion, nivelSinLetra, opParche, pct, periodoLabel, promptConclusiones, repartirConclusiones, TIPOS, tramo, type Catalogos, type Fila, type Tipo } from '../../../../lib/libroResultados';
+import { catalogosDe, CONCLUSIONES, conclusionesDe, evolucion, nivelSinLetra, normalizar, opParche, parcheConclusiones, pct, periodoLabel, promptConclusiones, repartirConclusiones, TIPOS, tramo, type Catalogos, type Fila, type Tipo } from '../../../../lib/libroResultados';
 import { can } from '../../../../lib/nav';
 import { estaActivo } from '../../../../lib/pasoCurso';
 import { newId, type MutateOp, type Rec } from '../../../../lib/sync';
@@ -46,6 +46,7 @@ export function useDatos(year: number): Datos {
     const todo = can(user, 'libro.edit_fichas');
     const config = core.data.libro_config ?? [];
     const students = core.data.students ?? [];
+    const catalogos = catalogosDe(config);
     return {
       year,
       soloLectura: !activo,
@@ -54,8 +55,8 @@ export function useDatos(year: number): Datos {
       porId: byId(students),
       users: byId(core.data.users ?? []),
       config,
-      catalogos: catalogosDe(config),
-      results: libro.data.results ?? [],
+      catalogos,
+      results: (libro.data.results ?? []).map((r) => normalizar(r, catalogos)),
       evidences: libro.data.evidences ?? [],
       loading: core.loading || libro.loading,
       error: core.error ?? libro.error,
@@ -188,14 +189,14 @@ export function Conclusiones({ d, r, serie, course }: { d: Datos; r: Rec; serie:
   };
   const guardar = async () => {
     setBusy(true);
-    const conclusiones = Object.fromEntries(Object.entries(f ?? {}).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-    if (await d.guardar([opParche(r, { conclusiones })], 'Conclusiones guardadas.')) {
+    if (await d.guardar([opParche(r, parcheConclusiones(f ?? {}))], 'Conclusiones guardadas.')) {
       setF(null);
       setIa('');
     }
     setBusy(false);
   };
-  const quien = personName(d.users.get(str(r.conclusiones_por)));
+  const quien = personName(d.users.get(str(r.conclusiones_por) || str(r.conclusiones_autor))) || str(r.conclusiones_autor);
+  const cuando = str(r.conclusiones_at).slice(0, 10) || str(r.conclusiones_fecha);
   return (
     <section className="lib-card" aria-label="Conclusiones">
       <h2 className="lib-h2">Conclusiones</h2>
@@ -230,7 +231,7 @@ export function Conclusiones({ d, r, serie, course }: { d: Datos; r: Rec; serie:
               {quien ? (
                 <p className="muted small">
                   {quien}
-                  {r.conclusiones_at ? ` · ${formatDate(str(r.conclusiones_at).slice(0, 10))}` : ''}
+                  {cuando ? ` · ${formatDate(cuando)}` : ''}
                 </p>
               ) : null}
             </>

@@ -104,7 +104,7 @@ describe('matrícula, notas y funcionarios', () => {
 
   it('funcionarios: busca por correo y nombre, no toca perfiles y solo crea con correo del colegio', () => {
     const users = [{ id: 'usr_1', rev: 2, email: 'uno@example.cl', nombres: 'Ana', apellidos: 'Prueba Uno', role: 'admin', status: 'active', cursos_por_anio: { 2026: [] } }, { id: 'usr_2', rev: 1, email: 'viejo@example.cl', nombres: 'Bruno', apellidos: 'Prueba Dos', role: 'docente', status: 'active' }] as unknown as Rec[];
-    const l = leerFuncionarios([{ name: 'h', rows: [['Funcionario', 'Correo', 'Cargo'], ['Prueba Uno Ana', 'uno@example.cl', 'Directora'], ['Prueba Dos Bruno', 'nuevo@example.cl', ''], ['Prueba Tres Carla', 'tres@example.cl', 'Profesora'], ['Prueba Cuatro Dina', 'x@otro.example', 'Técnico']] }], users, 'example.cl');
+    const l = leerFuncionarios([{ name: 'h', rows: [['Funcionario', 'Correo', 'Cargo'], ['Prueba Uno Ana', 'uno@example.cl', 'Directora'], ['Prueba Dos Bruno', 'nuevo@example.cl', ''], ['Prueba Tres Carla', 'tres@example.cl', 'Profesora'], ['Prueba Cuatro Dina', 'x@example.org', 'Técnico']] }], users, 'example.cl');
     expect(l.map((f) => [f.u?.id ?? '', f.role, f.problema, f.cambios.map((c) => c.ruta).join()])).toEqual([['usr_1', 'directivo_utp', '', 'cargo'], ['usr_2', '', '', 'email'], ['', 'docente', '', ''], ['', '', 'El correo no es @example.cl', '']]);
     expect(opsFuncionarios([l[0]!, l[2]!], (p) => `${p}n`)).toMatchObject([{ id: 'usr_1', data: { role: 'admin', cargo: 'Directora', cursos_por_anio: { 2026: [] } } }, { id: 'usr_n', data: { role: 'docente', nombres: 'Carla', apellidos: 'Prueba Tres', assigned_courses: [] } }]);
   });

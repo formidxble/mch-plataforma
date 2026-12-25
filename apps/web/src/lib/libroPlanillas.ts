@@ -83,7 +83,7 @@ export function runValido(v: unknown): boolean {
   return /^\d{6,9}[\dK]$/.test(n) && digitoVerificador(n.slice(0, -1)) === n.slice(-1);
 }
 
-/** `12345678K` → `12.345.678-K`. */
+/** RUN sin separadores → con puntos y guion. */
 export function runFormato(v: unknown): string {
   const n = runNorm(v);
   return n.length < 2 ? n : `${n.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${n.slice(-1)}`;

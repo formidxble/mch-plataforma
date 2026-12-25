@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { chunks } from '../../../../lib/csv';
 import { filasDeTexto, leerArchivo } from '../../../../lib/libroPlanillas';
-import { armarResultado, bloqueDe, bloqueNuevo, CATALOGO_ID, claveCatalogo, contenido, existente, leerHoja, opParche, opResultado, pendientes, periodoLabel, periodosDe, TIPOS, type Bloque, type Periodo, type Tipo } from '../../../../lib/libroResultados';
+import { armarResultado, bloqueDe, bloqueNuevo, CATALOGO_ID, claveGuardada, contenido, existente, leerHoja, objetivoGuardado, opParche, opResultado, pendientes, periodoLabel, periodosDe, TIPOS, type Bloque, type Periodo, type Tipo } from '../../../../lib/libroResultados';
 import { can } from '../../../../lib/nav';
 import { newId, type Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
@@ -91,7 +91,7 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
     [bloques, d, editar],
   );
   const listos = (bloques ?? []).filter((b, i) => b.incluir && estados[i]!.tipo !== 'err');
-  const nuevosCatalogos = [...new Map(listos.filter((b) => b.tipo === 'prebasica' && b.catalogo.length).map((b) => [claveCatalogo(b.catalogo), b.catalogo])).entries()].filter(([k]) => !d.catalogos[k]);
+  const nuevosCatalogos = [...new Map(listos.filter((b) => b.tipo === 'prebasica' && b.catalogo.length).map((b) => [claveGuardada(b.catalogo, d.catalogos), b.catalogo])).entries()].filter(([k]) => !d.catalogos[k]);
   const faltaUtp = nuevosCatalogos.length > 0 && !can(user, 'libro.edit_fichas');
 
   const guardar = async () => {
@@ -100,9 +100,9 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
       if (editar) return sync.mutate([opParche(editar, armarResultado(listos[0]!))]);
       if (nuevosCatalogos.length) {
         const cur = d.config.find((r) => r.clave === 'catalogo_prebasica');
-        await sync.mutate([{ table: 'libro_config', op: 'upsert', id: cur?.id ?? CATALOGO_ID, expectedRev: cur?.rev ?? 0, data: { ...(cur ? contenido(cur) : {}), clave: 'catalogo_prebasica', catalogos: { ...d.catalogos, ...Object.fromEntries(nuevosCatalogos) } } }]);
+        await sync.mutate([{ table: 'libro_config', op: 'upsert', id: cur?.id ?? CATALOGO_ID, expectedRev: cur?.rev ?? 0, data: { ...(cur ? contenido(cur) : {}), clave: 'catalogo_prebasica', catalogos: { ...(cur?.catalogos as object | undefined), ...Object.fromEntries(nuevosCatalogos.map(([k, l]) => [k, l.map(objetivoGuardado)])) } } }]);
       }
-      for (const lote of chunks(listos, 10)) await sync.mutate(lote.map((b) => opResultado(d.results, armarResultado(b), newId)));
+      for (const lote of chunks(listos, 10)) await sync.mutate(lote.map((b) => opResultado(d.results, { ...armarResultado(b), ...(b.tipo === 'prebasica' ? { catalogo: claveGuardada(b.catalogo, d.catalogos) } : {}) }, newId)));
       return true;
     });
     setBusy(false);

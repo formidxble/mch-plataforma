@@ -138,6 +138,10 @@
   width: auto;
   max-width: 100%;
 }
+.car-pasos > .res-pie {
+  background: var(--bg);
+  box-shadow: none;
+}
 .car-func {
   display: grid;
   grid-template-columns: 20px repeat(3, minmax(0, 1fr));

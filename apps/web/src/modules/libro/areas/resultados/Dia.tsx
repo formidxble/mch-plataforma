@@ -2,10 +2,13 @@
 import { useState } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import { nombreDe } from '../../../../lib/libroPlanillas';
-import { apoyoDia, atencionDe, CALIDAD, ejesDe, filasDe, focosCondiciones, lecturaDe, logra, media, opParche, pct, porPeriodo, periodoLabel, preguntasDe, resumenLector, type Apoyo, type Columna } from '../../../../lib/libroResultados';
+import { apoyoDia, atencionDe, CALIDAD, ejesDe, filasDe, focosCondiciones, lecturaDe, logra, media, opParche, pct, porPeriodo, periodoLabel, preguntasDe, preguntasDia, resumenLector, type Apoyo, type Columna } from '../../../../lib/libroResultados';
 import type { Rec } from '../../../../lib/sync';
 import { personName, str } from '../../../../ui/context';
 import { Cambio, delCurso, Kpis, Logro, Quien, TablaEjes, type Datos } from './comun';
+
+/** Filas del archivo original que no se pudieron unir a una ficha al traer los datos del sistema anterior. */
+const SinVincular = ({ r }: { r: Rec }) => (Number(r.sin_vincular) > 0 ? <p className="muted small">{Number(r.sin_vincular)} {Number(r.sin_vincular) === 1 ? 'estudiante del archivo original no tiene' : 'estudiantes del archivo original no tienen'} ficha y no aparecen aquí.</p> : null);
 
 export function ListaApoyo({ d, apoyo, titulo, vacio }: { d: Datos; apoyo: Apoyo[]; titulo: string; vacio: string }) {
   return (
@@ -35,17 +38,34 @@ export function DetalleDia({ d, r, serie }: { d: Datos; r: Rec; serie: Rec[] }) 
   const prom = media(ejesDe(r).map((e) => e.logro));
   const apoyo = apoyoDia(r);
   const conNivel = filas.some((f) => str(f.nivel));
+  const preguntas = preguntasDia(r);
   return (
     <>
       <Kpis
         items={[
           ['Promedio de los ejes', prom === null ? '—' : pct(prom), r.fecha ? formatDate(r.fecha) : periodoLabel('dia', r.periodo)],
-          ['Estudiantes con resultado', filas.length || '—', filas.length ? '' : 'Solo hay datos del curso'],
+          ['Estudiantes con resultado', filas.length || Number(r.n_estudiantes) || '—', filas.length ? '' : 'Solo hay datos del curso'],
           ['Requieren apoyo', filas.length ? apoyo.length : '—', filas.length ? 'Nivel bajo o la mitad sin lograr' : ''],
         ]}
       />
+      <SinVincular r={r} />
       <TablaEjes results={serie} tipo="dia" titulo="Eje" />
       {filas.length ? <ListaApoyo d={d} apoyo={apoyo} titulo="Requieren apoyo" vacio="Nadie quedó en nivel bajo ni con la mitad de los indicadores sin lograr." /> : null}
+      {preguntas.length ? (
+        <section className="lib-card" aria-label="Preguntas con menor logro">
+          <h2 className="lib-h2">Preguntas con menor logro</h2>
+          <ul className="res-apoyo">
+            {preguntas.slice(0, 5).map((p) => (
+              <li key={p.n}>
+                <span>
+                  Pregunta {p.n} {p.eje ? <small>{p.eje}</small> : null}
+                </span>
+                <Logro n={p.logro} tipo="dia" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {filas.length ? (
         <details className="lib-card res-det">
           <summary>Resultados por estudiante</summary>
@@ -111,7 +131,7 @@ export function DetalleCondiciones({ r, serie }: { r: Rec; serie: Rec[] }) {
       <Kpis
         items={[
           ['Promedio favorable', prom === null ? '—' : pct(prom), r.fecha ? formatDate(r.fecha) : ''],
-          ['Estudiantes que respondieron', Number(r.respuestas) || '—'],
+          ['Estudiantes que respondieron', Number(r.n_estudiantes) || '—'],
           ['Dimensiones', ejesDe(r).length],
         ]}
       />
@@ -183,6 +203,7 @@ export function DetalleLector({ d, r, serie }: { d: Datos; r: Rec; serie: Rec[] 
           ['Requieren atención', s.apoyo.length, 'Por resultado o indicación del equipo'],
         ]}
       />
+      <SinVincular r={r} />
       <div className="lib-grid2">
         <Distribucion titulo="Calidad lectora" items={s.calidad} total={s.evaluados} />
         <Distribucion titulo="Velocidad lectora" items={s.velocidad} total={s.evaluados} />

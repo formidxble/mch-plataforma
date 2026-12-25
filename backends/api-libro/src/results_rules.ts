@@ -9,7 +9,7 @@ import type { SessionClaims } from '../../shared/jwt_auth';
 
 type Data = Record<string, unknown>;
 
-const NOTAS = new Set(['conclusiones', 'atencion', 'conclusiones_por', 'conclusiones_at']);
+const NOTAS = new Set(['conclusiones', 'conclusiones_detalle', 'conclusiones_autor', 'conclusiones_fecha', 'atencion']);
 const SELLADOS = new Set(['id', 'rev', 'author_id', 'updated_at', 'updated_by', 'deleted_at', 'schema_v', 'conclusiones_por', 'conclusiones_at']);
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -29,7 +29,7 @@ export function prepareResult(u: SessionClaims, data: Data, cur: Data | undefine
     if (cur?.[f] === undefined) delete out[f];
     else out[f] = cur[f];
   }
-  if (data.conclusiones !== undefined && !igual(cur?.conclusiones, data.conclusiones)) Object.assign(out, { conclusiones_por: u.sub, conclusiones_at: now });
+  if (['conclusiones', 'conclusiones_detalle'].some((f) => data[f] !== undefined && !igual(cur?.[f], data[f]))) Object.assign(out, { conclusiones_por: u.sub, conclusiones_at: now });
 
   if (data.atencion !== undefined) {
     if (!Array.isArray(data.atencion)) throw validation('atencion inválida', { field: 'atencion' });

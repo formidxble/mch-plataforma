@@ -15,7 +15,7 @@ export const TIPOS: { id: Tipo; label: string; largo: string }[] = [
   { id: 'lector', label: 'Dominio lector', largo: 'Dominio lector' },
   { id: 'prebasica', label: 'Prebásica', largo: 'Evaluación de Prebásica' },
 ];
-export const ASIGNATURAS_DIA = ['Lectura', 'Matemática', 'Escritura', 'Historia, Geografía y Ciencias Sociales', 'Ciencias Naturales', 'Formación Ciudadana', 'Inglés'];
+export const ASIGNATURAS_DIA = ['Lectura', 'Matemática', 'Escritura', 'Historia', 'Ciencias naturales', 'Formación ciudadana', 'Inglés'];
 
 const ORDEN: Periodo[] = ['inicial', 'intermedia', 'final', 's1', 's2'];
 export const periodosDe = (t: Tipo): Periodo[] => (t === 'prebasica' ? ['s1', 's2'] : ['inicial', 'intermedia', 'final']);
@@ -145,7 +145,7 @@ export function focosCondiciones(r: Rec): { bajas: Pregunta[]; altas: Pregunta[]
 
 // ---------- Dominio lector ----------
 
-export const CALIDAD = ['No lector', 'Lectura silábica', 'Palabra a palabra', 'Unidades cortas', 'Lectura fluida'];
+export const CALIDAD = ['No lector', 'Lectura silábica', 'Lectura palabra a palabra', 'Lectura unidades cortas', 'Lectura fluida'];
 export const VELOCIDAD = ['No lector', 'Muy baja', 'Baja', 'Media', 'Alta'];
 export interface Lectura {
   calidad: string;
@@ -166,7 +166,7 @@ export function categoriaLectora(campo: 'calidad' | 'velocidad', v: unknown): st
 
 export function lecturaDe(f: Fila): Lectura {
   const v = (f.valores && typeof f.valores === 'object' ? f.valores : {}) as Record<string, unknown>;
-  return { calidad: txt(v.calidad), velocidad: txt(v.velocidad), dificultad: txt(v.dificultad), ppm: numero(v.ppm), obs: txt(v.obs) };
+  return { calidad: categoriaLectora('calidad', v.calidad), velocidad: categoriaLectora('velocidad', v.velocidad), dificultad: txt(v.dificultad), ppm: numero(v.ppm), obs: txt(v.obs) };
 }
 const evaluado = (l: Lectura) => !!(l.calidad || l.velocidad || l.ppm);
 
@@ -244,13 +244,22 @@ export const CATALOGO_ID = 'lcf_catalogo_prebasica';
 export type Catalogos = Record<string, Objetivo[]>;
 export const catalogosDe = (config: Rec[]): Catalogos => {
   const c = config.find((r) => r.clave === 'catalogo_prebasica')?.catalogos;
-  return c && typeof c === 'object' && !Array.isArray(c) ? (c as Catalogos) : {};
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return {};
+  return Object.fromEntries(Object.entries(c).map(([k, l]) => [k, lista<Record<string, unknown>>(l).map((x) => ({ a: txt(x.ambito), n: txt(x.nucleo), o: txt(x.oa), i: txt(x.indicador) }))]));
 };
+/** Forma en que se guarda cada objetivo en `libro_config`. */
+export const objetivoGuardado = (x: Objetivo) => ({ ambito: x.a, nucleo: x.n, oa: x.o, indicador: x.i });
 /** Clave corta y estable del catálogo según su contenido: la misma planilla no lo guarda dos veces. */
 export function claveCatalogo(l: Objetivo[]): string {
   let h = 5381;
-  for (const c of l.map((x) => [x.a, x.n, x.o, x.i].join('|')).join('~')) h = (Math.imul(h, 33) ^ c.codePointAt(0)!) >>> 0;
+  for (const c of l.map((x) => clave([x.a, x.n, x.o, x.i].join(' '))).join('~')) h = (Math.imul(h, 33) ^ c.codePointAt(0)!) >>> 0;
   return `c${l.length}_${h.toString(36)}`;
+}
+
+/** Clave con que ya está guardada esta pauta, aunque venga de la migración con otra; si es nueva, la suya. */
+export function claveGuardada(l: Objetivo[], cat: Catalogos): string {
+  const k = claveCatalogo(l);
+  return cat[k] ? k : (Object.keys(cat).find((x) => claveCatalogo(cat[x]!) === k) ?? k);
 }
 
 export type ObjetivoNivel = Objetivo & { v: Nivel };
@@ -329,16 +338,22 @@ export function sintesisPrebasica(s1: ObjetivoNivel[], s2: ObjetivoNivel[]): str
 
 // ---------- Conclusiones ----------
 
+/** Los cuatro campos que el colegio ya usaba. Se guardan en `conclusiones_detalle` y, unidos como texto, en `conclusiones`. */
 export const CONCLUSIONES: { id: string; label: string }[] = [
-  { id: 'fortalezas', label: 'Fortalezas' },
-  { id: 'desafios', label: 'Desafíos' },
-  { id: 'acciones', label: 'Acciones y responsables' },
-  { id: 'seguimiento', label: 'Seguimiento y plazos' },
+  { id: 'reforzar', label: 'Reforzar' },
+  { id: 'enfatizar', label: 'Enfatizar' },
+  { id: 'diversidad', label: 'Atención a la diversidad' },
+  { id: 'acuerdos', label: 'Acuerdos' },
 ];
 export function conclusionesDe(r: Rec): Record<string, string> {
-  if (typeof r.conclusiones === 'string') return r.conclusiones ? { fortalezas: r.conclusiones } : {};
-  const c = (r.conclusiones && typeof r.conclusiones === 'object' ? r.conclusiones : {}) as Record<string, unknown>;
-  return Object.fromEntries(CONCLUSIONES.map(({ id }) => [id, typeof c[id] === 'string' ? (c[id] as string) : '']).filter(([, v]) => v));
+  const c = (r.conclusiones_detalle && typeof r.conclusiones_detalle === 'object' ? r.conclusiones_detalle : {}) as Record<string, unknown>;
+  const out = Object.fromEntries(CONCLUSIONES.map(({ id }) => [id, txt(c[id]) ? String(c[id]) : '']).filter(([, v]) => v));
+  return Object.keys(out).length ? out : txt(r.conclusiones) ? { acuerdos: String(r.conclusiones) } : {};
+}
+/** Cambio de conclusiones listo para guardar. */
+export function parcheConclusiones(f: Record<string, string>): Record<string, unknown> {
+  const detalle = Object.fromEntries(CONCLUSIONES.map((c) => [c.id, (f[c.id] ?? '').trim()]).filter(([, v]) => v));
+  return { conclusiones: CONCLUSIONES.filter((c) => detalle[c.id]).map((c) => `${c.label}: ${detalle[c.id]}`).join('\n\n'), conclusiones_detalle: detalle, conclusiones_autor: '', conclusiones_fecha: '' };
 }
 
 /** Pedido a la IA: solo porcentajes y conteos del curso; nunca nombres, observaciones ni motivos escritos por personas. */
@@ -379,7 +394,7 @@ export function repartirConclusiones(text: string): Record<string, string> {
     const cuerpo = c ? limpio.slice(limpio.indexOf(':') + 1).trim() : limpio;
     if (campo && cuerpo) out[campo] = out[campo] ? `${out[campo]}\n${cuerpo}` : cuerpo;
   }
-  return Object.keys(out).length ? out : { fortalezas: text.trim() };
+  return Object.keys(out).length ? out : { [CONCLUSIONES[0]!.id]: text.trim() };
 }
 
 // ---------- Lectura de planillas ----------
@@ -457,8 +472,8 @@ const MATERIA: [RegExp, string][] = [
   [/matematica/, 'Matemática'],
   [/escritura/, 'Escritura'],
   [/historia/, ASIGNATURAS_DIA[3]!],
-  [/ciencias naturales/, 'Ciencias Naturales'],
-  [/ciudadan/, 'Formación Ciudadana'],
+  [/ciencias naturales/, ASIGNATURAS_DIA[4]!],
+  [/ciudadan/, ASIGNATURAS_DIA[5]!],
   [/ingles/, 'Inglés'],
 ];
 const asignaturaDeTexto = (t: string) => MATERIA.find(([re]) => re.test(clave(t)))?.[1] ?? '';
@@ -648,7 +663,7 @@ export function pendientes(b: Bloque): string[] {
 export function armarResultado(b: Bloque): Record<string, unknown> {
   const comun = { course_id: b.courseId, kind: b.tipo, asignatura: txt(b.asignatura), periodo: b.periodo, fecha: b.fecha };
   const ejes = b.ejes.filter((e) => txt(e.nombre)).map((e) => ({ nombre: txt(e.nombre), logro: e.logro }));
-  if (b.tipo === 'condiciones') return { ...comun, ejes, preguntas: b.preguntas.filter((p) => txt(p.texto)), respuestas: b.respuestas };
+  if (b.tipo === 'condiciones') return { ...comun, ejes, preguntas: b.preguntas.filter((p) => txt(p.texto)), n_estudiantes: b.respuestas };
   const quien = (f: FilaLeida) => ({ student_id: f.student_id, ...(f.student_id ? {} : { nombre: f.nombre }) });
   const at = (rol: Rol) => b.columnas.find((c) => c.rol === rol)?.i ?? -1;
   const de = (f: FilaLeida, rol: Rol) => (at(rol) < 0 ? '' : (f.celdas[at(rol)] ?? ''));
@@ -673,7 +688,38 @@ export function armarResultado(b: Bloque): Record<string, unknown> {
 const slug = (v: unknown) => clave(v);
 /** El mismo resultado ya guardado (curso, tipo, asignatura y período): se reemplaza en vez de duplicarse. */
 export const existente = (results: Rec[], d: Record<string, unknown>): Rec | undefined =>
-  results.find((r) => r.kind === d.kind && r.course_id === d.course_id && r.periodo === d.periodo && slug(r.asignatura) === slug(d.asignatura));
+  results.find((r) => r.kind === d.kind && r.course_id === d.course_id && r.periodo === d.periodo && (d.kind !== 'dia' || slug(r.asignatura) === slug(d.asignatura)));
+
+/** En Prebásica se guarda una sigla por objetivo (`['L','ML']`); aquí se trabaja con una letra (`'LM'`). */
+const guardable = (d: Record<string, unknown>, kind: unknown): Record<string, unknown> =>
+  kind === 'prebasica' && Array.isArray(d.filas) ? { ...d, filas: (d.filas as Fila[]).map((f) => (typeof f.valores === 'string' ? { ...f, valores: [...f.valores].map((x) => NIVELES.find((n) => n.id === x)?.sigla ?? 'NE') } : f)) } : d;
+
+const CRUDO = new WeakMap<Rec, Rec>();
+/** El registro tal como está guardado: es la base de toda escritura, para no tocar campos que la persona no cambió. */
+export const crudoDe = (r: Rec): Rec => CRUDO.get(r) ?? r;
+/** Deja en una sola forma lo cargado aquí y lo migrado (columnas como texto, valores por nombre de columna, sin ejes). */
+export function normalizar(r: Rec, cat: Catalogos): Rec {
+  let out = r;
+  if (r.kind === 'dia') {
+    const cols = lista<Columna | string>(r.columnas);
+    const conIndicadores = lista<{ nombre: string; indicadores?: { nombre: string }[] }>(r.ejes);
+    const columnas = cols.map((c): Columna => (typeof c === 'string' ? { nombre: c, eje: txt(conIndicadores.find((e) => lista<{ nombre: string }>(e?.indicadores).some((i) => i.nombre === c))?.nombre) || c } : c));
+    out = { ...r, columnas, filas: filasDe(r).map((f) => (f.valores && typeof f.valores === 'object' && !Array.isArray(f.valores) ? { ...f, valores: columnas.map((c) => (f.valores as Record<string, unknown>)[c.nombre] ?? '') } : f)) };
+  } else if (r.kind === 'prebasica') {
+    const filas = filasDe(r).map((f) => (Array.isArray(f.valores) ? { ...f, valores: f.valores.map((v) => nivelPre(v) ?? 'N').join('') } : f));
+    out = { ...r, filas, ejes: ejesDe(r).length ? r.ejes : ejesPrebasica(filas, cat[txt(r.catalogo)] ?? []) };
+  }
+  if (out !== r) CRUDO.set(out, r);
+  return out;
+}
+
+export interface PreguntaDia {
+  n: number;
+  eje: string;
+  logro: number;
+}
+/** Preguntas del informe DIA con su porcentaje de respuestas correctas, de menor a mayor. */
+export const preguntasDia = (r: Rec): PreguntaDia[] => lista<PreguntaDia>(r.preguntas).filter((p) => p && typeof p.logro === 'number').sort((a, b) => a.logro - b.logro);
 
 const SISTEMA = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v']);
 export const contenido = (r: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(r).filter(([k]) => !SISTEMA.has(k)));
@@ -681,12 +727,12 @@ export const contenido = (r: Record<string, unknown>): Record<string, unknown> =
 /** Crea o reemplaza conservando lo que escribió el equipo: conclusiones, estudiantes en atención, informe y comentarios. */
 export function opResultado(results: Rec[], data: Record<string, unknown>, newId: (p: string) => string): MutateOp {
   const cur = existente(results, data);
-  if (!cur) return { table: 'results', op: 'upsert', id: newId('res_'), expectedRev: 0, data };
+  if (!cur) return { table: 'results', op: 'upsert', id: newId('res_'), expectedRev: 0, data: guardable(data, data.kind) };
   const previos = new Map(filasDe(cur).filter((f) => f.student_id && f.comentario).map((f) => [f.student_id, f.comentario]));
   const filas = data.filas ? lista<Fila>(data.filas).map((f) => (previos.has(f.student_id) && !f.comentario ? { ...f, comentario: previos.get(f.student_id)! } : f)) : undefined;
-  return { table: 'results', op: 'upsert', id: cur.id, expectedRev: cur.rev, data: { ...contenido(cur), ...data, fecha: data.fecha || cur.fecha || '', ...(filas ? { filas } : {}) } };
+  return { table: 'results', op: 'upsert', id: cur.id, expectedRev: cur.rev, data: { ...contenido(crudoDe(cur)), ...guardable({ ...data, fecha: data.fecha || cur.fecha || '', ...(filas ? { filas } : {}) }, data.kind), sin_vincular: null } };
 }
-export const opParche = (r: Rec, patch: Record<string, unknown>): MutateOp => ({ table: 'results', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...contenido(r), ...patch } });
+export const opParche = (r: Rec, patch: Record<string, unknown>): MutateOp => ({ table: 'results', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...contenido(crudoDe(r)), ...guardable(patch, r.kind) } });
 
 /** «1° Básico» sin paralelo: lo único del curso que se nombra ante la IA. */
 export function nivelSinLetra(c: Rec | undefined): string {
@@ -717,7 +763,7 @@ export function bloqueDe(r: Rec, students: Rec[]): Bloque {
   const tipo = r.kind as Tipo;
   const nombre = (f: Fila) => nombreDe(students.find((s) => s.id === f.student_id)) || txt(f.nombre) || f.student_id;
   const fila = (f: Fila, celdas: Celda[]): FilaLeida => ({ run: '', nombre: nombre(f), student_id: txt(f.student_id), modo: 'manual', celdas });
-  const base: Bloque = { ...bloqueNuevo(tipo, txt(r.course_id), r.periodo as Periodo, [], txt(r.asignatura)), fecha: txt(r.fecha), ejes: ejesDe(r), preguntas: preguntasDe(r), respuestas: Number(r.respuestas) || 0 };
+  const base: Bloque = { ...bloqueNuevo(tipo, txt(r.course_id), r.periodo as Periodo, [], txt(r.asignatura)), fecha: txt(r.fecha), ejes: ejesDe(r), preguntas: preguntasDe(r), respuestas: Number(r.n_estudiantes) || 0 };
   if (tipo === 'lector') {
     return { ...base, ejes: [], filas: filasDe(r).map((f) => { const l = lecturaDe(f); return fila(f, [l.calidad, l.velocidad, l.dificultad, l.ppm ?? '', l.obs]); }) };
   }

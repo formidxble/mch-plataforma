@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apoyoDia, armarResultado, bloqueDe, bloqueNuevo, cambioPrebasica, claveCatalogo, ejesDe, evolucion, existente, filasDe, focosCondiciones, leerHoja, logra, nivelesDe, opResultado, pendientes, promptConclusiones, repartirConclusiones, resumenLector, sintesisPrebasica, type Bloque } from '../../apps/web/src/lib/libroResultados';
+import { apoyoDia, armarResultado, bloqueDe, bloqueNuevo, cambioPrebasica, claveCatalogo, ejesDe, evolucion, existente, filasDe, focosCondiciones, leerHoja, logra, conclusionesDe, nivelesDe, normalizar, opParche, opResultado, parcheConclusiones, preguntasDia, pendientes, promptConclusiones, repartirConclusiones, resumenLector, sintesisPrebasica, type Bloque } from '../../apps/web/src/lib/libroResultados';
 import { filasDeTexto } from '../../apps/web/src/lib/libroPlanillas';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -113,7 +113,22 @@ describe('condiciones, dominio lector y prebásica', () => {
     const p = promptConclusiones([{ ...rec(b), atencion: [{ student_id: 'stu_1', motivo: 'Motivo reservado' }] } as Rec], rec(b), '1° básico');
     expect(p).not.toMatch(/Ana|Prueba|abuela|reservado|stu_/);
     expect(p).toContain('calidad Lectura silábica: 1');
-    expect(repartirConclusiones('**Fortalezas:** Bien\nDESAFÍOS: Leer\nmás')).toEqual({ fortalezas: 'Bien', desafios: 'Leer\nmás' });
-    expect(repartirConclusiones('Texto libre')).toEqual({ fortalezas: 'Texto libre' });
+    expect(repartirConclusiones('**Reforzar:** Bien\nATENCIÓN A LA DIVERSIDAD: Leer\nmás')).toEqual({ reforzar: 'Bien', diversidad: 'Leer\nmás' });
+    expect(repartirConclusiones('Texto libre')).toEqual({ reforzar: 'Texto libre' });
+  });
+
+  it('lee la forma migrada y al escribir parte del registro guardado, no del normalizado', () => {
+    const dia = { id: 'res_1', rev: 2, kind: 'dia', course_id: 'crs_2', asignatura: 'Lectura', periodo: 'intermedia', n_estudiantes: 3, ejes: [{ nombre: 'Localizar', logro: 41, indicadores: [{ nombre: 'Ubica', logro: 41 }] }], preguntas: [{ n: 1, eje: 'Localizar', logro: 80 }, { n: 2, eje: 'Localizar', logro: 22 }], columnas: ['Ubica'], filas: [{ student_id: 'stu_1', valores: { Ubica: 'NL' } }], conclusiones: 'Texto', conclusiones_autor: 'x' } as Rec;
+    const n = normalizar(dia, {});
+    expect(n).toMatchObject({ columnas: [{ nombre: 'Ubica', eje: 'Localizar' }], filas: [{ valores: ['NL'] }] });
+    expect(preguntasDia(n).map((p) => p.n)).toEqual([2, 1]);
+    expect(conclusionesDe(n)).toEqual({ acuerdos: 'Texto' });
+    expect(opParche(n, parcheConclusiones({ reforzar: ' leer ' }))).toMatchObject({ expectedRev: 2, data: { columnas: ['Ubica'], filas: dia.filas, conclusiones: 'Reforzar: leer', conclusiones_detalle: { reforzar: 'leer' } } });
+    const cat = { k: [{ a: 'A', n: 'N', o: 'OA 1', i: 'I1' }, { a: 'A', n: 'N', o: 'OA 2', i: 'I2' }] };
+    const pre = normalizar({ id: 'res_2', rev: 1, kind: 'prebasica', course_id: 'crs_1', periodo: 's1', catalogo: 'k', filas: [{ student_id: 'stu_3', valores: ['L', 'NE'] }] } as Rec, cat);
+    expect(filasDe(pre)[0]!.valores).toBe('LN');
+    expect(ejesDe(pre)).toHaveLength(1);
+    expect(opParche(pre, { filas: [{ student_id: 'stu_3', valores: 'LM' }] }).data).toMatchObject({ filas: [{ valores: ['L', 'ML'] }] });
+    expect(existente([{ id: 'res_3', rev: 1, kind: 'lector', course_id: 'crs_2', periodo: 'final' } as Rec], { kind: 'lector', course_id: 'crs_2', asignatura: 'Dominio lector', periodo: 'final' })?.id).toBe('res_3');
   });
 });
