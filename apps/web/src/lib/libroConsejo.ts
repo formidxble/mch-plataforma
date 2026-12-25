@@ -119,14 +119,42 @@ export const BASE_NOTAS: Record<Rendimiento['base'], string> = {
 export interface Asistencia {
   ausentes: number;
   pct: number;
+  dias: number;
+  /** Fecha de la planilla de asistencia, si el cálculo sale de ella. */
+  fecha?: string;
 }
 
-/** Asistencia del año: días de clases menos inasistencias (justificadas o no). Sin registros del estudiante → null. */
-export function asistenciaAnual(attendance: Rec[], dias: number): Asistencia | null {
-  if (!attendance.length || dias <= 0) return null;
-  const ausentes = attendance.reduce((n, r) => n + storedTotals(r).ausentes, 0);
-  return { ausentes, pct: Math.max(0, Math.floor((1 - ausentes / dias) * 1000 + 1e-9) / 10) };
+/** Un decimal, sin aproximar hacia arriba: 84,96 % no llega a 85 %. */
+const pct = (ausentes: number, dias: number) => Math.max(0, Math.floor((1 - ausentes / dias) * 1000 + 1e-9) / 10);
+
+/** Días de clases del año: `forzar` cuando la persona los escribió y deben mandar sobre la planilla. */
+export interface Dias {
+  n: number;
+  forzar?: boolean;
 }
+
+/** Última planilla de asistencia del estudiante (`grades.asistencia.planilla`): trae sus propios días de clases. */
+function planilla(grades: Rec[]): Asistencia | null {
+  const list = grades.map((g) => obj(obj(g.asistencia).planilla)).filter((p) => Number(p.dias_clases) > 0 && Number(p.inasistencias) >= 0);
+  const p = list.sort((a, b) => s(b.fecha).localeCompare(s(a.fecha)))[0];
+  if (!p) return null;
+  const [ausentes, dias] = [Number(p.inasistencias), Number(p.dias_clases)];
+  return { ausentes, dias, pct: pct(ausentes, dias), fecha: s(p.fecha) };
+}
+
+/**
+ * Asistencia del año: días de clases menos inasistencias, justificadas o no. Usa la planilla del estudiante o, si no hay,
+ * las inasistencias registradas sobre los días de clases del colegio. Sin datos → null.
+ */
+export function asistenciaAnual(attendance: Rec[], grades: Rec[], dias: Dias): Asistencia | null {
+  const p = dias.forzar ? null : planilla(grades);
+  if (p) return p;
+  if (!attendance.length || dias.n <= 0) return null;
+  const ausentes = attendance.reduce((n, r) => n + storedTotals(r).ausentes, 0);
+  return { ausentes, dias: dias.n, pct: pct(ausentes, dias.n) };
+}
+
+export const textoDias = (d: Dias): string => (d.forzar ? `${d.n} días de clases` : `los días de la planilla de asistencia de cada estudiante o, si falta, ${d.n} días de clases`);
 
 export type Estado = 'requiere' | 'atencion' | 'cumple' | 'sin_datos';
 export interface Situacion extends Rendimiento {
@@ -138,9 +166,9 @@ export interface Situacion extends Rendimiento {
 }
 
 /** Requisitos del art. 10: notas (0, 1 o 2 reprobadas con su promedio) y asistencia ≥ 85 %. */
-export function situacion(grades: Rec[], attendance: Rec[], dias: number): Situacion {
+export function situacion(grades: Rec[], attendance: Rec[], dias: Dias): Situacion {
   const r = rendimiento(grades);
-  const a = asistenciaAnual(attendance, dias);
+  const a = asistenciaAnual(attendance, grades, dias);
   const n = r.reprobadas.length;
   const p = r.promedio ?? 0;
   const nombres = r.reprobadas.map((x) => `${x.nombre} ${fmtNota(x.final)}`).join(', ');
@@ -157,7 +185,7 @@ export function situacion(grades: Rec[], attendance: Rec[], dias: number): Situa
     motivos.push(`1 asignatura reprobada y promedio ${fmtNota(r.promedio)} (requiere 4,5): ${nombres}`);
   } else if (n) motivos.push(`Cumple con ${n} ${n === 1 ? 'reprobada' : 'reprobadas'} y promedio ${fmtNota(r.promedio)}: ${nombres}`);
   const porAsistencia = !!a && a.pct < D67.asistencia;
-  if (porAsistencia) motivos.push(`Asistencia ${fmtPct(a.pct)} (requiere 85 %): ${a.ausentes} inasistencias`);
+  if (porAsistencia) motivos.push(`Asistencia ${fmtPct(a.pct)} (requiere 85 %): ${a.ausentes} inasistencias en ${a.dias} días${a.fecha ? `, al ${a.fecha.split('-').reverse().join('-')}` : ''}`);
   return { ...r, asistencia: a, porNotas, porAsistencia, motivos, estado: porNotas || porAsistencia ? 'requiere' : n ? 'atencion' : r.base === 'sin_notas' && !a ? 'sin_datos' : 'cumple' };
 }
 
@@ -173,7 +201,7 @@ const porEstudiante = (list: Rec[]) => {
 };
 
 /** Situación de cada estudiante. Las notas y la asistencia son las del libro del año que se analiza. */
-export function situaciones(students: Rec[], grades: Rec[], attendance: Rec[], dias: number): Map<string, Situacion> {
+export function situaciones(students: Rec[], grades: Rec[], attendance: Rec[], dias: Dias): Map<string, Situacion> {
   const g = porEstudiante(grades);
   const a = porEstudiante(attendance);
   return new Map(students.map((x) => [x.id, situacion(g.get(x.id) ?? [], a.get(x.id) ?? [], dias)]));

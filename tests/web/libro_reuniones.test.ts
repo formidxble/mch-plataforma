@@ -74,7 +74,7 @@ describe('datos de los bloques', () => {
   const neg = (i: number, d: Record<string, unknown> = {}) => rec(`n${i}`, { student_id: 's1', kind: 'anotacion', date: '2026-05-10', details: { polaridad: 'negativa' }, ...d });
   const events = [neg(1), neg(2), neg(3), neg(4, { date: '2026-01-10' }), rec('p', { student_id: 's2', kind: 'protocolo', date: '2026-05-11', restricted: true, confidentiality: 'restricted' })];
   const attendance = [rec('a', { student_id: 's1', month: '2026-05', totals: { ausentes: 40, atrasos: 6 } })];
-  const f = { students, events, attendance, plans: [rec('pl', { scope_id: 's1', status: 'activo' })], sit: situaciones(students, [], attendance, 180), desde: '2026-05-01', hasta: '2026-05-31' };
+  const f = { students, events, attendance, plans: [rec('pl', { scope_id: 's1', status: 'activo' })], sit: situaciones(students, [], attendance, { n: 180 }), desde: '2026-05-01', hasta: '2026-05-31' };
 
   it('cuenta en el período y no nombra lo reservado', () => {
     const d = datosDeBloque('casos', f);

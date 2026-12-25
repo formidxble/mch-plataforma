@@ -22,9 +22,9 @@ test('UTP: de la lista al consejo cerrado, con acta, plan y resolución en la fi
   await expect(page.getByText('2 asignaturas reprobadas y promedio 3,7 (requiere 5,0): Lenguaje 3,5, Matemática 3,8')).toBeVisible();
   await sinDesborde(page);
   // Con menos días de clases, Ana (5 inasistencias) baja del 85 %.
-  await page.getByLabel('Días de clases').fill('30');
+  await page.getByLabel('Días de clases del año').fill('30');
   await expect(page.getByTestId('consejo-total')).toContainText('1 por asistencia');
-  await page.getByLabel('Días de clases').fill('');
+  await page.getByLabel('Días de clases del año').fill('');
 
   await page.getByRole('button', { name: 'Iniciar consejo' }).first().click();
   const dialogo = page.getByRole('dialog');

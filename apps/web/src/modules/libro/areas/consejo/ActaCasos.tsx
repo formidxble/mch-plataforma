@@ -1,15 +1,15 @@
 /** Partes del acta propias del consejo de promoción. */
-import { CRITERIOS, D67, fmtNota, fmtPct, medidaLabel, RESOLUCION_LABEL, textoBrecha, type Brecha, type Caso } from '../../../../lib/libroConsejo';
+import { CRITERIOS, D67, fmtNota, fmtPct, medidaLabel, RESOLUCION_LABEL, textoBrecha, textoDias, type Brecha, type Caso, type Dias } from '../../../../lib/libroConsejo';
 import { str } from '../../../../ui/context';
 
 /** Marco normativo y tabla con las resoluciones. */
-export function MarcoActa({ dias, casos, nombre }: { dias: number; casos: Caso[]; nombre: (id: string) => string }) {
+export function MarcoActa({ dias, casos, nombre }: { dias: Dias; casos: Caso[]; nombre: (id: string) => string }) {
   return (
     <>
       <section>
         <h3>Marco normativo</h3>
         <p>
-          Decreto 67 de 2018 del Ministerio de Educación, artículos 10 y 11. Requisitos de promoción: asignaturas aprobadas, o promedio final mínimo de {fmtNota(D67.promedioCon1)} con una reprobada y de {fmtNota(D67.promedioCon2)} con dos, y asistencia mínima de {D67.asistencia} % ({dias} días de clases). La situación de quienes no los cumplen se analizó en forma deliberativa y con criterio pedagógico.
+          Decreto 67 de 2018 del Ministerio de Educación, artículos 10 y 11. Requisitos de promoción: asignaturas aprobadas, o promedio final mínimo de {fmtNota(D67.promedioCon1)} con una reprobada y de {fmtNota(D67.promedioCon2)} con dos, y asistencia mínima de {D67.asistencia} % (calculada con {textoDias(dias)}). La situación de quienes no los cumplen se analizó en forma deliberativa y con criterio pedagógico.
         </p>
       </section>
       <section>

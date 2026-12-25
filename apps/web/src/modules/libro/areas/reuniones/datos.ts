@@ -1,6 +1,6 @@
 /** Lectura de una reunión y de los datos del curso que se muestran junto a ella. */
 import { useEffect, useMemo } from 'react';
-import { anioDe, diasDeClases, estudiantesDelCurso, situaciones } from '../../../../lib/libroConsejo';
+import { anioDe, diasDeClases, type Dias, estudiantesDelCurso, situaciones } from '../../../../lib/libroConsejo';
 import { can } from '../../../../lib/nav';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp, useTables } from '../../../../ui/context';
@@ -58,18 +58,21 @@ export function useReunion(id: string) {
 export type Reunion = ReturnType<typeof useReunion>;
 
 /** Estudiantes del curso y su situación, con los datos del año de la reunión. */
-export function useCurso(base: Base, courseId: string, anio: number, fuente: Record<string, Rec[]>, dias: number) {
+export function useCurso(base: Base, courseId: string, anio: number, fuente: Record<string, Rec[]>, dias: Dias) {
   const { info } = useApp();
   return useMemo(() => {
     const students = estudiantesDelCurso(base.students, courseId, anio, info.activeYear).sort((a, b) => orden(a).localeCompare(orden(b)));
     const ids = new Set(students.map((x) => x.id));
     const de = (t: string) => (fuente[t] ?? []).filter((r) => ids.has(str(r.student_id)));
     return { students, sit: situaciones(students, de('grades'), de('attendance'), dias), attendance: de('attendance'), events: de('student_events') };
-  }, [base.students, courseId, anio, info.activeYear, fuente, dias]);
+  }, [base.students, courseId, anio, info.activeYear, fuente, dias.n, dias.forzar]);
 }
 export type Curso = ReturnType<typeof useCurso>;
 
 const orden = (x: Rec) => `${str(x.apellido_paterno)} ${str(x.apellido_materno)} ${str(x.nombres)}`;
 
 /** Días de clases con que se calculó este consejo, o los del colegio. */
-export const diasDe = (e: Rec | undefined, base: Base): number => Number(obj(obj(e?.details).base).dias) || base.dias;
+export function diasDe(e: Rec | undefined, base: Base): Dias {
+  const b = obj(obj(e?.details).base);
+  return { n: Number(b.dias) || base.dias, forzar: b.forzado === true };
+}

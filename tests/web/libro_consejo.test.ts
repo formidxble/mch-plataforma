@@ -7,7 +7,7 @@ const rec = (id: string, d: Record<string, unknown>): Rec => ({ id, rev: 1, ...d
 const grade = (student: string, period: string, notas: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   rec(`grd_${student}_${period}`, { student_id: student, period, asignaturas: Object.entries(notas).map(([nombre, n]) => ({ nombre, notas: ['2.0', '--', n], final: '' })), promedio_general: '', ...extra });
 const att = (student: string, ausentes: number, month = '2026-05') => rec(`att_${student}_${month}`, { student_id: student, month, totals: { ausentes } });
-const sit = (notas: Record<string, unknown>, ausentes = 0) => situacion([grade('a', 'FINAL', notas)], [att('a', ausentes)], 180);
+const sit = (notas: Record<string, unknown>, ausentes = 0) => situacion([grade('a', 'FINAL', notas)], [att('a', ausentes)], { n: 180 });
 
 describe('notas', () => {
   it('lee punto, coma y vacíos; descarta lo que está fuera de escala', () => {
@@ -50,11 +50,17 @@ describe('requisitos del art. 10', () => {
     expect(sit({ A: '5,0' }, 27)).toMatchObject({ asistencia: { pct: 85 }, porAsistencia: false });
     expect(sit({ A: '5,0' }, 28)).toMatchObject({ porAsistencia: true, estado: 'requiere' });
     // 84,96 % no se aproxima a 85 %.
-    expect(asistenciaAnual([att('a', 30)], 199.5)!.pct).toBeLessThan(85);
+    expect(asistenciaAnual([att('a', 30)], [], { n: 199.5 })!.pct).toBeLessThan(85);
+  });
+  it('la planilla del estudiante manda, con sus días y la más reciente; los días escritos a mano mandan sobre ella', () => {
+    const g = [rec('g1', { asistencia: { planilla: { fecha: '2026-07-01', dias_clases: 80, inasistencias: 0 } } }), rec('g2', { asistencia: { promedio: '99,0', planilla: { fecha: '2026-11-27', dias_clases: 148, inasistencias: 25 } } })];
+    expect(asistenciaAnual([att('a', 24)], g, { n: 180 })).toEqual({ ausentes: 25, dias: 148, pct: 83.1, fecha: '2026-11-27' });
+    expect(asistenciaAnual([att('a', 24)], g, { n: 180, forzar: true })).toEqual({ ausentes: 24, dias: 180, pct: 86.6 });
+    expect(situacion(g, [], { n: 180 }).motivos).toEqual(['Asistencia 83,1 % (requiere 85 %): 25 inasistencias en 148 días, al 27-11-2026']);
   });
   it('sin registros no supone nada', () => {
-    expect(situacion([], [], 180)).toMatchObject({ estado: 'sin_datos', asistencia: null });
-    expect(asistenciaAnual([att('a', 3), att('a', 2, '2026-06')], 100)).toEqual({ ausentes: 5, pct: 95 });
+    expect(situacion([], [], { n: 180 })).toMatchObject({ estado: 'sin_datos', asistencia: null });
+    expect(asistenciaAnual([att('a', 3), att('a', 2, '2026-06')], [], { n: 100 })).toEqual({ ausentes: 5, dias: 100, pct: 95 });
   });
   it('días de clases: la variable del colegio o 180', () => {
     expect(diasDeClases([])).toBe(180);
@@ -68,7 +74,7 @@ describe('requisitos del art. 10', () => {
 
 describe('informe y resolución', () => {
   const students = ['a', 'b'].map((id) => rec(id, { course_id: 'crs_1', status: 'activo' }));
-  const map = situaciones(students, [grade('a', 'FINAL', { Matemática: '3,0', Historia: '5,0' }), grade('b', 'FINAL', { Matemática: '6,0', Historia: '5,0' })], [], 180);
+  const map = situaciones(students, [grade('a', 'FINAL', { Matemática: '3,0', Historia: '5,0' }), grade('b', 'FINAL', { Matemática: '6,0', Historia: '5,0' })], [], { n: 180 });
 
   it('brecha con el curso', () => {
     const b = brechas('a', map);

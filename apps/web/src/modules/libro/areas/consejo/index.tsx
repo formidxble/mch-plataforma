@@ -29,7 +29,9 @@ import {
   resumenCurso,
   situaciones,
   textoBrecha,
+  textoDias,
   type Caso,
+  type Dias,
   type Resolucion,
   type Situacion,
 } from '../../../../lib/libroConsejo';
@@ -91,16 +93,17 @@ function Lista() {
   const [q, setQ] = useState('');
   const [solo, setSolo] = useState(false);
   const [iniciar, setIniciar] = useState<Rec | null>(null);
-  const nDias = Number(dias) >= 1 && Number(dias) <= 300 ? Number(dias) : base.dias;
+  const forzar = Number(dias) >= 1 && Number(dias) <= 300;
+  const nDias = forzar ? Number(dias) : base.dias;
   const cursos = useMemo(() => base.courses.filter((c) => c.status !== 'inactivo' && aplicaDecreto(c)), [base.courses]);
   const filas = useMemo(
     () =>
       cursos.map((course) => {
         const students = estudiantesDelCurso(base.students, course.id, year, info.activeYear).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
-        const sit = situaciones(students, t.data.grades ?? [], t.data.attendance ?? [], nDias);
+        const sit = situaciones(students, t.data.grades ?? [], t.data.attendance ?? [], { n: nDias, forzar });
         return { course, students, sit, r: resumenCurso(course, students, sit) };
       }),
-    [cursos, base.students, t.data.grades, t.data.attendance, nDias, year, info.activeYear],
+    [cursos, base.students, t.data.grades, t.data.attendance, nDias, forzar, year, info.activeYear],
   );
   // Un consejo del año que terminó puede haberse hecho con el libro nuevo ya abierto.
   const consejos = [...(t.data.course_events ?? []), ...(otro.data.course_events ?? [])].filter((e) => e.kind === 'consejo_evaluacion' && anioDe(e) === year);
@@ -135,7 +138,7 @@ function Lista() {
           </div>
           <Anios year={year} onChange={setYear} />
           <label className="lib-check">
-            Días de clases
+            Días de clases del año
             <input type="number" className="con-num" min={1} max={300} value={dias} placeholder={String(base.dias)} onChange={(e) => setDias(e.target.value)} />
           </label>
           <label className="lib-check">
@@ -147,6 +150,7 @@ function Lista() {
         <strong>{plural(total((r) => r.requieren), 'estudiante requiere', 'estudiantes requieren')} análisis</strong>: {total((r) => r.porNotas)} por notas, {total((r) => r.porAsistencia)} por asistencia y {total((r) => r.ambos)} por ambas.
       </p>
       {!cargando && total((r) => r.sinDatos) ? <p className="muted small">{plural(total((r) => r.sinDatos), 'estudiante no tiene', 'estudiantes no tienen')} notas ni asistencia cargadas: no se puede calcular su situación.</p> : null}
+      {forzar ? null : <p className="muted small">La asistencia se calcula con {textoDias({ n: nDias })}. Si escribe los días de clases, se usan esos para todos.</p>}
       {!cargando && parciales ? (
         <p className="reu-aviso">
           {plural(parciales, 'estudiante tiene', 'estudiantes tienen')} notas de un solo semestre: la lista es provisoria hasta cargar las notas finales.
@@ -206,12 +210,12 @@ function Lista() {
       </div>
       {!visibles.length && !cargando ? <p className="lib-vacio">{q.trim() ? 'Sin resultados.' : 'No hay cursos con casos.'}</p> : null}
       {!puede && !cargando ? <p className="muted small">El consejo lo inicia UTP, dirección, convivencia o PIE. Si lo agregan como participante, podrá escribir en él.</p> : null}
-      {iniciar ? <Iniciar course={iniciar} base={base} year={year} dias={nDias} fila={filas.find((x) => x.course.id === iniciar.id)!} registros={[...(t.data.student_events ?? []), ...(t.data.course_events ?? [])]} previos={serieDe(consejos, iniciar.id, 'consejo_evaluacion').length} onClose={() => setIniciar(null)} /> : null}
+      {iniciar ? <Iniciar course={iniciar} base={base} year={year} dias={{ n: nDias, forzar }} fila={filas.find((x) => x.course.id === iniciar.id)!} registros={[...(t.data.student_events ?? []), ...(t.data.course_events ?? [])]} previos={serieDe(consejos, iniciar.id, 'consejo_evaluacion').length} onClose={() => setIniciar(null)} /> : null}
     </Page>
   );
 }
 
-function Iniciar({ course, base, year, dias, fila, registros, previos, onClose }: { course: Rec; base: Base; year: number; dias: number; fila: { students: Rec[]; sit: Map<string, Situacion> }; registros: Rec[]; previos: number; onClose: () => void }) {
+function Iniciar({ course, base, year, dias, fila, registros, previos, onClose }: { course: Rec; base: Base; year: number; dias: Dias; fila: { students: Rec[]; sit: Map<string, Situacion> }; registros: Rec[]; previos: number; onClose: () => void }) {
   const { user, sync, run } = useApp();
   const sug = useMemo(() => sugeridos(course, [...base.users.values()], registros, 'consejo_evaluacion'), [course, base.users, registros.length]);
   const [f, setF] = useState({ title: `Consejo de promoción ${year}${previos ? ` (${previos + 1})` : ''}`, date: todayIso(), time: '', place: '' });
@@ -228,7 +232,7 @@ function Iniciar({ course, base, year, dias, fila, registros, previos, onClose }
             op: 'upsert',
             id,
             expectedRev: 0,
-            data: { course_id: course.id, date: f.date, area: areaParaCrear(user, 'consejo_evaluacion'), kind: 'consejo_evaluacion', status: 'registrado', title: f.title.trim(), time: f.time, place: f.place.trim(), anio: year, summary: '', flags: { asistencia_pin: true }, details: { base: { dias }, bloques: {}, casos: casos.map((s) => casoNuevo(s.id, fila.sit.get(s.id))) }, participants: lista },
+            data: { course_id: course.id, date: f.date, area: areaParaCrear(user, 'consejo_evaluacion'), kind: 'consejo_evaluacion', status: 'registrado', title: f.title.trim(), time: f.time, place: f.place.trim(), anio: year, summary: '', flags: { asistencia_pin: true }, details: { base: { dias: dias.n, forzado: !!dias.forzar }, bloques: {}, casos: casos.map((s) => casoNuevo(s.id, fila.sit.get(s.id))) }, participants: lista },
           },
         ]),
       'Consejo iniciado.',
@@ -354,7 +358,7 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
                 <Badge tone="neutral">{plural(cuenta(''), 'pendiente', 'pendientes')}</Badge>
               </span>
             </div>
-            <p className="muted small">Se calculó con {diasDe(e, base)} días de clases. Las cifras son una ayuda: la decisión es del consejo.</p>
+            <p className="muted small">La asistencia se calculó con {textoDias(diasDe(e, base))}. Las cifras son una ayuda: la decisión es del consejo.</p>
             {c.editable ? (
               <div className="row wrap">
                 {faltan.length ? (
