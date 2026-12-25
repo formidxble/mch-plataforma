@@ -6,6 +6,7 @@
  * - `mutate` con `expectedRev`; ante `CONFLICT` se resincroniza para mostrar el dato vigente.
  */
 import schemaJson from '../../../../schemas/headless-tables.json' with { type: 'json' };
+import { DATED_TABLES, isVoided } from './anios';
 import { ApiError, type ApiClient, type Service } from './api';
 import type { KvStore } from './store';
 
@@ -129,6 +130,8 @@ export class SyncClient {
   private readonly states = new Map<string, BookState>();
   private readonly loaded = new Map<string, Promise<void>>();
   private readonly inflight = new Map<string, Promise<void>>();
+  /** Tablas (`<libro>|<tabla>`) que ya respondieron en esta sesión. */
+  private readonly fetched = new Set<string>();
   private readonly listeners = new Set<Listener>();
   private version = 0;
   /** Solicitudes en curso (sincronizaciones y cambios) y la última que terminó bien, para el pie del menú. */
@@ -243,8 +246,59 @@ export class SyncClient {
 
   /** Registros vigentes de una tabla desde la memoria local. */
   select(table: string, year?: number): Rec[] {
+    return this.selectAll(table, year).filter((r) => !isVoided(r));
+  }
+
+  /** Como `select`, con lo anulado después del cierre: lo necesita quien une libros, para ocultar el original. */
+  selectAll(table: string, year?: number): Rec[] {
     const { key } = this.resolve([table], year);
     return Object.values(this.states.get(key)?.tables[table] ?? {});
+  }
+
+  /** Pedida al servidor en esta sesión: un libro cerrado ya no cambia, así que no hace falta volver a pedirla. */
+  wasFetched(table: string, year?: number): boolean {
+    return this.fetched.has(`${this.resolve([table], year).key}|${table}`);
+  }
+
+  /** Año del libro del que sale un registro: el activo si está ahí; si no, el cerrado más reciente que lo tenga. */
+  originOf(table: string, id: string): number {
+    const active = this.activeYear();
+    return this.get(table, id, active) ? active : (this.closedCopy(table, id)?.year ?? active);
+  }
+
+  private closedCopy(table: string, id: string): { year: number; rec: Rec } | null {
+    const { loc } = this.resolve([table]);
+    const active = this.activeYear();
+    const years = [...this.states.keys()]
+      .filter((k) => k.startsWith(`sync:${loc.book}:`))
+      .map((k) => Number(k.split(':')[2]))
+      .filter((y) => y < active)
+      .sort((a, b) => b - a);
+    for (const year of years) {
+      const rec = this.states.get(this.key(loc.book, year))?.tables[table]?.[id];
+      if (rec) return { year, rec };
+    }
+    return null;
+  }
+
+  /**
+   * Cambios sobre algo registrado en un libro cerrado: ese libro no se toca. El cambio se guarda en el activo con
+   * el mismo id (`expectedRev: 0`, así dos personas a la vez dan conflicto) y `libro_origen`. Eliminar deja la copia
+   * anulada: si solo se borrara, volvería a verse el original.
+   */
+  private continueClosed(ops: MutateOp[]): MutateOp[] {
+    return ops.map((op) => {
+      if (!DATED_TABLES.has(op.table) || op.expectedRev === 0) return op;
+      const current = this.get(op.table, op.id);
+      const closed = this.closedCopy(op.table, op.id);
+      if (current) {
+        const from = closed?.year ?? current.libro_origen;
+        return op.op === 'delete' && from ? { ...op, op: 'upsert', data: { ...current, libro_origen: from, anulada: true } } : op;
+      }
+      if (!closed) return op;
+      const data = op.op === 'delete' ? { ...closed.rec, anulada: true } : op.data;
+      return { ...op, op: 'upsert', expectedRev: 0, data: { ...data, libro_origen: closed.year } };
+    });
   }
 
   /** La tabla de ese año llegó alguna vez del servidor: solo entonces una lista vacía significa «no hay». */
@@ -275,6 +329,7 @@ export class SyncClient {
       const req = this.track(this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) }));
       this.record({ kind: 'sync', tables }, req);
       const { data } = await req;
+      for (const t of tables) this.fetched.add(`${key}|${t}`);
       this.commit(key, applySync(this.states.get(key) ?? emptyState(), tables, data));
     })().finally(() => this.inflight.delete(flightKey));
     this.inflight.set(flightKey, p);
@@ -289,10 +344,11 @@ export class SyncClient {
     for (const l of this.listeners) l();
   }
 
-  async mutate(ops: MutateOp[], opts: { year?: number } = {}): Promise<MutateResultItem[]> {
-    const tables = [...new Set(ops.map((o) => o.table))];
+  async mutate(input: MutateOp[], opts: { year?: number } = {}): Promise<MutateResultItem[]> {
+    const tables = [...new Set(input.map((o) => o.table))];
     const { loc, key, year } = this.resolve(tables, opts.year);
     await this.ensureLoaded(key);
+    const ops = year !== null && year === this.activeYear() ? this.continueClosed(input) : input;
     try {
       const req = this.track(this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) }));
       this.record({ kind: 'mutate', tables, count: ops.length }, req);

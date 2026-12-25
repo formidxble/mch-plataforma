@@ -4,15 +4,17 @@
  */
 import { CopyCheck, Plus } from 'lucide-react';
 import { useMemo, useState, type DragEvent } from 'react';
+import { isClosedDate, isClosedYear, yearOf } from '../../lib/anios';
 import { repeatedPairs } from '../../lib/choques';
-import { isoWeekday, todayIso } from '../../lib/dates';
+import { isoWeekday, mondayOf, todayIso } from '../../lib/dates';
 import { SECTION_CLASS, SECTION_LABEL } from '../../lib/detalle';
 import { can } from '../../lib/nav';
-import { MEETING_GROUPS, meetingKind, monthCounts, monthDayEvents, monthGrid, MONTHS, routineOn, routineShortTitle, SECTION_IDS, schoolYear, sectionOf, staffBlocks, weekTag } from '../../lib/semana';
+import { MEETING_GROUPS, meetingKind, monthCounts, monthDayEvents, monthGrid, MONTHS, routineOn, routineShortTitle, SECTION_IDS, sectionOf, staffBlocks, weekTag } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
-import { str, useApp, useTables } from '../../ui/context';
+import { useBooks, YearNotice, YearPick } from '../../ui/books';
+import { str, useApp } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { EventBubble } from './HoyUtp';
@@ -20,19 +22,28 @@ import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
 import './semana.css';
 
+const TABLES = ['calendar_events', 'weekly_matrix', 'school_weeks'];
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const BASE_LEGEND: [string, string][] = SECTION_IDS.map((id) => [SECTION_CLASS[id]!, SECTION_LABEL[id]!]);
 
 export function Calendario() {
-  const { user, sync, run } = useApp();
+  const { user, info, sync, run } = useApp();
   const [selected] = useSelectedDay();
-  const g = useTables(['calendar_events', 'weekly_matrix', 'school_weeks']);
-  const editable = can(user, 'core.gestion_edit');
-  const weeks = g.data.school_weeks ?? [];
+  const [ym, setYm] = useState(() => selected.slice(0, 7));
+  const year = Number(ym.slice(0, 4));
+  const grid = useMemo(() => monthGrid(ym), [ym]);
+  // Los días de los meses vecinos solo piden su año si ese libro existe.
+  const g = useBooks(
+    TABLES,
+    grid.filter((d) => yearOf(d) === year || yearOf(d) === info.activeYear || (info.archivedYears ?? []).includes(yearOf(d))),
+  );
+  const canEdit = can(user, 'core.gestion_edit');
+  /** Los días de un año cerrado solo se consultan. */
+  const dayOpen = (d: string) => canEdit && !isClosedDate(d, g.active);
+  const editable = canEdit && !isClosedYear(year, g.active);
+  const weeksOf = (d: string) => g.book('school_weeks', yearOf(mondayOf(d)));
   const events = g.data.calendar_events ?? [];
-  const year = schoolYear(weeks, selected);
-  const [ym, setYm] = useState(() => (Number(selected.slice(0, 4)) === year ? selected.slice(0, 7) : `${year}-03`));
   const [section, setSection] = useState('');
   const [routine, setRoutine] = useState(false);
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
@@ -40,24 +51,24 @@ export function Calendario() {
   const [over, setOver] = useState<string | null>(null);
   const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
   // Como en la plataforma anterior, el botón solo aparece cuando hay hitos del mensual repetidos en la semana.
-  const repeated = useMemo(() => repeatedPairs(events), [events]);
+  const repeated = useMemo(() => repeatedPairs(events.filter((e) => !isClosedDate(str(e.date), g.active))), [events, g.active]);
 
   const counts = useMemo(() => monthCounts(events), [events]);
-  const grid = useMemo(() => monthGrid(ym), [ym]);
   const month = Number(ym.slice(5, 7)) - 1;
   const today = todayIso();
   const total = counts.get(ym) ?? 0;
-  const input = { matrix: g.data.weekly_matrix ?? [], events, weeks };
+  const consulted = g.status(year) === 'ok';
 
   const drop = (date: string) => (ev: DragEvent) => {
     ev.preventDefault();
     setOver(null);
     const e = events.find((x) => x.id === drag);
     setDrag(null);
-    if (!e || str(e.date) === date) return;
+    if (!e || str(e.date) === date || !dayOpen(date)) return;
     void run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: e.id, expectedRev: e.rev, data: { ...e, date } }]), `Movido al ${DAY_NAMES[isoWeekday(date) - 1]?.toLowerCase() ?? ''} ${dayMonth(date)}.`);
   };
   const routineOf = (date: string): Rec[] => {
+    const input = { matrix: g.on(date).weekly_matrix ?? [], events, weeks: weeksOf(date) };
     const tal = routineOn(input, date, ['TALLER_ACLE', 'REFORZAMIENTO']);
     const fixed = staffBlocks(
       events.filter((e) => e.date === date),
@@ -74,7 +85,8 @@ export function Calendario() {
             {MONTHS[month]} {ym.slice(0, 4)}
           </h1>
           <p className="sub">
-            {total} evento{total === 1 ? '' : 's'} este mes{editable ? ' · arrastra un evento para cambiarlo de día' : ''}
+            {consulted || total ? `${total} evento${total === 1 ? '' : 's'} este mes` : g.status(year) === 'loading' ? 'Cargando…' : `Sin datos de ${year}`}
+            {editable ? ' · arrastra un evento para cambiarlo de día' : ''}
           </p>
         </div>
         {editable ? (
@@ -91,11 +103,14 @@ export function Calendario() {
         ) : null}
       </div>
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
+      <YearNotice g={g} />
+      <YearPick year={year} onChange={(y) => setYm(`${y}-${ym.slice(5, 7)}`)} />
       <div className="pills scroll" role="tablist" aria-label="Mes">
         {MONTHS.map((name, i) => {
-          if (i < 2) return null;
           const key = `${year}-${String(i + 1).padStart(2, '0')}`;
           const n = counts.get(key) ?? 0;
+          // Enero y febrero solo aparecen si se están mirando, son el mes actual o tienen eventos.
+          if (i < 2 && !n && key !== ym && key !== today.slice(0, 7)) return null;
           return (
             <button key={key} type="button" role="tab" aria-selected={key === ym} className={`pill sm${key === ym ? ' on' : ''}`} onClick={() => setYm(key)}>
               {name.slice(0, 3)}
@@ -129,15 +144,15 @@ export function Calendario() {
             const inMonth = date.slice(0, 7) === ym;
             const list = monthDayEvents(events, date, section);
             const rut = routine && inMonth && !section ? routineOf(date) : [];
-            const tag = i % 7 === 0 ? weekTag(weeks, date) : '';
+            const tag = i % 7 === 0 ? weekTag(weeksOf(date), date) : '';
             const cls = ['cal-d', inMonth ? '' : 'out', date === today ? 'today' : '', i % 7 > 4 ? 'we' : '', inMonth && !list.length && !rut.length ? 'vac' : '', over === date ? 'over' : ''].filter(Boolean).join(' ');
             return (
               <div
                 key={date}
                 className={cls}
-                onClick={editable ? () => setForm({ record: null, defaults: { date, monthly: true } }) : undefined}
+                onClick={dayOpen(date) ? () => setForm({ record: null, defaults: { date, monthly: true } }) : undefined}
                 onDragOver={
-                  editable && drag
+                  dayOpen(date) && drag
                     ? (x) => {
                         x.preventDefault();
                         if (over !== date) setOver(date);
@@ -145,7 +160,7 @@ export function Calendario() {
                     : undefined
                 }
                 onDragLeave={() => over === date && setOver(null)}
-                onDrop={editable ? drop(date) : undefined}
+                onDrop={dayOpen(date) ? drop(date) : undefined}
                 data-date={date}
               >
                 <div className="cal-n">
@@ -164,7 +179,7 @@ export function Calendario() {
                       className={`ev ${SECTION_CLASS[sectionOf(e)] ?? 'k-est'}`}
                       role="button"
                       tabIndex={0}
-                      draggable={editable}
+                      draggable={dayOpen(date)}
                       onDragStart={(x) => {
                         x.dataTransfer.effectAllowed = 'move';
                         x.dataTransfer.setData('text/plain', e.id);
@@ -199,9 +214,9 @@ export function Calendario() {
         </div>
       </div>
       <Legend items={routine ? [...BASE_LEGEND, ['k-ref', 'Reforzamiento'], ['k-tal', 'Taller extraescolar']] : BASE_LEGEND} />
-      {form && editable ? <ActividadForm record={form.record} defaults={form.defaults} onClose={() => setForm(null)} /> : null}
+      {form && dayOpen(form.record ? str(form.record.date) : form.defaults.date) ? <ActividadForm record={form.record} defaults={form.defaults} onClose={() => setForm(null)} /> : null}
       {pairs ? <RepetidosModal pairs={pairs} onClose={() => setPairs(null)} /> : null}
-      {form?.record && !editable ? <ReadOnlyEvent e={form.record} onClose={() => setForm(null)} /> : null}
+      {form?.record && !dayOpen(str(form.record.date)) ? <ReadOnlyEvent e={form.record} onClose={() => setForm(null)} /> : null}
     </section>
   );
 }

@@ -17,12 +17,13 @@ import { navigate } from '../../ui/router';
 import { Fld, ModalFoot, Seg } from './ActForm';
 import { setVerComo } from './docente/Docente';
 import { Ficha } from './Personal';
+import { PrepararAnio } from './PrepararAnio';
 import { RepetidosModal } from './Repetidos';
 import { DATOS_TAB_KEY } from './RevisionDatos';
 import './tramites.css';
 
-type Tab = 'datos' | 'funcionarios' | 'cursos' | 'espacios' | 'matriz' | 'semanas';
-const TAB_LABEL: Record<Tab, string> = { datos: 'Datos y conexión', funcionarios: 'Funcionarios', cursos: 'Cursos', espacios: 'Espacios', matriz: 'Matriz fija', semanas: 'Semanas lectivas' };
+type Tab = 'datos' | 'funcionarios' | 'cursos' | 'espacios' | 'matriz' | 'semanas' | 'preparar';
+const TAB_LABEL: Record<Tab, string> = { datos: 'Datos y conexión', funcionarios: 'Funcionarios', cursos: 'Cursos', espacios: 'Espacios', matriz: 'Matriz fija', semanas: 'Semanas lectivas', preparar: 'Preparar año' };
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const EDIFICIOS: Record<string, string> = { ED_MATRIZ: 'Edificio Matriz', ED_CICLO_MENOR: 'Edificio Ciclo Menor y Párvulo' };
@@ -115,12 +116,13 @@ function DataTable({ rows, cols, onOpen, extra, label }: { rows: Rec[]; cols: Co
   );
 }
 
-export function Datos() {
-  const { user } = useApp();
+/** `inicial`: pestaña que abre la dirección `#/preparar-anio`. */
+export function Datos({ inicial }: { inicial?: Tab }) {
+  const { user, info } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
   const g = useTables(['schedule_blocks', 'weekly_matrix', 'school_weeks', 'calendar_events']);
   const [tab, setTabState] = useState<Tab>(() => {
-    const t = sessionStorage.getItem(DATOS_TAB_KEY) as Tab | null;
+    const t = inicial ?? (sessionStorage.getItem(DATOS_TAB_KEY) as Tab | null);
     return t && t in TAB_LABEL ? t : 'datos';
   });
   const setTab = (t: Tab) => {
@@ -163,7 +165,8 @@ export function Datos() {
     school_weeks: can(user, 'core.gestion_edit'),
   };
   const TABLE_OF: Partial<Record<Tab, string>> = { funcionarios: 'users', cursos: 'courses', espacios: 'spaces', matriz: 'weekly_matrix', semanas: 'school_weeks' };
-  const counts: Record<Tab, number | null> = { datos: null, funcionarios: active.length, cursos: courses.length, espacios: spaces.length, matriz: matrix.length, semanas: weeks.length };
+  const counts: Record<Tab, number | null> = { datos: null, funcionarios: active.length, cursos: courses.length, espacios: spaces.length, matriz: matrix.length, semanas: weeks.length, preparar: null };
+  const tabs = (Object.keys(TAB_LABEL) as Tab[]).filter((t) => t !== 'preparar' || canTable.school_weeks);
   const table = TABLE_OF[tab];
   const open = (t: string) => (r: Rec) => (canTable[t] ? setEdit({ table: t, record: r }) : undefined);
   const lectivaNum = useMemo(() => {
@@ -183,7 +186,7 @@ export function Datos() {
       <header className="page-head">
         <div>
           <h1>Configuración</h1>
-          <p className="muted">{tab === 'datos' ? 'Datos, respaldo y conexión con Google Workspace' : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}</p>
+          <p className="muted">{tab === 'datos' ? 'Datos, respaldo y conexión con Google Workspace' : tab === 'preparar' ? `Semanas lectivas y actividades permanentes de ${info.activeYear}` : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}</p>
         </div>
         <div className="row">
           {can(user, 'core.gestion_edit') ? (
@@ -203,7 +206,7 @@ export function Datos() {
         </div>
       </header>
       <div className="pills" role="tablist" aria-label="Datos">
-        {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
+        {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={`pill${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
             {TAB_LABEL[t]}
             {counts[t] !== null ? <span className="cnt">{counts[t]}</span> : null}
@@ -292,6 +295,7 @@ export function Datos() {
           ]}
         />
       ) : null}
+      {tab === 'preparar' && canTable.school_weeks ? <PrepararAnio /> : null}
       {ficha ? <Ficha u={ficha} blocks={blocks} courses={courseMap} seeHours={canTable.users!} onClose={() => setFicha(null)} /> : null}
       {edit ? <RowEditor table={edit.table} record={edit.record} users={active} spaces={spaces} spaceMap={spaceMap} onClose={() => setEdit(null)} /> : null}
     </section>

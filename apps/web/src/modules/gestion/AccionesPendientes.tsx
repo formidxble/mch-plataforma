@@ -6,9 +6,11 @@
 import { AlertTriangle } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { type CoverageData, daySummary, affectedBlocks } from '../../lib/cobertura';
+import { isClosedDate } from '../../lib/anios';
 import { todayIso } from '../../lib/dates';
 import { nextWorkdays, pendingActions, type PendingItem, shortName } from '../../lib/revisionDatos';
 import { useSelectedDay } from '../../lib/vista';
+import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import { navigate } from '../../ui/router';
@@ -16,6 +18,7 @@ import { REVIEW_GROUP_KEY, useFindings } from './RevisionDatos';
 import './tramites.css';
 
 const PEND_DAYS = 10;
+const TABLES = ['schedule_blocks', 'absences', 'class_suspensions', 'weekly_matrix', 'leave_requests'];
 const KIND_LABEL: Record<string, string> = { administrativo: 'Día administrativo', admin_medio: '½ día administrativo', permiso: 'Permiso', capacitacion: 'Capacitación', otro: 'Otro permiso', salida_campeonato: 'Salida pedagógica' };
 
 function useSyncing(): boolean {
@@ -32,21 +35,27 @@ function usePendingActions(enabled: boolean): PendingItem[] {
   const { user } = useApp();
   const review = useFindings(enabled);
   const core = useTables(['users', 'courses'], { enabled });
-  const g = useTables(['schedule_blocks', 'absences', 'class_suspensions', 'weekly_matrix', 'leave_requests'], { enabled });
+  const days = nextWorkdays(todayIso(), PEND_DAYS);
+  const daysKey = days.join(',');
+  const g = useBooks(TABLES, days, { enabled });
+  const { on, active } = g;
   return useMemo(() => {
     if (!enabled) return [];
     const users = core.data.users ?? [];
     const byId = new Map(users.map((u) => [u.id, u]));
-    const data: CoverageData = {
+    const dataOf = (day: string): CoverageData => ({
       users,
-      blocks: g.data.schedule_blocks ?? [],
+      blocks: on(day).schedule_blocks ?? [],
       courses: core.data.courses ?? [],
       absences: g.data.absences ?? [],
       suspensions: g.data.class_suspensions ?? [],
-      matrix: g.data.weekly_matrix ?? [],
+      matrix: on(day).weekly_matrix ?? [],
       bookings: [],
-    };
-    const uncovered = nextWorkdays(todayIso(), PEND_DAYS).map((date) => {
+    });
+    // En un año cerrado ya no se asignan reemplazos: esos días no son una acción pendiente.
+    const open = daysKey.split(',').filter((d) => !isClosedDate(d, active));
+    const uncovered = open.map((date) => {
+      const data = dataOf(date);
       const s = daySummary(data, date);
       const names = s.needing.filter((a) => affectedBlocks(data, a, date).some((x) => !x.cover)).map((a) => shortName(byId.get(str(a.user_id))) || str(a.name));
       return { date, missing: s.affected - s.covered, names };
@@ -56,7 +65,7 @@ function usePendingActions(enabled: boolean): PendingItem[] {
       .sort((a, b) => str(a.date_from).localeCompare(str(b.date_from)))
       .map((r) => ({ id: r.id, title: `${shortName(byId.get(str(r.user_id)))}: ${KIND_LABEL[str(r.kind)] ?? str(r.kind)}`, detail: `${str(r.date_from)}${r.date_to && r.date_to !== r.date_from ? ` al ${str(r.date_to)}` : ''}` }));
     return pendingActions({ uncovered, requests, findings: review.findings });
-  }, [enabled, core.data, g.data, review.findings, user.id]);
+  }, [enabled, core.data, g.data, on, active, daysKey, review.findings, user.id]);
 }
 
 export function SideStatus({ showPending }: { showPending: boolean }) {
