@@ -144,4 +144,53 @@ describe('API_CORE · planificación de dotación', () => {
     expect(code(post(UTP, 'mutate', { ops: [teacher('stt_a', { codigo: 'PRUEBA-D' })] }))).toBe('OK');
     expect(rows(UTP, 'staffing_teachers')[0]).toMatchObject({ codigo: 'PRUEBA-D' });
   });
+
+  it('0.9.0: actividades no lectivas, establecimiento, FET y bloques sin clases en la configuración', () => {
+    const op = (data: Record<string, unknown>, expectedRev = 0) => ({ table: 'staffing_config', op: 'upsert', id: 'stc_2027', expectedRev, data: { anio: 2027, cursos: [{ id: '1BA', nombre: '1° Básico A', sin_clases: ['0-7', '0-7', '4-6'] }], ...data } });
+    const actividad = { id: 'consejo', titulo: 'Consejo de profesores', tipo: 'consejo', dias: [2, 2], ini: '15:15', fin: '16:45', destino: 'todos', docentes: ['stt_a'] };
+    expect(code(post(UTP, 'mutate', { ops: [op({ actividades: [actividad], establecimiento: { nombre: 'Colegio Ejemplo', recreo_min: '4,737', base_no_lectivas: 'total' }, fet: { ventanas: '6', bloques_dia: 8 } })] }))).toBe('OK');
+    const [r] = rows(UTP, 'staffing_config');
+    expect(r).toMatchObject({
+      cursos: [{ id: '1BA', sin_clases: ['0-7', '4-6'] }],
+      actividades: [{ id: 'consejo', dias: [2], ini: '15:15', fin: '16:45', destino: 'todos', docentes: [] }],
+      establecimiento: { nombre: 'Colegio Ejemplo', recreo_min: 4.737, prep_pct: 40, base_no_lectivas: 'total' },
+      fet: { ventanas: 6, bloques_dia: 8, repartir: 95, cambios_sede: null, cursos_sin_ventanas: true, salas: true },
+    });
+    for (const bad of [
+      { actividades: [{ ...actividad, dias: [] }] },
+      { actividades: [{ ...actividad, dias: [5] }] },
+      { actividades: [{ ...actividad, fin: '15:00' }] },
+      { actividades: [{ ...actividad, destino: 'nadie' }] },
+      { actividades: [{ ...actividad, destino: 'lista', docentes: ['usr_x'] }] },
+      { establecimiento: { base_no_lectivas: 'sep' } },
+      { establecimiento: { prep_pct: 120 } },
+      { fet: { repartir: 101 } },
+      { cursos: [{ id: '1BA', nombre: 'A', sin_clases: ['5-1'] }] },
+    ]) {
+      expect(code(post(UTP, 'mutate', { ops: [op(bad, r!.rev)] }))).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('0.9.0: bloques no lectivos, «no disponible» y condiciones FET del docente', () => {
+    const extra = { bloques: [{ id: 'b1', dia: 0, ini: '13:30', fin: '14:00', tipo: 'COLACION', titulo: 'Colación' }], no_disponible: [{ dia: 4, ini: '14:00', fin: '19:00', motivo: 'Otro colegio' }], fet: { dias_max: '4', ventanas: 2 } };
+    expect(code(post(UTP, 'mutate', { ops: [teacher('stt_a', extra)] }))).toBe('OK');
+    expect(rows(UTP, 'staffing_teachers')[0]).toMatchObject({ ...extra, fet: { dias_max: 4, bloques_dia: null, ventanas: 2 } });
+    for (const bad of [{ bloques: [{ id: 'b1', dia: 0, ini: '14:00', fin: '13:00' }] }, { bloques: [{ id: 'b1', dia: 0, ini: '13:00', fin: '14:00', tipo: 'X' }] }, { no_disponible: [{ dia: 7, ini: '08:00', fin: '09:00' }] }, { fet: { dias_max: 6 } }]) {
+      expect(code(post(UTP, 'mutate', { ops: [teacher('stt_x', bad)] }))).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('0.9.0: bloques de horario por curso (staffing_sessions), solo con core.dotacion', () => {
+    const ses = (id: string, data: Record<string, unknown>) => ({ table: 'staffing_sessions', op: 'upsert', id, expectedRev: 0, data: { anio: 2027, unidad: 'A:sta_len', dia: 1, p: 2, len: 2, ...data } });
+    expect(code(post(UTP, 'mutate', { ops: [ses('sts_1', { fijo: 'si' }), ses('sts_2', { unidad: 'F:Electivo 1', len: undefined })] }))).toBe('OK');
+    expect(rows(ADMIN, 'staffing_sessions').map((r) => [r.unidad, r.dia, r.p, r.len, r.fijo])).toEqual([
+      ['A:sta_len', 1, 2, 2, false],
+      ['F:Electivo 1', 1, 2, 1, false],
+    ]);
+    for (const bad of [{ unidad: 'sta_len' }, { unidad: 'A:otro' }, { dia: 5 }, { p: -1 }, { len: 5 }, { anio: 1990 }]) {
+      expect(code(post(UTP, 'mutate', { ops: [ses('sts_x', bad)] }))).toBe('VALIDATION_ERROR');
+    }
+    expect(code(post(DOC, 'mutate', { ops: [ses('sts_3', {})] }))).toBe('FORBIDDEN');
+    expect(code(post(DOC, 'sync', { tables: ['staffing_sessions'] }))).toBe('FORBIDDEN');
+  });
 });

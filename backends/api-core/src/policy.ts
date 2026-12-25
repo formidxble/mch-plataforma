@@ -20,7 +20,7 @@
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
-import { prepareStaffingAssignment, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
+import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
 import { normBirthday, normHours, prepareSuspension } from './gestion_rules';
 
 const ALL_STAFF_READ = new Set([
@@ -55,6 +55,7 @@ const WRITE_PERM: Record<string, string[]> = {
   staffing_config: ['core.dotacion'],
   staffing_teachers: ['core.dotacion'],
   staffing_assignments: ['core.dotacion'],
+  staffing_sessions: ['core.dotacion'],
   leave_requests: ['core.gestion_edit'],
   space_bookings: ['core.gestion_edit'],
 };
@@ -168,6 +169,7 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   staffing_config: ['core.dotacion'],
   staffing_teachers: ['core.dotacion'],
   staffing_assignments: ['core.dotacion'],
+  staffing_sessions: ['core.dotacion'],
 };
 
 /** Normaliza y valida cursos sin clases, los datos del personal (cumpleaños `MM-DD`, horas) y la dotación. */
@@ -192,6 +194,7 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };
     if (op.table === 'staffing_teachers') return { ...op, data: prepareStaffingTeacher(op.data) };
     if (op.table === 'staffing_assignments') return { ...op, data: prepareStaffingAssignment(op.data, teacherMap()) };
+    if (op.table === 'staffing_sessions') return { ...op, data: prepareStaffingSession(op.data) };
     if (op.table === 'users') {
       const data: Record<string, unknown> = { ...op.data };
       if ('cumpleanos' in data) data.cumpleanos = normBirthday(data.cumpleanos);

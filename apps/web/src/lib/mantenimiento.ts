@@ -78,6 +78,8 @@ export interface Curso {
   horas_plan: number;
   sala: string;
   jefe: string;
+  /** Bloques sin clases del curso («día-bloque», p. ej. `4-6`). */
+  sin_clases: string[];
 }
 export interface PieCurso {
   activo?: boolean;
@@ -150,7 +152,7 @@ export function planConfig(cfg: Rec | undefined | null, anio: number): PlanConfi
   const espacios = list(c.espacios).map((e) => ({ id: str(e.id), nombre: str(e.nombre), sede: str(e.sede) || SEDE_MATRIZ, tipo: str(e.tipo) || 'aula', ubicacion: str(e.ubicacion), capacidad: Math.max(1, num(e.capacidad) || 1), reservable: e.reservable === true }));
   const asignaturas = list(c.asignaturas).map((a) => ({ id: str(a.id), nombre: str(a.nombre), corto: str(a.corto), sala: str(a.sala) || 'aula', bloque: a.bloque === undefined || a.bloque === null ? 2 : num(a.bloque) }));
   const cursos = list(c.cursos)
-    .map((x, i) => ({ id: str(x.id), nombre: str(x.nombre) || str(x.id), ciclo: str(x.ciclo), orden: Number.isInteger(x.orden) ? (x.orden as number) : i + 1, jornada: str(x.jornada), horas_plan: num(x.horas_plan), sala: str(x.sala), jefe: str(x.jefe) }))
+    .map((x, i) => ({ id: str(x.id), nombre: str(x.nombre) || str(x.id), ciclo: str(x.ciclo), orden: Number.isInteger(x.orden) ? (x.orden as number) : i + 1, jornada: str(x.jornada), horas_plan: num(x.horas_plan), sala: str(x.sala), jefe: str(x.jefe), sin_clases: arr(x.sin_clases) }))
     .sort((a, b) => a.orden - b.orden);
   const pieRaw = isObj(c.pie) ? c.pie : {};
   const pieCursos: Record<string, PieCurso> = {};
