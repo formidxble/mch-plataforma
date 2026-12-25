@@ -126,6 +126,8 @@ export async function goTo(page: Page, label: string) {
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
   const toggle = page.getByRole('button', { name: 'Menú' });
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  // Tras recargar una sesión, la interfaz llega en un módulo diferido.
+  await expect(nav).toBeAttached();
   if (await toggle.isVisible()) {
     await toggle.click();
     const switcher = nav.getByRole('button', { name: app, exact: true });

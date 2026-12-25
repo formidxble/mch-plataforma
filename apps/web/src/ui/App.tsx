@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiClient, friendlyError, type Transport } from '../lib/api';
 import { loadSession, saveSession, type Session } from '../lib/session';
 import type { KvStore } from '../lib/store';
 import { SyncClient } from '../lib/sync';
 import { AppProvider, makeRun, useToasts, type AppCtx, type BootstrapInfo } from './context';
 import { Login } from './Login';
-import { Shell } from './Shell';
+
+const Shell = lazy(() => import('./Shell').then(({ Shell }) => ({ default: Shell })));
 
 export interface AppProps {
   transport: Transport;
@@ -115,7 +116,9 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
 
   return (
     <AppProvider value={ctx}>
-      <Shell onSession={updateSession} />
+      <Suspense fallback={<p role="status">Cargando plataforma…</p>}>
+        <Shell onSession={updateSession} />
+      </Suspense>
       <Toasts toasts={toasts} />
     </AppProvider>
   );

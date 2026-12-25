@@ -6,6 +6,20 @@ import { idTokenFor } from './backend';
 import { expect, goTo, test, todayParts } from './fixtures';
 
 test.describe('ingreso y sesión', () => {
+  test('el menú y Gestión se descargan después de ingresar', async ({ page, backend }) => {
+    void backend;
+    const recursos: string[] = [];
+    page.on('request', req => recursos.push(new URL(req.url()).pathname));
+    await page.addInitScript(t => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('docente@example.cl'));
+    await page.goto('/');
+    const boton = page.getByRole('button', { name: 'Ingresar con Google (prueba)' });
+    await expect(boton).toBeVisible();
+    expect(recursos.some(r => r.includes('/ui/Shell.') || r.includes('/modules/gestion/'))).toBe(false);
+    await boton.click();
+    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+    expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
+  });
+
   test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
     await login('docente');
     await expect(page.getByText('Lenguaje')).toBeVisible();
