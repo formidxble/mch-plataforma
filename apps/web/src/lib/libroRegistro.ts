@@ -8,6 +8,9 @@
  * - La asistencia (atrasos, inasistencias, justificaciones) solo la marcan quienes tienen
  *   `libro.attendance_edit` (equipo directivo y paradocentes); los docentes solo la consultan.
  * - Confidencialidad `normal` / `area` / `restricted`; el protocolo siempre es `restricted`.
+ * - «Marcar para seguimiento» (`flags.requiere_seguimiento`) y el archivo adjunto (`evidences` con `event_id`,
+ *   subido a Drive por `files.upload`) solo en los tipos cuyo catálogo los admite. El adjunto hereda la
+ *   confidencialidad, el área y los destinatarios del registro.
  */
 import catalog from '../../../../schemas/event-catalog.json' with { type: 'json' };
 import { attendanceId, storedTotals, type AttStatus } from '../../../../backends/shared/attendance';
@@ -23,7 +26,7 @@ type User = Pick<SessionUser, 'role' | 'perms'> & { courses?: string[] };
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-const KINDS = catalog.studentEvents.kinds as Record<string, { label: string; areas: string[]; defaultConfidentiality?: string; lockConfidentiality?: boolean }>;
+const KINDS = catalog.studentEvents.kinds as Record<string, { label: string; areas: string[]; defaultConfidentiality?: string; lockConfidentiality?: boolean; optionalFlags?: string[] }>;
 const SEGURO_AREAS = (catalog.studentEvents.flags as Record<string, { onlyAreas?: string[] }>).seguro_escolar?.onlyAreas ?? [];
 
 export type TipoId = 'entrevista' | 'anotacion_pos' | 'anotacion_neg' | 'atraso' | 'inasistencia' | 'justificacion' | 'enfermeria' | 'accidente' | 'carta' | 'protocolo' | 'suspension' | 'atencion' | 'derivacion' | 'observacion';
@@ -330,7 +333,7 @@ export interface Destinatario {
 
 /** Operaciones de un registro nuevo para uno o varios estudiantes (un registro por estudiante). */
 export function opsNuevoEvento(
-  input: { tipo: TipoDef; area: string; date: string; values: Record<string, string>; students: Destinatario[]; nivel: Nivel; sharedWith: string[]; acuerdos: AcuerdoBorrador[]; responsables: Map<string, string>; userId: string; userName: string },
+  input: { tipo: TipoDef; area: string; date: string; values: Record<string, string>; students: Destinatario[]; nivel: Nivel; sharedWith: string[]; acuerdos: AcuerdoBorrador[]; responsables: Map<string, string>; userId: string; userName: string } & Marcas,
   makeId: (prefix: string) => string,
 ): MutateOp[] {
   const { tipo } = input;
@@ -338,7 +341,7 @@ export function opsNuevoEvento(
   const ops: MutateOp[] = [];
   for (const st of input.students) {
     const id = makeId('sev_');
-    const data = eventoData(tipo, input.values, { student_id: st.id, course_id: st.courseId, date: input.date, area: input.area, status: 'registrado' }, input.nivel, input.sharedWith);
+    const data = eventoData(tipo, input.values, { student_id: st.id, course_id: st.courseId, date: input.date, area: input.area, status: 'registrado' }, input.nivel, input.sharedWith, {}, { seguimiento: input.seguimiento, adjunto: input.adjunto });
     if (acuerdos.length) (data.flags as Record<string, boolean>).tiene_acuerdos = true;
     ops.push({ table: 'student_events', op: 'upsert', id, expectedRev: 0, data });
     for (const a of acuerdos) ops.push(acuerdoOp(a, { studentId: st.id, courseId: st.courseId, eventId: id, responsables: input.responsables, userId: input.userId, userName: input.userName }, makeId));
@@ -346,7 +349,23 @@ export function opsNuevoEvento(
   return ops;
 }
 
-function eventoData(tipo: TipoDef, values: Record<string, string>, base: Record<string, unknown>, nivel: Nivel, sharedWith: string[], prev: Record<string, unknown> = {}): Record<string, unknown> {
+export type Marca = 'requiere_seguimiento' | 'adjuntar_archivo';
+
+/** ¿El tipo admite esta marca opcional del catálogo (`optionalFlags`)? */
+export function admiteMarca(t: TipoDef, flag: Marca): boolean {
+  return t.destino === 'evento' && !!t.kind && (KINDS[t.kind]?.optionalFlags ?? []).includes(flag);
+}
+
+export const seguimientoEv = (e: Rec) => obj(e.flags).requiere_seguimiento === true;
+
+export interface Marcas {
+  /** Marcar (true) o quitar (false) la marca de seguimiento; sin definir la deja como estaba. */
+  seguimiento?: boolean;
+  /** Se adjunta un archivo en este guardado. */
+  adjunto?: boolean;
+}
+
+function eventoData(tipo: TipoDef, values: Record<string, string>, base: Record<string, unknown>, nivel: Nivel, sharedWith: string[], prev: Record<string, unknown> = {}, marcas: Marcas = {}): Record<string, unknown> {
   const details: Record<string, unknown> = { ...obj(prev.details) };
   let summary = s(prev.summary);
   for (const c of tipo.campos) {
@@ -356,6 +375,11 @@ function eventoData(tipo: TipoDef, values: Record<string, string>, base: Record<
   }
   if (tipo.polaridad) details.polaridad = tipo.polaridad;
   const flags: Record<string, boolean> = { ...(obj(prev.flags) as Record<string, boolean>), ...(tipo.flags ?? {}) };
+  if (marcas.seguimiento !== undefined) {
+    if (marcas.seguimiento && admiteMarca(tipo, 'requiere_seguimiento')) flags.requiere_seguimiento = true;
+    else delete flags.requiere_seguimiento;
+  }
+  if (marcas.adjunto && admiteMarca(tipo, 'adjuntar_archivo')) flags.adjuntar_archivo = true;
   const data: Record<string, unknown> = { ...prev, ...base, kind: tipo.kind, summary, details, flags, confidentiality: nivel };
   if (nivel === 'restricted' && sharedWith.length) data.shared_with = sharedWith;
   else delete data.shared_with;
@@ -387,16 +411,67 @@ function acuerdoOp(a: AcuerdoBorrador, ctx: { studentId: string; courseId: strin
 /** Edición: conserva lo que el formulario no muestra (adjuntos, flags, autoría) y respeta `expectedRev`. */
 export function opsEditarEvento(
   e: Rec,
-  input: { tipo: TipoDef; date: string; values: Record<string, string>; nivel: Nivel; sharedWith: string[]; acuerdos: AcuerdoBorrador[]; responsables: Map<string, string>; userId: string; userName: string },
+  input: { tipo: TipoDef; date: string; values: Record<string, string>; nivel: Nivel; sharedWith: string[]; acuerdos: AcuerdoBorrador[]; responsables: Map<string, string>; userId: string; userName: string; adjuntos?: Rec[] } & Marcas,
   makeId: (prefix: string) => string,
 ): MutateOp[] {
   const { id: _id, rev, restricted: _r, ...prev } = e;
-  const data = eventoData(input.tipo, input.values, { date: input.date }, input.nivel, input.sharedWith, prev);
+  const data = eventoData(input.tipo, input.values, { date: input.date }, input.nivel, input.sharedWith, prev, { seguimiento: input.seguimiento, adjunto: input.adjunto });
   const acuerdos = input.tipo.acuerdos ? input.acuerdos.filter((a) => a.texto.trim()) : [];
   if (acuerdos.length) (data.flags as Record<string, boolean>).tiene_acuerdos = true;
   const ops: MutateOp[] = [{ table: 'student_events', op: 'upsert', id: e.id, expectedRev: rev, data }];
   for (const a of acuerdos) ops.push(acuerdoOp(a, { studentId: s(e.student_id), courseId: s(e.course_id), eventId: e.id, responsables: input.responsables, userId: input.userId, userName: input.userName }, makeId));
+  // Los adjuntos ya subidos siguen la confidencialidad del registro (nunca quedan más abiertos que él).
+  for (const a of input.adjuntos ?? []) {
+    if (a.restricted === true || s(a.event_id) !== e.id) continue;
+    const conf = adjuntoConf(data);
+    const actual = { confidentiality: s(a.confidentiality) || 'normal', area: s(a.area), shared_with: Array.isArray(a.shared_with) ? a.shared_with : [] };
+    if (actual.confidentiality === conf.confidentiality && actual.area === conf.area && JSON.stringify(actual.shared_with) === JSON.stringify(conf.shared_with ?? [])) continue;
+    const { id: aid, rev: arev, restricted: _ar, shared_with: _sw, ...resto } = a;
+    ops.push({ table: 'evidences', op: 'upsert', id: aid, expectedRev: arev, data: { ...resto, ...conf } });
+  }
   return ops;
+}
+
+/** Confidencialidad, área y destinatarios que hereda un adjunto de su registro. */
+function adjuntoConf(ev: Record<string, unknown>): { confidentiality: string; area: string; shared_with?: string[] } {
+  const confidentiality = s(ev.confidentiality) || 'normal';
+  const shared = Array.isArray(ev.shared_with) ? ev.shared_with.filter((x): x is string => typeof x === 'string') : [];
+  return { confidentiality, area: s(ev.area), ...(confidentiality === 'restricted' && shared.length ? { shared_with: shared } : {}) };
+}
+
+/**
+ * Datos de `files.upload` para adjuntar un archivo a cada registro guardado (sin el contenido, que se agrega al
+ * enviar). El archivo va a Drive; en la planilla solo queda su id (`drive_id`).
+ */
+export function adjuntosDe(ops: MutateOp[], file: { name: string; type: string }, makeId: (prefix: string) => string): Record<string, unknown>[] {
+  return ops
+    .filter((o) => o.table === 'student_events' && o.op === 'upsert' && o.data)
+    .map((o) => {
+      const d = o.data!;
+      return {
+        id: makeId('ev_'),
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        scope_type: 'student',
+        scope_id: s(d.student_id),
+        student_id: s(d.student_id),
+        course_id: s(d.course_id),
+        event_id: o.id,
+        kind: 'respaldo',
+        title: file.name.slice(0, 200),
+        ...adjuntoConf(d),
+      };
+    });
+}
+
+/** Adjuntos de cada registro (`evidences` con `event_id`). */
+export function adjuntosPorRegistro(list: Rec[]): Map<string, Rec[]> {
+  const out = new Map<string, Rec[]>();
+  for (const a of list) {
+    const k = s(a.event_id);
+    if (k) out.set(k, [...(out.get(k) ?? []), a]);
+  }
+  return out;
 }
 
 /** Nota del día para un atraso o una inasistencia (hasta 200 caracteres, límite del servidor). */

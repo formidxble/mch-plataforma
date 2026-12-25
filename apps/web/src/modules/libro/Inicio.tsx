@@ -11,7 +11,7 @@ import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { displayName } from '../../lib/session';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
-import { fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
+import { adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
 import { agruparAcuerdos, RegistroCard } from './RegistroCard';
 import { useLibro } from './RegistroModal';
@@ -27,14 +27,18 @@ export function Inicio() {
 function Hola() {
   const { user, sync, run } = useApp();
   const { nuevo, puede } = useLibro();
-  const libro = useTables(['student_events', 'agreements', 'attendance']);
+  const libro = useTables(['student_events', 'agreements', 'attendance', 'evidences']);
   const studentsT = useTables(['students']);
   const core = useTables(['courses', 'users']);
   const today = todayIso();
   const events = libro.data.student_events ?? [];
   const agreements = libro.data.agreements ?? [];
   const students = useMemo(() => byId(studentsT.data.students ?? []), [studentsT.data.students]);
-  const ctx = useMemo(() => ({ students, courses: byId(core.data.courses ?? []), users: byId(core.data.users ?? []), acuerdos: agruparAcuerdos(agreements) }), [students, core.data.courses, core.data.users, agreements]);
+  const evidences = libro.data.evidences;
+  const ctx = useMemo(
+    () => ({ students, courses: byId(core.data.courses ?? []), users: byId(core.data.users ?? []), acuerdos: agruparAcuerdos(agreements), adjuntos: adjuntosPorRegistro(evidences ?? []) }),
+    [students, core.data.courses, core.data.users, agreements, evidences],
+  );
   const pendientes = pendientesDe(agreements, user.id);
   const vencidos = pendientes.filter((a) => str(a.due_date) !== '' && str(a.due_date) < today).length;
   const r30 = registros30(events, libro.data.attendance ?? [], today);
@@ -156,6 +160,7 @@ export function Alertas() {
   const absences = absenceAlerts(attendance, month);
   const nursing = nursingStats(events, today);
   const agenda = interviewAgenda(agreements, today);
+  const seguimiento = events.filter((e) => seguimientoEv(e) && !anulado(e)).sort((a, b) => str(b.date).localeCompare(str(a.date)));
   const who = (id: string) => {
     const st = students.get(id);
     return (
@@ -210,7 +215,20 @@ export function Alertas() {
           </div>
           <div className="grid two">
             <Card title="Alertas preventivas">
-              {overdue.length + negatives.length + absences.length === 0 ? <Empty>Sin alertas por ahora.</Empty> : null}
+              {overdue.length + negatives.length + absences.length + seguimiento.length === 0 ? <Empty>Sin alertas por ahora.</Empty> : null}
+              {seguimiento.length ? (
+                <div className="alert-group">
+                  <h3>Marcados para seguimiento</h3>
+                  <ul className="plain-list">
+                    {seguimiento.slice(0, 8).map((e) => (
+                      <li key={e.id}>
+                        <Badge tone="info">{formatDate(e.date)}</Badge> {etiquetaEvento(e).label} · {who(str(e.student_id))}
+                      </li>
+                    ))}
+                  </ul>
+                  {seguimiento.length > 8 ? <p className="muted small">Y {seguimiento.length - 8} más.</p> : null}
+                </div>
+              ) : null}
               {overdue.length ? (
                 <div className="alert-group">
                   <h3>Acuerdos vencidos</h3>

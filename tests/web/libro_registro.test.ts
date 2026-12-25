@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adjuntosDe,
+  adjuntosPorRegistro,
+  admiteMarca,
   confidencialidad,
   coincideEstudiante,
   conteosPorEstudiante,
@@ -17,6 +20,7 @@ import {
   puedeEditarEvento,
   RAPIDOS,
   registros30,
+  seguimientoEv,
   tipoDeEvento,
   TIPO,
   tiposDisponibles,
@@ -226,5 +230,56 @@ describe('indicadores y listas', () => {
     expect(coincideEstudiante(st, '11.111')).toBe(true);
     expect(coincideEstudiante(st, '22.222')).toBe(false);
     expect(fechaCorta('2026-09-07')).toBe('7 sep 2026');
+  });
+});
+
+describe('archivo adjunto y marca de seguimiento', () => {
+  const base = { area: 'docente', date: '2026-04-01', students: [{ id: 'stu_1', courseId: 'crs_1a' }], sharedWith: [], acuerdos: [], responsables: new Map<string, string>(), userId: 'usr_doc', userName: 'Paula Prueba' };
+
+  it('solo en los tipos cuyo catálogo los admite; nunca en la asistencia', () => {
+    for (const t of ['entrevista', 'anotacion_pos', 'anotacion_neg', 'observacion', 'atencion', 'enfermeria'] as const) expect(admiteMarca(TIPO[t], 'requiere_seguimiento')).toBe(true);
+    for (const t of ['carta', 'protocolo', 'suspension', 'derivacion', 'atraso'] as const) expect(admiteMarca(TIPO[t], 'requiere_seguimiento')).toBe(false);
+    expect(admiteMarca(TIPO.carta, 'adjuntar_archivo')).toBe(true);
+    expect(admiteMarca(TIPO.atraso, 'adjuntar_archivo')).toBe(false);
+  });
+
+  it('la marca queda en flags; en un tipo que no la admite se ignora', () => {
+    const [ev] = opsNuevoEvento({ ...base, tipo: TIPO.anotacion_neg, values: { detalle: 'x' }, nivel: 'normal', seguimiento: true, adjunto: true }, makeId);
+    expect(ev!.data).toMatchObject({ flags: { requiere_seguimiento: true, adjuntar_archivo: true } });
+    expect(seguimientoEv(rec('x', ev!.data ?? {}))).toBe(true);
+    const [carta] = opsNuevoEvento({ ...base, tipo: TIPO.carta, values: { tipo_carta: 'compromiso', detalle: 'x' }, nivel: 'normal', seguimiento: true }, makeId);
+    expect(carta!.data!.flags).not.toHaveProperty('requiere_seguimiento');
+  });
+
+  it('al editar se puede quitar la marca; sin indicarla se conserva', () => {
+    const prev = rec('sev_9', { author_id: 'usr_doc', kind: 'observacion', summary: 'a', details: {}, flags: { requiere_seguimiento: true } });
+    const input = { tipo: TIPO.observacion, date: '2026-04-01', values: { texto: 'b' }, nivel: 'normal' as const, sharedWith: [], acuerdos: [], responsables: new Map<string, string>(), userId: 'usr_doc', userName: '' };
+    expect(opsEditarEvento(prev, { ...input, seguimiento: false }, makeId)[0]!.data!.flags).not.toHaveProperty('requiere_seguimiento');
+    expect(opsEditarEvento(prev, input, makeId)[0]!.data!.flags).toMatchObject({ requiere_seguimiento: true });
+  });
+
+  it('un adjunto por registro, con la confidencialidad, el área y los destinatarios del registro', () => {
+    const ops = opsNuevoEvento({ ...base, students: [{ id: 'stu_1', courseId: 'crs_1a' }, { id: 'stu_3', courseId: 'crs_2a' }], tipo: TIPO.entrevista, values: { participantes: 'Apoderado', motivo: 'x', desarrollo: 'y' }, nivel: 'restricted', sharedWith: ['usr_x'], acuerdos: [{ texto: 'Revisar', responsableId: '', plazo: '' }], adjunto: true }, makeId);
+    const adj = adjuntosDe(ops, { name: 'acta.pdf', type: 'application/pdf' }, makeId);
+    const evs = ops.filter((o) => o.table === 'student_events');
+    expect(adj).toHaveLength(2);
+    expect(adj[1]).toMatchObject({ scope_type: 'student', scope_id: 'stu_3', student_id: 'stu_3', course_id: 'crs_2a', event_id: evs[1]!.id, kind: 'respaldo', title: 'acta.pdf', name: 'acta.pdf', mimeType: 'application/pdf', confidentiality: 'restricted', area: 'docente', shared_with: ['usr_x'] });
+    expect(String(adj[0]!.id)).toMatch(/^ev_/);
+    expect(JSON.stringify(adj)).not.toContain('dataBase64');
+    const normal = adjuntosDe(opsNuevoEvento({ ...base, tipo: TIPO.observacion, values: { texto: 'x' }, nivel: 'normal', sharedWith: ['usr_x'] }, makeId), { name: 'a.png', type: '' }, makeId);
+    expect(normal[0]).toMatchObject({ confidentiality: 'normal', mimeType: 'application/octet-stream' });
+    expect(normal[0]).not.toHaveProperty('shared_with');
+  });
+
+  it('editar la confidencialidad del registro actualiza sus adjuntos; si no cambia, no los toca', () => {
+    const ev = rec('sev_7', { author_id: 'usr_doc', kind: 'observacion', area: 'docente', summary: 'a', details: {}, flags: {}, confidentiality: 'normal', student_id: 'stu_1', course_id: 'crs_1a' });
+    const adj = rec('ev_7', { event_id: 'sev_7', confidentiality: 'normal', area: 'docente', drive_id: 'x', uploaded_by: 'usr_doc' });
+    const otro = rec('ev_8', { event_id: 'sev_otro', confidentiality: 'normal', area: 'docente' });
+    const input = { tipo: TIPO.observacion, date: '2026-04-01', values: { texto: 'a' }, sharedWith: [], acuerdos: [], responsables: new Map<string, string>(), userId: 'usr_doc', userName: '', adjuntos: [adj, otro] };
+    expect(opsEditarEvento(ev, { ...input, nivel: 'normal' }, makeId)).toHaveLength(1);
+    const ops = opsEditarEvento(ev, { ...input, nivel: 'area' }, makeId);
+    expect(ops[1]).toMatchObject({ table: 'evidences', id: 'ev_7', expectedRev: 4, data: { confidentiality: 'area', area: 'docente', event_id: 'sev_7' } });
+    expect(ops[1]!.data).not.toHaveProperty('rev');
+    expect(adjuntosPorRegistro([adj, otro]).get('sev_7')).toEqual([adj]);
   });
 });

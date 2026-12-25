@@ -4,10 +4,10 @@
  * nueva (asistencia mensual, notas, acuerdos, paneo y reuniones, documentos, planes y años anteriores) como
  * pestañas de las fichas o en «Más herramientas».
  */
-import { ChevronRight, Circle, ClipboardPlus, FileText, User as UserIcon } from 'lucide-react';
+import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
-import { coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
+import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
@@ -111,10 +111,13 @@ function Cursos() {
 }
 
 /** Contexto de las tarjetas de registro: estudiantes, cursos, funcionarios y acuerdos por registro. */
-function useCardCtx(agreements: Rec[]): CardCtx {
+function useCardCtx(agreements: Rec[], evidences: Rec[] = []): CardCtx {
   const studentsList = useStudents();
   const core = useTables(['courses', 'users']);
-  return useMemo(() => ({ students: byId(studentsList), courses: byId(core.data.courses ?? []), users: byId(core.data.users ?? []), acuerdos: agruparAcuerdos(agreements) }), [studentsList, core.data.courses, core.data.users, agreements]);
+  return useMemo(
+    () => ({ students: byId(studentsList), courses: byId(core.data.courses ?? []), users: byId(core.data.users ?? []), acuerdos: agruparAcuerdos(agreements), adjuntos: adjuntosPorRegistro(evidences) }),
+    [studentsList, core.data.courses, core.data.users, agreements, evidences],
+  );
 }
 
 function Curso({ id }: { id: string }) {
@@ -138,7 +141,7 @@ function Curso({ id }: { id: string }) {
   const events = ofCourse('student_events');
   const attendance = ofCourse('attendance');
   const conteos = useMemo(() => conteosPorEstudiante(events, attendance), [events, attendance]);
-  const ctx = useCardCtx(libro.data.agreements ?? []);
+  const ctx = useCardCtx(libro.data.agreements ?? [], libro.data.evidences);
   const recientes = events
     .filter((e) => !anulado(e))
     .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
@@ -300,7 +303,10 @@ function Estudiantes() {
       <Status loading={studentsT.loading} error={studentsT.error} onRetry={() => void studentsT.refresh()} />
       <section className="lib-card">
         <div className="lib-filtros">
-          <input type="search" className="lib-buscar" placeholder="Nombre o RUN" aria-label="Buscar estudiante" value={q} onChange={(e) => (setQ(e.target.value), setN(PAGINA))} />
+          <div className="lib-buscar">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" placeholder="Nombre o RUN" aria-label="Buscar estudiante" value={q} onChange={(e) => (setQ(e.target.value), setN(PAGINA))} />
+          </div>
           <select aria-label="Curso" value={curso} onChange={(e) => (setCurso(e.target.value), setN(PAGINA))}>
             <option value="">Todos los cursos</option>
             {courses.map((c) => (
@@ -353,7 +359,7 @@ function Estudiante({ id }: { id: string }) {
   const course = byId(core.data.courses ?? []).get(str(s?.course_id));
   const mine = (t: string) => (libro.data[t] ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id));
   const quick = !tables.includes('agreements');
-  const ctx = useCardCtx(mine('agreements'));
+  const ctx = useCardCtx(mine('agreements'), libro.data.evidences);
   const eventos = mine('student_events').sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev);
   const vigentes = eventos.filter((e) => !anulado(e));
   const tiposPresentes = [...new Set(vigentes.map((e) => tipoDeEvento(e)).filter((t): t is TipoId => !!t))];

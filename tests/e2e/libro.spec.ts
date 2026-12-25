@@ -96,4 +96,36 @@ test.describe('libro de clases', () => {
     await expect(page.getByRole('heading', { name: 'Ficticia Uno Ana' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Resumen' })).toBeVisible();
   });
+
+  test('«Nuevo registro» con archivo adjunto a Drive y marca de seguimiento', async ({ page, login, backend, isMobile }) => {
+    await login('docente');
+    await goTo(page, 'Inicio y pendientes');
+    await page.getByRole('main').getByRole('button', { name: 'Observación' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nuevo registro' });
+    await dialog.getByLabel('Buscar estudiante').fill('ana');
+    await dialog.getByRole('button', { name: /Ficticia Uno Ana/ }).click();
+    await dialog.getByLabel('Observación', { exact: true }).fill('Trabaja concentrada en la guía.');
+    await dialog.getByLabel('Adjuntar archivo').setInputFiles({ name: 'respaldo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
+    await expect(dialog.getByText('respaldo.pdf')).toBeVisible();
+    await dialog.getByLabel('Marcar para seguimiento').check();
+    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByText('Registro guardado.')).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+
+    const [ev] = backend.rows('DB_LIBRO', 'student_events');
+    expect(ev).toMatchObject({ student_id: 'stu_1', kind: 'observacion', flags: { requiere_seguimiento: true, adjuntar_archivo: true } });
+    const [evi] = backend.rows('DB_LIBRO', 'evidences');
+    // En la planilla solo queda el id del archivo en Drive, nunca el contenido.
+    expect(evi).toMatchObject({ event_id: ev!.id, student_id: 'stu_1', course_id: 'crs_1a', kind: 'respaldo', confidentiality: 'normal', area: 'docente', file_name: 'respaldo.pdf' });
+    expect(typeof evi!.drive_id).toBe('string');
+    expect(JSON.stringify(evi)).not.toContain(Buffer.from('%PDF-1.4 prueba').toString('base64'));
+
+    const card = page.locator('.reg', { hasText: 'Trabaja concentrada en la guía.' });
+    await expect(card.getByText('Seguimiento')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'respaldo.pdf' })).toBeVisible();
+    if (!isMobile) {
+      await goTo(page, 'Alertas y agenda');
+      await expect(page.getByText('Marcados para seguimiento')).toBeVisible();
+    }
+  });
 });
