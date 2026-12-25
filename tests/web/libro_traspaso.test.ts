@@ -3,7 +3,7 @@ import {
   asignables, avanceDe, avancePersonas, calzarEstudiantes, comoNuevo, composicion, conclusionDesdeSecciones, cursosDeOrigen, cursosNuevos, esCierre, estadoDe, estudiantesDe, faltaPara, filasCurso, filasDe, guiaDe, leerConfig, opBorrador,
   opGuardar, opsAsignar, opsConcluir, opsCursoNuevo, opsReiniciar, plazoDe, porRevisar, proponerAsignacion, SECCION, SECCIONES, seccionesDe, tareasDe, textoPlazo, traerDeOrigen,
 } from '../../apps/web/src/lib/libroTraspaso';
-import { borradorDatos, datosDelCurso, datosEnTexto, nota } from '../../apps/web/src/lib/libroTraspasoDatos';
+import { borradorDatos, datosDelCurso, datosEnTexto, esRepitencia, nota } from '../../apps/web/src/lib/libroTraspasoDatos';
 import { leerConclusion, leerSugerencias, nombresOcultos, pedidoConclusion, pedidoSeccion, seccionesEnTexto } from '../../apps/web/src/lib/libroTraspasoIa';
 import type { Rec } from '../../apps/web/src/lib/sync';
 import { piiFindings } from '../../backends/shared/ai_mail';
@@ -183,6 +183,14 @@ describe('datos del curso', () => {
     expect(d).toMatchObject({ con: 2, final: true, enRiesgo: ['stu_2'], repiten: ['stu_2'] });
     expect(d.asignaturas.map((a) => [a.nombre, a.promedio, a.bajo4])).toEqual([['Matemática', 3.2, 1], ['Lenguaje', 4.5, 1]]);
     expect(d.distribucion.map((x) => x.valor)).toEqual([1, 0, 1, 0]);
+  });
+  it('reconoce la repitencia en la situación final y en el paso de curso', () => {
+    expect(['R', 'Repitente', 'El estudiante repite 1° medio', 'La estudiante reprueba el curso', 'No es promovido', 'El estudiante no aprueba 2° medio'].every(esRepitencia)).toBe(true);
+    expect(['', 'P', 'Retirado', 'Promovida', 'La estudiante aprueba 4° medio', 'No repite'].some(esRepitencia)).toBe(false);
+    const pasados = [rec('stu_1', { promoted_year: 2027, paso_curso: { anio: 2027, accion: 'repite' } }), rec('stu_2', { promoted_year: 2027, paso_curso: { anio: 2027, accion: 'promueve' } })];
+    const d = datosDelCurso('crs_1a', { ...vacio, students: pasados }, 2026, HOY);
+    expect(d.notas.repiten).toEqual(['stu_1']);
+    expect(borradorDatos('riesgo', d)).toContain('1 estudiante figura con situación final de repitencia');
   });
   it('no inventa un porcentaje de asistencia si solo hay totales de ausencias', () => {
     const att = (id: string, month: string, totals: object) => rec(`att_${id}_${month}`, { student_id: id, month, totals });

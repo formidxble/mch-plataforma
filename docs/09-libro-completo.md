@@ -91,6 +91,7 @@ Campos de cada fila a partir de los antiguos:
 | `profesorEspecialista` | `data.profesor_especialista` en la fila `pie` |
 
 - `due_date` de la fila solo se usa como excepción de esa sección. La fecha tope común y las excepciones por curso o persona van en `libro_config`, id `lcf_traspaso`: `{ clave: 'traspaso', fecha_tope, excepciones: [{ tipo: 'usuario' | 'curso', id, fecha, motivo }], guias: { [seccion]: { preguntas[], ejemplo } } }` (antes, `variables.traspasoPlazo: { fecha, excepciones }`).
+- Repitencia: se cuenta a quien `grades.situacion_final` lo indica (código, palabra o frase del informe) o a quien el paso de curso registró con «repite» (`paso_curso.accion`). El riesgo usa las notas `FINAL`; si no están, las del último período cargado, y la ficha lo advierte.
 - En 4° medio (cierre de ciclo) solo se piden `tray_*`, `fort_*`, `matricula`, `rendimiento`, `riesgo`, `asistencia`, `convivencia` y `otros`. Las demás filas migradas se conservan y se muestran solo si tienen contenido.
 - Al reiniciar una ficha se eliminan (soft-delete) sus filas y se crean otras con id nuevo: lo anterior queda en la planilla con `deleted_at`.
 - Quién escribe: UTP (`libro.edit_fichas`) todo; el responsable y los `colaborador_ids[]`, solo su sección, sin cambiar la asignación ni el plazo (`backends/api-libro/src/traspaso_rules.ts`).

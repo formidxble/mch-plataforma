@@ -15,6 +15,8 @@ export function nota(v: unknown): number | null {
   const n = typeof v === 'number' ? v : Number(s(v).trim().replace(',', '.') || NaN);
   return Number.isFinite(n) && n >= 1 && n <= 7 ? n : null;
 }
+/** La situación final viene como código («R»), palabra («Repitente») o la frase del informe («La estudiante repite…»). */
+export const esRepitencia = (v: string): boolean => /^\s*r\s*$|\bno (?:aprueba|(?:es|fue|ha sido) promovid)/i.test(v) || (/\b(?:repit|reprueba|reprob)/i.test(v) && !/\bno (?:repit|reprueba|reprob)/i.test(v));
 const prom = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
 export const fmt = (n: number | null, d = 1): string => (n === null ? '—' : n.toFixed(d).replace('.', ','));
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
@@ -111,10 +113,15 @@ export function datosDelCurso(courseId: string, src: Fuentes, year: number, hoy:
     }
     const p = nota(g.promedio_general) ?? prom(suyas);
     if (p !== null) promedios.push(p);
-    if (/^(r$|repit|reprob)/i.test(s(g.situacion_final))) repiten.push(id);
+    if (esRepitencia(s(g.situacion_final))) repiten.push(id);
     if (rojos >= 2 || (p !== null && p < 4)) enRiesgo.push(id);
   }
-  for (const x of activos) if (obj(x.flags).riesgo_repitencia === true) enRiesgo.push(x.id);
+  for (const x of activos) {
+    if (obj(x.flags).riesgo_repitencia === true) enRiesgo.push(x.id);
+    // La lista de repitentes del colegio llega con el paso de curso.
+    const paso = obj(x.paso_curso);
+    if (paso.accion === 'repite' && Number(paso.anio) === year + 1) repiten.push(x.id);
+  }
   const tramo = (a: number, b: number) => promedios.filter((n) => Math.round(n * 10) / 10 >= a && Math.round(n * 10) / 10 < b).length;
 
   // Asistencia
@@ -202,7 +209,7 @@ export function datosDelCurso(courseId: string, src: Fuentes, year: number, hoy:
       ],
       asignaturas: [...porAsig.entries()].map(([nombre, l]) => ({ nombre, promedio: prom(l)!, bajo4: l.filter((n) => n < 4).length })).sort((a, b) => a.promedio - b.promedio),
       enRiesgo: [...new Set(enRiesgo)],
-      repiten,
+      repiten: [...new Set(repiten)],
     },
     asistencia: {
       ausencias: [...aus.values()].reduce((a, b) => a + b, 0),
@@ -237,8 +244,8 @@ export function borradorDatos(key: string, d: Datos): string {
       return `El promedio general del curso es ${fmt(n.promedio)}, con ${cant(n.con, 'estudiante evaluado', 'estudiantes evaluados')}${n.final ? '' : ' (último período cargado)'}.${bajas.length ? ` Las asignaturas con menor promedio son ${y(bajas)}.` : ''}${n.asignaturas.length > 4 ? ` Las de mejor resultado son ${y(altas)}.` : ''}`;
     }
     case 'riesgo':
-      if (!n.con && !n.enRiesgo.length) return '';
-      return `${n.enRiesgo.length ? `${cant(n.enRiesgo.length, 'estudiante presenta', 'estudiantes presentan')} riesgo de repitencia según sus notas o la ficha.` : 'No hay estudiantes con riesgo de repitencia según las notas cargadas.'}${n.repiten.length ? ` ${cant(n.repiten.length, 'estudiante figura', 'estudiantes figuran')} con situación final de repitencia.` : ''}`;
+      if (!n.con && !n.enRiesgo.length && !n.repiten.length) return '';
+      return `${n.enRiesgo.length ? `${cant(n.enRiesgo.length, 'estudiante presenta', 'estudiantes presentan')} riesgo de repitencia según ${n.final ? 'sus notas finales' : 'las notas del último período cargado'} o la ficha.` : n.con ? 'No hay estudiantes con riesgo de repitencia según las notas cargadas.' : ''}${n.repiten.length ? ` ${cant(n.repiten.length, 'estudiante figura', 'estudiantes figuran')} con situación final de repitencia.` : ''}`.trim();
     case 'asistencia':
       if (!a.ausencias) return '';
       return `Durante el año se registraron ${cant(a.ausencias, 'inasistencia', 'inasistencias')}${a.justificadas ? ` (${a.justificadas} con justificación)` : ''} y ${cant(a.atrasos, 'atraso', 'atrasos')}.${a.pct !== null ? ` La asistencia de los días registrados es de ${fmt(a.pct)} %.` : ''}${a.bajo85.length ? ` ${cant(a.bajo85.length, 'estudiante está', 'estudiantes están')} bajo 85 %.` : ''}`;

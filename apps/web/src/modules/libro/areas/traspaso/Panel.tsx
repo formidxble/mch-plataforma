@@ -51,6 +51,8 @@ export function Panel({ clave, d, nombre }: { clave: Exclude<Clave, ''>; d: Dato
       return (
         <>
           <Cifras list={[['En riesgo de repitencia', n.enRiesgo.length], ['Situación final: repite', n.repiten.length]]} />
+          {n.con && !n.final ? <p className="muted small">Faltan las notas finales: el riesgo se calcula con el último período cargado.</p> : null}
+          {n.repiten.length ? <p className="small">Repiten: {n.repiten.map(nombre).join(', ')}.</p> : null}
           {n.enRiesgo.length ? <p className="small">Según notas o ficha: {n.enRiesgo.map(nombre).join(', ')}.</p> : null}
         </>
       );
