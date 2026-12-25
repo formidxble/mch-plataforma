@@ -4,6 +4,7 @@
  * - Pestañas que un área agrega a la ficha del curso o del estudiante: una línea por pestaña.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { can } from '../../../lib/nav';
 import type { SessionUser } from '../../../lib/session';
 import type { Rec } from '../../../lib/sync';
 
@@ -38,4 +39,6 @@ export interface Pestana<P> {
 
 export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [];
 
-export const PESTANAS_ESTUDIANTE: Pestana<{ student: Rec }>[] = [];
+export const PESTANAS_ESTUDIANTE: Pestana<{ student: Rec }>[] = [
+  { id: 'reuniones', label: 'Reuniones y consejo', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./consejo/PestanaEstudiante')) },
+];

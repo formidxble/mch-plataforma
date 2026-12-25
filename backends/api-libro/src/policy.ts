@@ -17,6 +17,9 @@
  * Resultados de evaluaciones externas (`results`: DIA, dominio lector, prebásica…): los ve `libro.view_fichas` en sus
  * cursos; los carga quien tiene `libro.course_events`, y cada autor corrige los suyos.
  *
+ * Reuniones de curso y consejo de promoción: quién dirige, qué escriben los participantes y el cierre están en
+ * `reuniones_rules.ts`.
+ *
  * Confidencialidad (`student_events`, `evidences`, `plans`). Un plan PIE o de convivencia es siempre, al menos, `area`.
  * Un acuerdo hereda la reserva del registro del que nace (`event_id`): quien no puede leer ese registro no recibe el
  * acuerdo, salvo que sea su responsable.
@@ -31,6 +34,7 @@
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { prepareAttendance } from '../../shared/attendance';
 import { prepareEvaluation } from './evaluation_rules';
+import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -188,6 +192,12 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   for (const op of ctx.ops ?? []) {
     if (!writePerm(u, op.table)) return false;
     const cur = ctx.current(op.table).get(op.id);
+    const reunion = authorizeReunion(u, op, cur, !!cur && inScope(u, courseOf(cur)));
+    if (reunion !== undefined) {
+      if (!reunion) return false;
+      continue;
+    }
+    if (!authorizeAcuerdo(op, cur, (id) => ctx.current('course_events').get(id))) return false;
     if (op.expectedRev > 0 && (!cur || cur.rev !== op.expectedRev)) return false; // eliminado o desactualizado
     if (cur && !isAdmin(u) && !inScope(u, courseOf(cur))) return false;
     const authorField = AUTHOR_FIELD[op.table];
@@ -247,6 +257,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
         if (cur && cur[f] !== undefined) data[f] = cur[f];
         else delete data[f];
       }
+      return { ...op, data: prepareReunion(u, data, cur) };
     }
     return { ...op, data };
   });

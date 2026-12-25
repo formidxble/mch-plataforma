@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { areaLabel, AREAS, kindLabel, type Scope } from '../../lib/eventForm';
 import { attendanceMonthOps, findAttendance, monthAbsences } from '../../lib/libroDiario';
+import { cerrada, esReunion, rutaReunion } from '../../lib/libroReuniones';
 import { areaDocumentos, documentoData, type Nivel } from '../../lib/libroRegistro';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
@@ -42,7 +43,9 @@ export function Timeline({ scope, events, users }: { scope: Scope; events: Rec[]
 
 function EventItem({ scope, e, users }: { scope: Scope; e: Rec; users: Map<string, Rec> }) {
   const color = AREAS.find((a) => a.id === e.area)?.color ?? '#64748b';
-  const details = e.details && typeof e.details === 'object' ? (e.details as Record<string, unknown>) : {};
+  const reunion = scope === 'course' && esReunion(e);
+  // En una reunión, los bloques y los casos se leen en su propia página.
+  const details = Object.fromEntries(Object.entries(e.details && typeof e.details === 'object' ? (e.details as Record<string, unknown>) : {}).filter(([, v]) => !(reunion || e.kind === 'repitencia') || typeof v !== 'object'));
   const flags = e.flags && typeof e.flags === 'object' ? Object.keys(e.flags as object) : [];
   return (
     <li className="event" style={{ borderLeftColor: color }}>
@@ -75,7 +78,9 @@ function EventItem({ scope, e, users }: { scope: Scope; e: Rec; users: Map<strin
           ) : null}
         </>
       )}
-      {scope === 'course' ? <CourseEventActions e={e} /> : null}
+      {reunion ? <a href={`#${rutaReunion(e)}`}>{e.kind === 'consejo_evaluacion' ? 'Abrir consejo' : 'Abrir reunión'}</a> : null}
+      {scope === 'course' && e.kind === 'repitencia' ? <a href="#/libro/consejo">Ver la lista de repitentes</a> : null}
+      {scope === 'course' && !cerrada(e) ? <CourseEventActions e={e} /> : null}
     </li>
   );
 }
